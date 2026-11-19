@@ -138,3 +138,65 @@ const fixtureCollection = `{
   "info": {"name": "UI Demo", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
   "item": [{"name": "Ping", "request": {"method": "GET", "header": [], "url": "https://example.com/ping"}}]
 }`
+
+func TestCtrlDDeletesFocusedRequestWithConfirmation(t *testing.T) {
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("Demo")
+	rid, _ := store.CreateRequest(cid, "", "Req")
+	_ = store.SaveRequest(app.Request{ID: rid, Name: "Req", Method: "GET", URL: "https://example.com"})
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+
+	if err := tt.Click("GET Req"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if root.treeFocusID != rid || root.selected != rid {
+		t.Fatalf("tree focus = %q selected = %q", root.treeFocusID, root.selected)
+	}
+	tt.Key(ui.Ctrl, ui.KeyD)
+	tt.Frame()
+	if !root.dialogOpen || root.dlgKind != app.NodeRequest || root.dlgID != rid {
+		t.Fatalf("delete dialog = open:%v kind:%q id:%q", root.dialogOpen, root.dlgKind, root.dlgID)
+	}
+	if !tt.HasText("删除确认") {
+		t.Fatalf("dialog texts = %v", tt.Texts())
+	}
+	if err := tt.Click("删除"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(root.tree.Requests) != 0 || len(root.tabs) != 0 {
+		t.Fatalf("after delete requests=%d tabs=%d", len(root.tree.Requests), len(root.tabs))
+	}
+}
+
+func TestCtrlDRequiresTreeFocus(t *testing.T) {
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("Demo")
+	rid, _ := store.CreateRequest(cid, "", "Req")
+	_ = store.SaveRequest(app.Request{ID: rid, Name: "Req", Method: "GET", URL: "https://example.com"})
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+
+	if err := tt.Click("GET Req"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("Params"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if root.treeFocusID != "" {
+		t.Fatalf("tree still focused: %q", root.treeFocusID)
+	}
+	tt.Key(ui.Ctrl, ui.KeyD)
+	tt.Frame()
+	if root.dialogOpen || len(root.tree.Requests) != 1 {
+		t.Fatalf("Ctrl+D deleted without tree focus: dialog=%v requests=%d", root.dialogOpen, len(root.tree.Requests))
+	}
+}

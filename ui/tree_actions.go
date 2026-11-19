@@ -67,6 +67,7 @@ func (r *Root) treeContextMenu(c *ui.Context, m *ui.Menu, row treeRow) {
 		if m.Item("复制为 Raw HTTP").Chosen() {
 			r.copyRequestRawHTTP(c, id)
 		}
+		m.Separator()
 		if m.Item("解析 cURL").Chosen() {
 			r.importCurlAt(c, app.NodeRequest, id)
 		}

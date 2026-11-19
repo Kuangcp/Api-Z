@@ -21,6 +21,7 @@ var keyActions = []keyAction{
 	{"recent", "最近请求切换", "Ctrl+Tab"},
 	{"new_request", "新建请求", "Ctrl+N"},
 	{"close_tab", "关闭当前标签", "Ctrl+W"},
+	{"delete_request", "删除选中请求", "Ctrl+D"},
 	{"settings", "打开设置", "Ctrl+,"},
 }
 
@@ -183,13 +184,13 @@ func (r *Root) handleShortcuts(c *ui.Context) {
 			continue
 		}
 		if c.Shortcut(mods, key) {
-			r.runAction(a.ID, c.Modifiers())
+			r.runAction(a.ID, c.Modifiers(), c)
 			return
 		}
 	}
 }
 
-func (r *Root) runAction(id string, mods ui.Modifiers) {
+func (r *Root) runAction(id string, mods ui.Modifiers, c *ui.Context) {
 	switch id {
 	case "send":
 		if ed := r.activeEditor(); ed != nil {
@@ -209,9 +210,22 @@ func (r *Root) runAction(id string, mods ui.Modifiers) {
 		r.newRequestFromSelection()
 	case "close_tab":
 		r.closeTabAt(r.active)
+	case "delete_request":
+		r.deleteFocusedRequest(c)
 	case "settings":
 		r.settingsOpen = true
 	}
+}
+
+func (r *Root) deleteFocusedRequest(c *ui.Context) {
+	if c.FocusTakesText() || r.treeFocusID == "" || r.treeFocusID != r.selected {
+		return
+	}
+	req, ok := r.tree.Request(r.treeFocusID)
+	if !ok {
+		return
+	}
+	r.beginDelete(app.NodeRequest, req.ID, req.Name)
 }
 
 func (r *Root) activeEditor() *Editor {

@@ -82,7 +82,7 @@ go run . -migrate \
 - 无边框窗口 + 自绘标题栏（应用图标 + Api-Z、环境级联切换/设置、拖动/双击最大化/窗口控制），窗口底色随主题。
 - 设置：请求超时（首字节读超时 + 完整请求超时，支持长 AI SSE）、主题（跟随系统/浅色/深色 + 默认/海洋/森林/暖阳配色 + 圆角 + 强调色）、界面字体与 90–125% 缩放、左侧请求树独立字体/字号、请求与响应 Body 独立字体/字号、GPU/CPU 渲染切换（关闭 GPU 重启生效，规避部分 Linux/X11 驱动黑屏闪烁）、快捷键可改键（录制、冲突替换、恢复默认），落盘 `theme.json` / `keymap.json`。
 - 图标：设置/新建集合/导入/清空/环境管理等使用 Lucide 图标按钮；应用图标为 `assets/icon.svg` 生成的 Z 图标（256/512 PNG）。
-- 默认快捷键：`Ctrl+Enter` 发送、`Ctrl+S` 保存、`Ctrl+K` 搜索、`Ctrl+Tab` 最近切换、`Ctrl+N` 新建请求、`Ctrl+W` 关闭标签、`Ctrl+,` 设置。
+- 默认快捷键：`Ctrl+Enter` 发送、`Ctrl+S` 保存、`Ctrl+K` 搜索、`Ctrl+Tab` 最近切换、`Ctrl+N` 新建请求、`Ctrl+W` 关闭标签、`Ctrl+D` 删除树中选中的请求（需树行有焦点）、`Ctrl+,` 设置。
 - 日志：每次请求记录方法、脱敏 URL、状态、耗时、字节数、SSE 事件数；协程/UI panic 带堆栈写入日志，UI 渲染异常显示兜底提示而非直接退出。
 - HAR 落盘与最近 10 次历史回看；历史 SSE 同样支持 Raw/Model/AGUI 切换、事件行高亮与可调高度 JSON 详情。
 - api-x 只读识别 + 一次性迁移（SQLite、environments.json、response artifacts）。

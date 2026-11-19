@@ -42,15 +42,16 @@ type Root struct {
 	store  *app.Store
 	client *httpclient.Client
 
-	tree      app.Tree
-	expanded  map[string]bool
-	rowsCache []treeRow
-	rowsKey   string
-	rowsReady bool
-	treeList  ui.ListState
-	search    string
-	selected  string
-	reveal    string
+	tree        app.Tree
+	expanded    map[string]bool
+	rowsCache   []treeRow
+	rowsKey     string
+	rowsReady   bool
+	treeList    ui.ListState
+	search      string
+	selected    string
+	reveal      string
+	treeFocusID string
 
 	activeCollection string
 	colMRU           []string
@@ -289,6 +290,7 @@ func (r *Root) titleBar(c *ui.Context) {
 
 func (r *Root) sidebar(c *ui.Context) {
 	t := c.Theme()
+	r.treeFocusID = ""
 	ui.Column(c).Fill().Padding(6).Children(func() {
 		r.collectionTabBar(c)
 		ui.Row(c).Gap(6).Children(func() {
@@ -367,6 +369,9 @@ func (r *Root) treeRow(c *ui.Context, row treeRow) {
 	}
 	btn := ui.ButtonBase(c).Label(rowLabel(row)).Justify(ui.Start).
 		Padding(2, 6).PaddingStart(indent).Radius(5)
+	if btn.Focused() {
+		r.treeFocusID = row.id
+	}
 	if selected {
 		btn.Background(t.Accent.Alpha(0.14))
 	} else if btn.Hovered() {
