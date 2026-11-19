@@ -79,7 +79,7 @@ go run . -migrate \
 - 响应：Body / Headers / Request 三页签（Headers 同时展示请求头与响应头，并随 HAR 历史保存）；Raw（虚拟化、自动跟随末尾；SSE `data:` 行带 `HH:mm:ss.SSS` 时间戳，点击事件高亮并在底部弹出可拖动高度的格式化 JSON 详情）、Model（OpenAI/Responses delta 提取）、AG-UI（文本/工具调用/推理/中断卡片、interrupt 自定义 UI、MESSAGES_SNAPSHOT 完整还原）、JSON 美化（Content-Type 为 JSON 时默认自动打开，每个响应只自动展开一次，手动关闭后不再弹）；Request 展示实际发送快照并支持复制；二进制响应可推导文件名、保存到文件或用系统程序打开。
 - 多标签，每个标签独立的编辑与流式响应状态；切换 Tab 时左侧树自动切到对应集合并定位 Request；`Ctrl+Tab` 打开最近请求浮窗（最多 20 个），按住 Ctrl 可连续 `Ctrl+Tab` / `Shift+Ctrl+Tab` 切换，松开 Ctrl、Enter 或点击打开；`Ctrl+K` 全局搜索（空查询默认展示最近使用的 50 个 Request）。
 - 启动恢复上次打开的 Request：自动展开所属集合/文件夹路径并在左侧树滚动定位；请求不存在则显示空白态。同时恢复主窗口位置/大小/最大化。
-- 无边框窗口 + 自绘标题栏（应用图标 + Api-Z、环境级联切换/数据目录/设置、拖动/双击最大化/窗口控制），窗口底色随主题。
+- 无边框窗口 + 自绘标题栏（应用图标 + Api-Z、环境级联切换/设置、拖动/双击最大化/窗口控制），窗口底色随主题。
 - 设置：请求超时（首字节读超时 + 完整请求超时，支持长 AI SSE）、主题（跟随系统/浅色/深色 + 默认/海洋/森林/暖阳配色 + 圆角 + 强调色）、界面字体与 90–125% 缩放、左侧请求树独立字体/字号、请求与响应 Body 独立字体/字号、GPU/CPU 渲染切换（关闭 GPU 重启生效，规避部分 Linux/X11 驱动黑屏闪烁）、快捷键可改键（录制、冲突替换、恢复默认），落盘 `theme.json` / `keymap.json`。
 - 图标：设置/新建集合/导入/清空/环境管理等使用 Lucide 图标按钮；应用图标为 `assets/icon.svg` 生成的 Z 图标（256/512 PNG）。
 - 默认快捷键：`Ctrl+Enter` 发送、`Ctrl+S` 保存、`Ctrl+K` 搜索、`Ctrl+Tab` 最近切换、`Ctrl+N` 新建请求、`Ctrl+W` 关闭标签、`Ctrl+,` 设置。
@@ -88,7 +88,6 @@ go run . -migrate \
 - api-x 只读识别 + 一次性迁移（SQLite、environments.json、response artifacts）。
 - Postman Collection v2.1 导入/导出：嵌套文件夹、根请求、auth、禁用 Header、raw/urlencoded body、query/params、集合变量与描述；保留 `_api_x_id` 便于回导。
 - cURL 导入/导出：标题栏 cURL 图标或集合/文件夹/Request 右键「解析 cURL」直接读取剪贴板最新命令并创建请求（Request 右键建在其下方；选中 Request 时插到该 Request 下方；选中文件夹则建在其下；否则建在当前集合根）；手动粘贴对话框仍保留；支持 `-X/-H/-d/-u/-b/-A/-e/-G/--json`、`$'...'` 与续行。请求树右键提供「复制 cURL」「复制为 Raw HTTP」，请求头工具栏也有「复制 cURL」；已打开编辑器时使用当前未保存内容，均已应用环境变量、Params 与 Auth。
-- `data/` 目录 Push/Pull：集合导出为 `data/collection/<id>.json`（Postman v2.1，保留 `_api_x_id`），环境写 `data/env/environments.json`；Pull 按 id 新增/合并，不删除本地数据。
 - Git 同步：设置「同步」页配置仓库/分支/SSH 私钥；集合结构（名称/目录/Request ID 与名称）以明文 `collection.json` 写入共享仓库，集合设置与每个 Request 内容分别加密（`settings.enc`、`requests/<id>.enc`），环境加密；未变化文件复用原密文，克隆/拉取/合并后导入、提交先合并再推送。仓库根目录 README 不由本应用生成或修改，可与 db-g 共用同一仓库。
 - OpenAPI 导入/刷新：`tags` → 文件夹、path/operation → 请求，支持 servers/环境变量 root、query/header 参数、JSON/multipart 示例；刷新按请求 ID / `METHOD + normalized path` / operationId 合并，保留本地 URL/Headers/Params/Body/Auth，路径参数填了具体值也不会新增副本；复制请求或跨集合移动会解除 OpenAPI 绑定；不删除服务端已移除的接口。
 - 集合/文件夹右键「设置…」：配置 Auth（inherit/noauth/bearer/basic/apikey）与集合级 OpenAPI 地址/root 来源（servers 主域名或 `{{env}}` 环境变量），留空地址可解绑。

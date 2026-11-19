@@ -4,164 +4,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 )
-
-// Data sync mirrors api-x's git-friendly data directory:
-//
-//	<data>/api-z/data/collection/<collection-id>.json   Postman v2.1
-//	<data>/api-z/data/env/environments.json
-//
-// Push writes every collection; Pull upserts by collection id from the file
-// name and merges environments by id without deleting local entries.
-
-type DataPushResult struct {
-	Collections int
-	EnvWritten  bool
-}
-
-type DataPullResult struct {
-	Merged    int
-	Created   int
-	EnvMerged bool
-	FileErrs  []string
-}
-
-func DataRoot(paths Paths) string { return filepath.Join(paths.DataDir, "data") }
-
-func DataCollectionDir(paths Paths) string {
-	return filepath.Join(DataRoot(paths), "collection")
-}
-
-func DataEnvFile(paths Paths) string {
-	return filepath.Join(DataRoot(paths), "env", "environments.json")
-}
-
-// PushDataDir exports all collections and the environment file under the
-// api-z data directory. Existing files not belonging to a collection are
-// left alone, and no data is deleted.
-func (s *Store) PushDataDir(paths Paths) (DataPushResult, error) {
-	var out DataPushResult
-	collDir := DataCollectionDir(paths)
-	if err := os.MkdirAll(collDir, 0o755); err != nil {
-		return out, err
-	}
-	tree, err := s.LoadTree()
-	if err != nil {
-		return out, err
-	}
-	for _, col := range tree.Collections {
-		portable, err := s.ExportPortableCollection(col.ID)
-		if err != nil {
-			return out, err
-		}
-		data, err := PostmanJSON(portable)
-		if err != nil {
-			return out, err
-		}
-		path := filepath.Join(collDir, col.ID+".json")
-		if err := writeFileAtomic(path, data); err != nil {
-			return out, err
-		}
-		out.Collections++
-	}
-	envPath := DataEnvFile(paths)
-	if err := os.MkdirAll(filepath.Dir(envPath), 0o755); err != nil {
-		return out, err
-	}
-	envBytes, err := os.ReadFile(paths.EnvPath)
-	if errors.Is(err, os.ErrNotExist) {
-		envBytes = []byte("{\n  \"version\": 1,\n  \"environments\": []\n}\n")
-	} else if err != nil {
-		return out, err
-	}
-	if err := writeFileAtomic(envPath, envBytes); err != nil {
-		return out, err
-	}
-	out.EnvWritten = true
-	return out, nil
-}
-
-// PullDataDir creates missing collections and merges existing ones by id.
-// Files that fail to parse are reported without stopping the rest.
-func (s *Store) PullDataDir(paths Paths) (DataPullResult, error) {
-	var out DataPullResult
-	entries, err := os.ReadDir(DataCollectionDir(paths))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return out, err
-	}
-	names := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(strings.ToLower(entry.Name()), ".json") {
-			continue
-		}
-		names = append(names, entry.Name())
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		id := strings.TrimSuffix(name, filepath.Ext(name))
-		if strings.TrimSpace(id) == "" {
-			continue
-		}
-		path := filepath.Join(DataCollectionDir(paths), name)
-		data, err := os.ReadFile(path)
-		if err != nil {
-			out.FileErrs = append(out.FileErrs, name+": "+err.Error())
-			continue
-		}
-		portable, err := ParsePostmanCollection(data)
-		if err != nil {
-			out.FileErrs = append(out.FileErrs, name+": "+err.Error())
-			continue
-		}
-		exists, err := s.CollectionExists(id)
-		if err != nil {
-			out.FileErrs = append(out.FileErrs, name+": "+err.Error())
-			continue
-		}
-		if exists {
-			if err := s.MergePortableCollection(id, portable); err != nil {
-				out.FileErrs = append(out.FileErrs, name+": "+err.Error())
-				continue
-			}
-			out.Merged++
-		} else {
-			if err := s.ImportPortableCollectionWithID(id, portable); err != nil {
-				out.FileErrs = append(out.FileErrs, name+": "+err.Error())
-				continue
-			}
-			out.Created++
-		}
-	}
-
-	envData, err := os.ReadFile(DataEnvFile(paths))
-	if err == nil {
-		var incoming EnvState
-		if err := json.Unmarshal(envData, &incoming); err != nil {
-			out.FileErrs = append(out.FileErrs, "env/environments.json: "+err.Error())
-		} else {
-			current := EnvState{Version: 1}
-			if b, err := os.ReadFile(paths.EnvPath); err == nil {
-				_ = json.Unmarshal(b, &current)
-			}
-			merged := mergeEnvStates(current, incoming)
-			if err := os.MkdirAll(filepath.Dir(paths.EnvPath), 0o755); err != nil {
-				return out, err
-			}
-			if err := writeJSON(paths.EnvPath, merged); err != nil {
-				return out, err
-			}
-			out.EnvMerged = true
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return out, err
-	}
-	return out, nil
-}
 
 func mergeEnvStates(base, overlay EnvState) EnvState {
 	out := base.Clone()
@@ -186,17 +31,6 @@ func mergeEnvStates(base, overlay EnvState) EnvState {
 	return out
 }
 
-func writeFileAtomic(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
-}
-
 // CollectionExists reports whether a collection id is present.
 func (s *Store) CollectionExists(id string) (bool, error) {
 	var n int
@@ -205,7 +39,7 @@ func (s *Store) CollectionExists(id string) (bool, error) {
 }
 
 // ImportPortableCollectionWithID creates a collection with the given id,
-// keeping child ids (from _api_x_id) when they are free, so later pulls merge.
+// keeping child ids (from _api_x_id) when they are free, so later sync pulls merge.
 func (s *Store) ImportPortableCollectionWithID(id string, p PortableCollection) error {
 	if strings.TrimSpace(id) == "" {
 		return errors.New("集合 id 不能为空")

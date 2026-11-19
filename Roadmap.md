@@ -188,7 +188,6 @@ api-z 使用自己的数据目录与 SQLite（WAL）：
 ### P4 互操作
 
 - [x] OpenAPI 导入/刷新（`METHOD + normalized path` 合并，保留本地编辑，不删除已移除接口）。
-- [x] `data/` 目录 Push/Pull（与 api-x 同构，Git 友好；按 id 合并不删除）。
 - [x] cURL 导入（常见 flags、ANSI-C 引号、续行、Basic/Cookie/UA/Referer、`-G`）。
 - [x] curl 导出 / Raw HTTP 代码片段。
 - [x] 常用按钮图标化 + Z 应用图标。
@@ -286,7 +285,7 @@ go run . -migrate -api-x-home ~/.local/share/api-x -data-dir /tmp/api-z-smoke
 - [x] P2 第五批：无边框窗口与自绘标题栏、配色方案/圆角、窗口位置大小恢复、上次 Request 恢复
 - [x] P3 核心：SSE 增量、Raw/Model/AGUI、工具/推理/中断卡片、600KB/万事件验证
 - [x] P3 补：TPOT、树节点运行中标记、AG-UI 自定义 UI 组件、MESSAGES_SNAPSHOT
-- [x] P4 OpenAPI、data/ Push/Pull、curl/代码片段、api-x HAR 历史读取
+- [x] P4 OpenAPI、curl/代码片段、api-x HAR 历史读取
 - [ ] P5 MCP（SSE / streamable HTTP / stdio）
 - [x] P6 第一批：响应三页签/请求快照/二进制保存打开/自动保存
 - [x] P6 第二批（部分）：SSE 事件 JSON 面板可拖动高度；Headers 页签同时展示请求/响应头并写入 HAR

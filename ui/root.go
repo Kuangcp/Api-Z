@@ -265,14 +265,6 @@ func (r *Root) titleBar(c *ui.Context) {
 			r.importCurlFromClipboard(c)
 		}
 		r.envMenu(c)
-		iconMenuButton(c, iconDatabase, "数据目录", func(m *ui.Menu) {
-			if m.Item("Push 到 data/").Chosen() {
-				r.pushDataDir()
-			}
-			if m.Item("从 data/ Pull").Chosen() {
-				r.pullDataDir()
-			}
-		})
 		if iconButtonPlain(c, iconSettings, "设置").Clicked() {
 			r.settingsOpen = true
 		}

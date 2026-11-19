@@ -109,7 +109,6 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - 历史回看只读 HAR；不要假装支持重放。历史 SSE 在 `openHistory` 时解析出 `histEvents/histLineEvent/histModelLines/histAguiRows`，交互与实时 Raw 一致（视图切换、事件高亮、可调高度 JSON 面板）。
 - 代码导出（cURL / Raw HTTP）走 `app/curl.go` 的 `FormatCurl` / `FormatHTTP`，输入必须是发送时的 `httpclient.Spec`（已替换环境、合并 Params、注入 Auth），不要拼编辑器原始文本。
 - Git 同步走 `app/syncservice.go` + `sync/`：共享仓库只写 `api-z/`，根 README 不生成/不修改。格式 v2：`collections/<id>/collection.json` 明文保存集合名/多级目录/Request ID+名称；`settings.enc` 加密集合/目录 meta（Auth、OpenAPI 等）；`requests/<id>.enc` 每请求一个加密文件；`env/environments.enc` 加密环境。未变化明文必须复用已有密文；不支持旧版单集合 `.enc`。
-- `data/` 目录 Push/Pull 走 `app/data_sync.go`：集合 `data/collection/<id>.json`、环境 `data/env/environments.json`；Pull 按集合 id upsert、环境按 id 合并且不删除本地项。UI 动作在 `ui/data_sync.go`。
 - Postman 导入/导出走 `app/postman.go` 的 `PortableCollection`；不要直接改 JSON 或复制 api-x 字段逻辑。导入生成新 id，导出保留 `_api_x_id` 供回导/合并；禁用 Header/query 用 `! ` 前缀；auth 为空/inherit 时导出省略。
 - 请求右键菜单只保留复制请求/复制 cURL/移动到文件夹/删除；打开用单击，重命名用双击请求行；复制 cURL 走 `app.BuildSpec` + `FormatCurl`，不要另写一套变量/Auth 解析。请求已打开时优先用 `Editor.buildSpec`，确保未保存的 URL/Header/Body/Auth 也进入命令；请求头工具栏的「复制 cURL」同理。
 - cURL 解析走 `app/curl.go`（sh tokenizer、ANSI-C 引号、常见 flags）；UI 在 `ui/curl.go`。标题栏 cURL 图标与树右键「解析 cURL」都直接读取剪贴板最新内容，目标是显式 collection/folder/request 或当前选中的 collection/folder；Request 右键用 `curlTargetForNode` 返回 afterID 插到该请求下方；标题栏入口若选中 Request，则用 `nextSiblingID` + `MoveNodeBefore` 插到该请求下方；无选中时落到当前集合根。cURL 解析失败只用 `c.Toast` 浮动提示，不再写底栏 `r.err`，避免重复。暂不支持 `-F/--form`，遇到应明确报错，不要静默生成错误请求。
@@ -118,7 +117,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - OpenAPI 解析/合并走 `app/openapi.go` + `app/openapi_store.go`：tag→folder、确定性 ID、`METHOD normalizePath` syncKey。刷新只 upsert，不删除；保留本地 URL/Headers/Params/Body/Auth，只更新 name/method/meta/folder/sort。文件夹 ID 不得跨集合复用。
 - 请求树滚轮在 `treeWheelScroll` 中按 4 行走（Precise 触控板保留原生像素滚动）；`visibleRows` 必须走 `rowsSignature` 缓存，禁止每帧全量扫描所有 Request/重新排序；修改内存中的请求字段（如方法）后调用 `invalidateTreeRows`。请求名方法列固定 4 字符宽。
 - 树/列表选中、hover、空态要有明确视觉；破坏性操作必须二次确认（`ui/tree_actions.go` 的删除弹窗）。
-- 窗口为无边框自绘标题栏（`Root.titleBar`，38 DIP）：左侧应用图标 + Api-Z，右侧环境级联菜单/数据目录/设置与窗口按钮；整条 `DragWindow`。窗口底色用 `WindowBackgroundColor(themePrefs)`，圆角用 `WindowCornerRadius`。
+- 窗口为无边框自绘标题栏（`Root.titleBar`，38 DIP）：左侧应用图标 + Api-Z，右侧环境级联菜单/设置与窗口按钮；整条 `DragWindow`。窗口底色用 `WindowBackgroundColor(themePrefs)`，圆角用 `WindowCornerRadius`。
 - 环境切换走 `ui/env_menu.go`：按钮显示 `标签 | 环境名`，弹出两级菜单（左标签、右环境），不要退回平铺 `ui.Select`；无环境和“管理环境…”放在左列底部；不再在标题栏重复放环境管理图标。
 - 主窗口用 `StateKey: "main"` + `windowStateStore` 恢复位置/大小/最大化；`session.json` 只存 `lastRequest`，`recent.json` 存最近 Request 的 MRU（最多 50）；打开/切换/关闭 Tab 后调用 `rememberActiveRequest`，缺失时保持空白态。
 - 启动恢复/全局搜索/Tab 切换时必须调用 `focusRequest`/`revealRequestInTree` 展开并滚动；从左侧树单击打开 Request 不得设置 `Root.reveal`，也不能因已有 Tab 的 openRequest 分支而滚动。

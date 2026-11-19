@@ -152,6 +152,21 @@ func (r *Root) runSync(c *ui.Context, action string) {
 	})
 }
 
+func (r *Root) reloadEnv() {
+	env, err := r.store.LoadEnvironments()
+	if err != nil {
+		r.err = "读取环境失败: " + err.Error()
+		return
+	}
+	r.env = env
+	r.envNames = envNames(env)
+	if active := env.Active(); active != nil {
+		r.envName = active.Name
+	} else {
+		r.envName = ""
+	}
+}
+
 func (r *Root) applySyncOutcome(out app.SyncOutcome) {
 	r.syncBusy = false
 	if !out.OK {
