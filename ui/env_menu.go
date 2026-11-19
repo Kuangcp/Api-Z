@@ -164,12 +164,12 @@ func (r *Root) envMenu(c *ui.Context) {
 	}
 	anchor.Children(func() {
 		if tag != "" {
-			ui.Text(c, tag).FontSize(11).TextColor(t.TextMuted).SingleLine().MaxWidth(90)
-			ui.Text(c, "|").FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, tag).FontSize(12).TextColor(t.TextMuted).SingleLine().MaxWidth(90)
+			ui.Text(c, "|").FontSize(12).TextColor(t.TextMuted)
 		}
-		ui.Text(c, name).FontSize(11.5).SingleLine().MaxWidth(150).TextColor(nameColor)
+		ui.Text(c, name).FontSize(12.5).SingleLine().MaxWidth(150).TextColor(nameColor)
 		ui.Box(c).Width(4)
-		ui.Text(c, "▾").FontSize(9).TextColor(t.TextMuted)
+		ui.Text(c, "▾").FontSize(10).TextColor(t.TextMuted)
 	})
 	if anchor.Clicked() {
 		if !r.envMenuOpen {

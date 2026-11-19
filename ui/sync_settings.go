@@ -13,7 +13,7 @@ import (
 
 func (r *Root) syncSettings(c *ui.Context, t *ui.Theme) {
 	_, hasKey := app.LoadSyncKey(r.syncPath)
-	ui.Scroll(c).Height(480).Children(func() {
+	ui.Column(c).Children(func() {
 		ui.Text(c, "Git 同步").FontSize(13).Bold()
 		ui.Text(c, "与其他设备同步集合与环境；共享仓库中只写 api-z/ 目录，不修改根目录 README。").
 			FontSize(11).TextColor(t.TextMuted)

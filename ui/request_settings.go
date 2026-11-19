@@ -24,7 +24,7 @@ func (r *Root) requestTimeoutsMS() (int, int) {
 }
 
 func (r *Root) requestSettings(c *ui.Context, t *ui.Theme) {
-	ui.Scroll(c).Height(480).Children(func() {
+	ui.Column(c).Children(func() {
 		ui.Text(c, "请求超时").FontSize(13).Bold()
 		ui.Text(c, "调试 AI SSE 时可把总超时调大；流式响应持续期间也受总超时限制。").
 			FontSize(11).TextColor(t.TextMuted)

@@ -8,27 +8,61 @@ import (
 	"api-z/app"
 )
 
+var settingsSections = []string{"主题", "字体", "请求", "同步", "快捷键"}
+
 func (r *Root) settingsModal(c *ui.Context) {
 	if !r.settingsOpen {
 		return
 	}
 	t := c.Theme()
+	if r.settingsTab < 0 || r.settingsTab >= len(settingsSections) {
+		r.settingsTab = 0
+	}
 	ui.Modal(c, &r.settingsOpen, func() {
-		ui.Text(c, "设置").FontSize(15).Bold()
-		ui.Tabs(c, &r.settingsTab, "主题", "字体", "请求", "同步", "快捷键")
-		ui.Scroll(c).Height(600).Children(func() {
-			switch r.settingsTab {
-			case 0:
-				r.themeSettings(c, t)
-			case 1:
-				r.fontSettings(c, t)
-			case 2:
-				r.requestSettings(c, t)
-			case 3:
-				r.syncSettings(c, t)
-			default:
-				r.keymapSettings(c, t)
-			}
+		ui.Row(c).Gap(18).Height(660).Children(func() {
+			ui.Column(c).Width(176).Height(660).Padding(10).Gap(3).Radius(10).
+				Background(t.Surface).Children(func() {
+				ui.Text(c, "设置").FontSize(15).Bold().Padding(4, 4)
+				for i, label := range settingsSections {
+					i, label := i, label
+					selected := r.settingsTab == i
+					btn := ui.ButtonBase(c).Label(label).Justify(ui.Start).
+						Padding(7, 10).Radius(6)
+					if selected {
+						btn.Background(t.Accent.Alpha(0.14))
+					} else if btn.Hovered() {
+						btn.Background(t.SurfaceHover)
+					}
+					btn.Children(func() {
+						color := t.Text
+						if selected {
+							color = t.Accent
+						}
+						ui.Text(c, label).FontSize(12.5).TextColor(color)
+					})
+					if btn.Clicked() {
+						r.settingsTab = i
+						r.settingsErr = ""
+					}
+				}
+			})
+			ui.Column(c).Grow(1).Height(660).Children(func() {
+				ui.Text(c, settingsSections[r.settingsTab]).FontSize(15).Bold()
+				ui.Scroll(c).Height(620).Children(func() {
+					switch r.settingsTab {
+					case 0:
+						r.themeSettings(c, t)
+					case 1:
+						r.fontSettings(c, t)
+					case 2:
+						r.requestSettings(c, t)
+					case 3:
+						r.syncSettings(c, t)
+					default:
+						r.keymapSettings(c, t)
+					}
+				})
+			})
 		})
 		if r.settingsErr != "" {
 			ui.Text(c, r.settingsErr).FontSize(12).TextColor(t.Danger)
@@ -39,7 +73,7 @@ func (r *Root) settingsModal(c *ui.Context) {
 				r.settingsOpen = false
 			}
 		})
-	}).Width(820).Height(760)
+	}).Width(900).Height(760)
 }
 
 func (r *Root) themeSettings(c *ui.Context, t *ui.Theme) {
@@ -114,7 +148,7 @@ func (r *Root) themeSettings(c *ui.Context, t *ui.Theme) {
 }
 
 func (r *Root) fontSettings(c *ui.Context, t *ui.Theme) {
-	ui.Scroll(c).Height(480).Children(func() {
+	ui.Column(c).Children(func() {
 		ui.Text(c, "界面字体").FontSize(12).TextColor(t.TextMuted)
 		if ui.TextInput(c, &r.fontInput).
 			Placeholder("留空使用系统字体，如 Noto Sans CJK SC").
@@ -238,7 +272,7 @@ func fontSizeSelect(c *ui.Context, current int) (int, bool) {
 func (r *Root) keymapSettings(c *ui.Context, t *ui.Theme) {
 	ui.Text(c, "点击「录制」后按下组合键；Esc 取消。冲突的旧绑定会被移除。").
 		FontSize(11.5).TextColor(t.TextMuted)
-	ui.Scroll(c).Height(400).Children(func() {
+	ui.Column(c).Children(func() {
 		for _, a := range keyActions {
 			a := a
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(2, 0).Children(func() {
