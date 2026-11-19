@@ -29,7 +29,7 @@ func TestRequestContextMenu(t *testing.T) {
 	}
 	tt.Frame()
 	menu := strings.Join(tt.Menu(), "\n")
-	for _, want := range []string{"复制请求", "复制 cURL", "移动到文件夹…", "删除…"} {
+	for _, want := range []string{"复制请求", "复制 cURL", "复制 HTTP", "移动到文件夹…", "删除…"} {
 		if !strings.Contains(menu, want) {
 			t.Fatalf("menu missing %q: %s", want, menu)
 		}

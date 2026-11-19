@@ -26,7 +26,7 @@ func TestCopyRequestRawHTTPMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if err := tt.ChooseMenuItem("复制为 Raw HTTP"); err != nil {
+	if err := tt.ChooseMenuItem("复制 HTTP"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
