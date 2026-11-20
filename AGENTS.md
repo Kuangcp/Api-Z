@@ -10,6 +10,7 @@ api-z 是 [api-x](../Kotlin/api-x)（Kotlin + Compose Desktop）的替代品：G
 - mygo **v0.8.3**（固定 tag，不用伪版本；升级需先跑性能与 UI 回归）。
 - `modernc.org/sqlite`（纯 Go，无 CGO）。
 - `github.com/andybalholm/brotli`（响应解压）。
+- `github.com/mark3labs/mcp-go` **v1.6.0**（MCP 协议/HTTP transport；固定 tag，升级需跑 conformance 与 MCP 回归）。
 - mygo 工具：`go tool mygo vet .`（已写入 `go.mod` 的 `tool` 指令）。
 
 ```bash
@@ -24,13 +25,15 @@ gofmt -l .     # 必须为空
 ## 分层与 import 方向（硬约束）
 
 ```text
-main.go ──> ui ──> app ──> httpclient
+main.go ──> ui ──> app ──> mcp ──> mcp-go
+                  └──────> httpclient
 ```
 
 | 包 | 职责 | 允许依赖 |
 |---|---|---|
 | `httpclient/` | 协议无关：请求规格、`net/http` 流式读取、SSE 解析、AG-UI 状态机、JSON delta 提取、压缩 | 标准库 + `brotli` |
-| `app/` | 纯逻辑与落盘：路径/日志、SQLite、api-x 迁移、环境/Auth/URL、Session、HAR | `httpclient` |
+| `mcp/` | MCP 协议适配：mcp-go 客户端会话、Streamable HTTP catalog、版本/session 信息 | `mark3labs/mcp-go` |
+| `app/` | 纯逻辑与落盘：路径/日志、SQLite、api-x 迁移、环境/Auth/URL、Session、HAR、MCP 编排 | `httpclient`、`mcp` |
 | `ui/` | mygo 视图层（唯一 import mygo 的地方）：集合树、请求编辑器、响应区、历史 | `app`、`httpclient`、mygo |
 | `main.go` | 装配、flag、迁移、窗口 | 全部 |
 
@@ -115,6 +118,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - 图标用 Lucide 描线，集中放在 `ui/icons.go`，通过 `iconButton` / `iconButtonPlain` / `iconMenuButton` 使用；图标按钮必须有 `Label`（读屏）和 `Tooltip`，禁止手写零散 SVG。
 - 应用图标源文件 `assets/icon.svg`，`tools/genicon.sh` 用 rsvg-convert 生成 `icon-128/256/512.png`；`main.go` 嵌入 256 图标。不要手改 PNG。
 - OpenAPI 解析/合并走 `app/openapi.go` + `app/openapi_store.go`：tag→folder、确定性 ID、`METHOD normalizePath` syncKey。刷新只 upsert，不删除；保留本地 URL/Headers/Params/Body/Auth，只更新 name/method/meta/folder/sort。文件夹 ID 不得跨集合复用。
+- MCP 固定使用 `github.com/mark3labs/mcp-go` v1.6.0（协议/版本协商/session/catalog/stdio 交给库）；`mcp/session.go` 是边界适配，mcp-go 类型不得进入 SQLite/UI。集合 meta 的 `mcp` 存 endpoint/transport/protocol/resolvedVersion；请求 meta 的 `mcp` 存 kind/syncKey/method/name/uri/schema。catalog 走 `app.MergeMCPCatalog`，保留本地 body/headers/auth；MCP 请求 `method=MCP`，body 是完整 JSON-RPC 模板，发送走 `app.BuildMCPRequestSpec` 注入协议/会话头与 `_meta`，不能走普通 `method=MCP` 的 HTTP 请求。原始调用复用 `Session`/HAR；stdio 暂不启动进程。
 - 请求树滚轮在 `treeWheelScroll` 中按 4 行走（Precise 触控板保留原生像素滚动）；`visibleRows` 必须走 `rowsSignature` 缓存，禁止每帧全量扫描所有 Request/重新排序；修改内存中的请求字段（如方法）后调用 `invalidateTreeRows`。请求名方法列固定 4 字符宽。
 - 树/列表选中、hover、空态要有明确视觉；破坏性操作必须二次确认（`ui/tree_actions.go` 的删除弹窗）。
 - 窗口为无边框自绘标题栏（`Root.titleBar`，38 DIP）：左侧应用图标 + Api-Z，右侧环境级联菜单/设置与窗口按钮；整条 `DragWindow`。窗口底色用 `WindowBackgroundColor(themePrefs)`，圆角用 `WindowCornerRadius`。
@@ -159,6 +163,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - 设置：`TestChordParseFormat`、`TestResolveTheme`、`TestSettingsThemeAndKeymap`、`TestThemeResetsToSystem`。
 - OpenAPI：`TestParseOpenAPI`、`TestNormalizeOpenAPIPath`、`TestMergeOpenAPIPreservesLocalEdits`、`TestRefreshOpenAPICollection`、`TestOpenAPIImportAndRefreshUI`、`TestOpenAPIImportDialog`。
 - cURL：`TestParseCurlBasic`、`TestParseCurlAnsiCAndContinuation`、`TestParseCurlAuthCookieGet`、`TestParseCurlJSONMode`、`TestParseCurlErrors`、`TestCurlImportUI`、`TestCurlDialog`。
+- MCP：`TestSessionCatalogHTTP`（mcp-go mock server）、`TestMergeMCPCatalog`、`TestBuildMCPRequestSpec`、`TestMCPImportCatalogAndCall`、`TestMCPLegacySessionCallAndCurl`。
 - 修 bug 先写失败测试再改；不要用“看起来对”代替验证。
 - 测试不要依赖用户真实数据目录、网络或当前时间。
 
@@ -180,7 +185,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 
 - JSON 折叠树、响应搜索。
 - Multipart、代理 UI、Cookie jar。
-- MCP（SSE / streamable HTTP / stdio）——当前 `method=MCP` 的请求会按普通 HTTP 发送。
+- MCP：已支持 Streamable HTTP 的 mcp-go catalog（Tools/Resources/Prompts）与原始 JSON-RPC 调用；参数表单、协议日志、集合设置编辑、stdio、旧 HTTP+SSE、OAuth、MRTR 仍待补。
 - 工作流/断言/变量提取、压测。
 - 历史回看只读，不能重新执行或对比。
 

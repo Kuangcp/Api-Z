@@ -291,7 +291,7 @@ func (ed *Editor) requestHeader(c *ui.Context) {
 	t := c.Theme()
 	sess := ed.root.session(ed.ID)
 	running := sess.Running()
-	methods := []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
+	methods := []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "MCP"}
 	ui.Row(c).Padding(6, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 		methodSel := ui.SelectBase(c, &ed.Method)
 		methodSel.Trigger.Label("方法").Padding(2, 4).Radius(4).Justify(ui.Start)
@@ -484,6 +484,16 @@ func (ed *Editor) buildSpec() httpclient.Spec {
 }
 
 func (ed *Editor) copyCurl(c *ui.Context) {
+	if _, ok := app.MCPRequestInfo(ed.MetaJSON); ok {
+		spec, err := ed.mcpSpec()
+		if err != nil {
+			c.Toast(err.Error())
+			return
+		}
+		c.WriteClipboard(app.FormatCurl(spec))
+		c.Toast("已复制 cURL")
+		return
+	}
 	c.WriteClipboard(app.FormatCurl(ed.buildSpec()))
 	c.Toast("已复制 cURL")
 }
@@ -494,6 +504,14 @@ func (ed *Editor) send() {
 	}
 	if err := ed.Save(); err != nil {
 		ed.root.err = err.Error()
+		return
+	}
+	if info, ok := app.MCPRequestInfo(ed.MetaJSON); ok {
+		ed.sendMCP(info)
+		return
+	}
+	if strings.EqualFold(ed.Method, "MCP") {
+		ed.root.err = "MCP 请求需从 MCP Server 目录创建"
 		return
 	}
 	spec := ed.buildSpec()

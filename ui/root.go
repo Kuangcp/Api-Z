@@ -151,6 +151,14 @@ type Root struct {
 	openAPIBusy   bool
 	openAPIErr    string
 
+	mcpService  *app.MCPService
+	mcpOpen     bool
+	mcpName     string
+	mcpURL      string
+	mcpProtocol string
+	mcpBusy     bool
+	mcpErr      string
+
 	curlOpen bool
 	curlText string
 	curlErr  string
@@ -173,6 +181,7 @@ func NewRoot(paths app.Paths, store *app.Store, tree app.Tree, env app.EnvState)
 		recentPath:       app.RecentPath(paths.ConfigDir),
 		syncPath:         app.SyncPrefsPath(paths.ConfigDir),
 		requestPrefsPath: app.RequestPrefsPath(paths.ConfigDir),
+		mcpService:       app.NewMCPService(),
 	}
 	for _, c := range tree.Collections {
 		r.expanded["c:"+c.ID] = true
@@ -206,6 +215,7 @@ func (r *Root) Attach(win *mygo.Window) {
 				_ = ed.Save()
 			}
 		}
+		r.mcpService.Close()
 	})
 }
 
@@ -246,6 +256,7 @@ func (r *Root) View(c *ui.Context) {
 	r.settingsModal(c)
 	r.nodeSettingsModal(c)
 	r.openAPIDialog(c)
+	r.mcpDialog(c)
 	r.curlDialog(c)
 }
 
@@ -307,6 +318,9 @@ func (r *Root) sidebar(c *ui.Context) {
 				}
 				if m.Item("OpenAPI…").Chosen() {
 					r.openOpenAPIDialog()
+				}
+				if m.Item("MCP Server…").Chosen() {
+					r.openMCPDialog()
 				}
 				if m.Item("cURL…").Chosen() {
 					r.openCurlDialog(c)

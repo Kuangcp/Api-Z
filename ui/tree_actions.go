@@ -36,6 +36,11 @@ func (r *Root) treeContextMenu(c *ui.Context, m *ui.Menu, row treeRow) {
 					r.refreshOpenAPIAsync(id)
 				}
 			}
+			if _, ok := app.CollectionMCPInfo(col.MetaJSON); ok {
+				if m.Item("刷新 MCP 目录").Chosen() {
+					r.refreshMCPAsync(id)
+				}
+			}
 		}
 		m.Separator()
 	case app.NodeFolder:
@@ -108,12 +113,32 @@ func (r *Root) editorByID(id string) *Editor {
 // unsaved URL/header/body/auth edits are included in the command.
 func (r *Root) copyRequestCurl(c *ui.Context, id string) {
 	if ed := r.editorByID(id); ed != nil {
+		if _, ok := app.MCPRequestInfo(ed.MetaJSON); ok {
+			spec, err := ed.mcpSpec()
+			if err != nil {
+				c.Toast(err.Error())
+				return
+			}
+			c.WriteClipboard(app.FormatCurl(spec))
+			c.Toast("已复制 cURL")
+			return
+		}
 		c.WriteClipboard(app.FormatCurl(ed.buildSpec()))
 		c.Toast("已复制 cURL")
 		return
 	}
 	req, ok := r.tree.Request(id)
 	if !ok {
+		return
+	}
+	if _, ok := app.MCPRequestInfo(req.MetaJSON); ok {
+		spec, err := r.mcpSpecForRequest(req)
+		if err != nil {
+			c.Toast(err.Error())
+			return
+		}
+		c.WriteClipboard(app.FormatCurl(spec))
+		c.Toast("已复制 cURL")
 		return
 	}
 	auth := r.tree.EffectiveAuth(id)
@@ -125,12 +150,32 @@ func (r *Root) copyRequestCurl(c *ui.Context, id string) {
 // copyRequestRawHTTP copies the same resolved request as a raw HTTP message.
 func (r *Root) copyRequestRawHTTP(c *ui.Context, id string) {
 	if ed := r.editorByID(id); ed != nil {
+		if _, ok := app.MCPRequestInfo(ed.MetaJSON); ok {
+			spec, err := ed.mcpSpec()
+			if err != nil {
+				c.Toast(err.Error())
+				return
+			}
+			c.WriteClipboard(app.FormatHTTP(spec))
+			c.Toast("已复制 Raw HTTP")
+			return
+		}
 		c.WriteClipboard(app.FormatHTTP(ed.buildSpec()))
 		c.Toast("已复制 Raw HTTP")
 		return
 	}
 	req, ok := r.tree.Request(id)
 	if !ok {
+		return
+	}
+	if _, ok := app.MCPRequestInfo(req.MetaJSON); ok {
+		spec, err := r.mcpSpecForRequest(req)
+		if err != nil {
+			c.Toast(err.Error())
+			return
+		}
+		c.WriteClipboard(app.FormatHTTP(spec))
+		c.Toast("已复制 Raw HTTP")
 		return
 	}
 	auth := r.tree.EffectiveAuth(id)
@@ -291,6 +336,9 @@ func (r *Root) applyDelete() {
 	switch r.dlgKind {
 	case app.NodeCollection:
 		err = r.store.DeleteCollection(r.dlgID)
+		if err == nil {
+			r.mcpService.Drop(r.dlgID)
+		}
 	case app.NodeFolder:
 		err = r.store.DeleteFolder(r.dlgID)
 	case app.NodeRequest:
