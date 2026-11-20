@@ -195,8 +195,11 @@ api-z 使用自己的数据目录与 SQLite（WAL）：
 
 ### P5 MCP
 
-- SSE / streamable HTTP / stdio 会话；catalog（tools/resources/prompts）。
-- 参数表单 + JSON 草稿；协议日志；进程生命周期与 stderr。
+设计：`docs/mcp-design.md`（HTTP first，stdio 预留）。
+
+- [ ] P5.1 Streamable HTTP 基础闭环：JSON-RPC、旧版 initialize/session、catalog、原始调用、协议日志。
+- [ ] P5.2 现代 2026-07-28：server/discover、无会话 `_meta`、参数表单、更多 catalog。
+- [ ] P5.3 扩展：stdio、旧 HTTP+SSE、GET/listen、OAuth、MRTR 交互。
 
 ### P6 api-x 对齐 backlog（非 MCP / 自动化）
 
