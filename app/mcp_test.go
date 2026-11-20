@@ -25,6 +25,7 @@ func TestMergeMCPCatalog(t *testing.T) {
 		Items: []mcp.Item{
 			{Kind: mcp.KindTool, Identity: "echo", Name: "echo", Schema: json.RawMessage(`{"type":"object","properties":{"text":{"type":"string"}}}`)},
 			{Kind: mcp.KindResource, Identity: "file:///a", Name: "a", URI: "file:///a"},
+			{Kind: mcp.KindResourceTemplate, Identity: "file:///{path}", Name: "file", URI: "file:///{path}"},
 			{Kind: mcp.KindPrompt, Identity: "sum", Name: "sum"},
 		},
 	}
@@ -32,11 +33,11 @@ func TestMergeMCPCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stats.Folders != 3 || stats.Added != 3 {
+	if stats.Folders != 3 || stats.Added != 4 {
 		t.Fatalf("stats = %#v", stats)
 	}
 	tree, _ := store.LoadTree()
-	if len(tree.Folders) != 3 || len(tree.Requests) != 3 {
+	if len(tree.Folders) != 3 || len(tree.Requests) != 4 {
 		t.Fatalf("tree = %#v", tree)
 	}
 	var tool Request
@@ -58,7 +59,7 @@ func TestMergeMCPCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stats.Updated != 3 {
+	if stats.Updated != 4 {
 		t.Fatalf("refresh stats = %#v", stats)
 	}
 	got, _, _ := store.GetRequest(tool.ID)

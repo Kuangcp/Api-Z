@@ -23,6 +23,9 @@ func TestSessionCatalogHTTP(t *testing.T) {
 		func(ctx context.Context, req mcpsdk.ReadResourceRequest) ([]mcpsdk.ResourceContents, error) {
 			return []mcpsdk.ResourceContents{mcpsdk.TextResourceContents{URI: "file:///demo.txt", MIMEType: "text/plain", Text: "hi"}}, nil
 		})
+	srv.AddResourceTemplate(mcpsdk.NewResourceTemplate("file:///{path}", "file"), func(ctx context.Context, req mcpsdk.ReadResourceRequest) ([]mcpsdk.ResourceContents, error) {
+		return []mcpsdk.ResourceContents{}, nil
+	})
 	srv.AddPrompt(mcpsdk.NewPrompt("summarize", mcpsdk.WithPromptDescription("Summarize")),
 		func(ctx context.Context, req mcpsdk.GetPromptRequest) (*mcpsdk.GetPromptResult, error) {
 			return &mcpsdk.GetPromptResult{}, nil
@@ -44,7 +47,7 @@ func TestSessionCatalogHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cat.Items) != 3 {
+	if len(cat.Items) != 4 {
 		t.Fatalf("items = %#v", cat.Items)
 	}
 	seen := map[Kind]bool{}
@@ -56,7 +59,7 @@ func TestSessionCatalogHTTP(t *testing.T) {
 			}
 		}
 	}
-	if !seen[KindTool] || !seen[KindResource] || !seen[KindPrompt] {
+	if !seen[KindTool] || !seen[KindResource] || !seen[KindResourceTemplate] || !seen[KindPrompt] {
 		t.Fatalf("missing kinds: %#v", seen)
 	}
 }

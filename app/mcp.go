@@ -104,7 +104,7 @@ func DefaultMCPBody(item mcp.Item) string {
 	case mcp.KindTool:
 		doc = map[string]any{"jsonrpc": "2.0", "method": "tools/call",
 			"params": map[string]any{"name": item.Identity, "arguments": map[string]any{}}}
-	case mcp.KindResource:
+	case mcp.KindResource, mcp.KindResourceTemplate:
 		doc = map[string]any{"jsonrpc": "2.0", "method": "resources/read",
 			"params": map[string]any{"uri": item.URI}}
 	case mcp.KindPrompt:
@@ -131,7 +131,7 @@ func mcpRequestConfig(item mcp.Item) MCPRequestConfig {
 
 func mcpMethodForKind(kind mcp.Kind) string {
 	switch kind {
-	case mcp.KindResource:
+	case mcp.KindResource, mcp.KindResourceTemplate:
 		return "resources/read"
 	case mcp.KindPrompt:
 		return "prompts/get"
@@ -140,9 +140,16 @@ func mcpMethodForKind(kind mcp.Kind) string {
 	}
 }
 
+func mcpFolderKind(kind mcp.Kind) mcp.Kind {
+	if kind == mcp.KindResourceTemplate {
+		return mcp.KindResource
+	}
+	return kind
+}
+
 func mcpFolderName(kind mcp.Kind) string {
 	switch kind {
-	case mcp.KindResource:
+	case mcp.KindResource, mcp.KindResourceTemplate:
 		return "Resources"
 	case mcp.KindPrompt:
 		return "Prompts"
@@ -155,7 +162,7 @@ func mcpRequestKindOrder(kind mcp.Kind) int {
 	switch kind {
 	case mcp.KindTool:
 		return 0
-	case mcp.KindResource:
+	case mcp.KindResource, mcp.KindResourceTemplate:
 		return 1
 	case mcp.KindPrompt:
 		return 2
@@ -240,7 +247,7 @@ func (s *Store) MergeMCPCatalog(collectionID string, server MCPServerConfig, cat
 			meta := mcpRequestMeta(oldMetaJSON, cfg)
 			if _, err := tx.Exec(`UPDATE requests SET folder_id = ?, name = ?, method = 'MCP', url = ?,
 				sort_order = ?, updated_at = ?, meta_json = ? WHERE id = ?`,
-				folderIDs[item.Kind], cfg.Name, server.Endpoint, sortByKind[item.Kind], time.Now().UnixMilli(), meta, reqID); err != nil {
+				folderIDs[mcpFolderKind(item.Kind)], cfg.Name, server.Endpoint, sortByKind[item.Kind], time.Now().UnixMilli(), meta, reqID); err != nil {
 				return stats, err
 			}
 			stats.Updated++
@@ -265,7 +272,7 @@ func (s *Store) MergeMCPCatalog(collectionID string, server MCPServerConfig, cat
 			if _, err := tx.Exec(`INSERT INTO requests(id, collection_id, folder_id, name, method, url,
 				headers_text, params_text, body_text, sort_order, created_at, updated_at, meta_json)
 				VALUES(?, ?, ?, ?, 'MCP', ?, ?, '', ?, ?, ?, ?, ?)`,
-				reqID, collectionID, folderIDs[item.Kind], cfg.Name, server.Endpoint,
+				reqID, collectionID, folderIDs[mcpFolderKind(item.Kind)], cfg.Name, server.Endpoint,
 				headers, body, sortByKind[item.Kind], now, now, meta); err != nil {
 				return stats, err
 			}

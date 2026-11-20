@@ -36,9 +36,10 @@ type PromptArg struct {
 type Kind string
 
 const (
-	KindTool     Kind = "tool"
-	KindResource Kind = "resource"
-	KindPrompt   Kind = "prompt"
+	KindTool             Kind = "tool"
+	KindResource         Kind = "resource"
+	KindResourceTemplate Kind = "resource_template"
+	KindPrompt           Kind = "prompt"
 )
 
 type Item struct {
@@ -178,6 +179,24 @@ func (s *Session) Catalog(ctx context.Context) (Catalog, error) {
 			out.Items = append(out.Items, Item{
 				Kind: KindResource, Identity: r.URI, Name: name, Title: r.Title,
 				Description: r.Description, URI: r.URI, MIMEType: r.MIMEType,
+			})
+		}
+		templates, err := s.client.ListResourceTemplates(ctx, mcpsdk.ListResourceTemplatesRequest{})
+		if err != nil {
+			return out, fmt.Errorf("resources/templates/list: %w", err)
+		}
+		for _, tpl := range templates.ResourceTemplates {
+			uri := ""
+			if tpl.URITemplate != nil {
+				uri = tpl.URITemplate.Raw()
+			}
+			name := tpl.Name
+			if name == "" {
+				name = uri
+			}
+			out.Items = append(out.Items, Item{
+				Kind: KindResourceTemplate, Identity: uri, Name: name, Title: tpl.Title,
+				Description: tpl.Description, URI: uri, MIMEType: tpl.MIMEType,
 			})
 		}
 	}

@@ -41,6 +41,23 @@ func parseMCPMessage(data []byte) (mcpMessage, bool) {
 		}
 		return msg, true
 	}
+	if result, ok := doc["result"].(map[string]any); ok {
+		if stringValue(result["resultType"]) == "input_required" || result["inputRequests"] != nil {
+			msg.Kind = "input"
+			msg.Summary = summarizeMCPInputRequired(result)
+			if id, ok := doc["id"]; ok {
+				msg.ID = fmt.Sprint(id)
+			}
+			return msg, true
+		}
+	} else if _, ok := doc["result"]; ok {
+		msg.Kind = "result"
+		msg.Summary = summarizeMCPResult(doc["result"])
+		if id, ok := doc["id"]; ok {
+			msg.ID = fmt.Sprint(id)
+		}
+		return msg, true
+	}
 	if _, ok := doc["result"]; ok {
 		msg.Kind = "result"
 		msg.Summary = summarizeMCPResult(doc["result"])
@@ -104,6 +121,13 @@ func summarizeMCPResult(v any) string {
 		return compactJSON(structured, 160)
 	}
 	return compactJSON(result, 160)
+}
+
+func summarizeMCPInputRequired(result map[string]any) string {
+	if reqs, ok := result["inputRequests"].([]any); ok && len(reqs) > 0 {
+		return fmt.Sprintf("需要输入 %d 项", len(reqs))
+	}
+	return "需要输入"
 }
 
 func compactJSON(v any, limit int) string {
@@ -251,6 +275,8 @@ func mcpKindLabel(kind string) string {
 		return "错误"
 	case "request":
 		return "请求"
+	case "input":
+		return "输入"
 	case "raw":
 		return "文本"
 	default:
@@ -265,6 +291,8 @@ func mcpKindColor(t *ui.Theme, kind string) ui.Color {
 	case "result":
 		return t.Success
 	case "request":
+		return t.Warning
+	case "input":
 		return t.Warning
 	case "notification":
 		return t.Accent

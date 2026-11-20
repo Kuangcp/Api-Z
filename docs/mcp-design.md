@@ -1,6 +1,6 @@
 # MCP 调试支持设计（HTTP first）
 
-状态：设计稿；P5.1a/P5.1b（HTTP catalog、原始调用、协议日志、集合设置）与 P5.2a（参数表单）与 MCP 响应消息时间线已实现。日期：2026-11-20。
+状态：设计稿；P5.1a/P5.1b（HTTP catalog、原始调用、协议日志、集合设置）与 P5.2a（参数表单）、MCP 响应消息时间线、resource templates 与 MRTR 摘要已实现。日期：2026-11-20。
 
 目标：在保留现有 HTTP/SSE 调试体验的前提下，为 MCP 增加可浏览、可编辑、可回看的调试入口。第一版只做 Streamable HTTP；stdio 通过 transport 接口预留，暂不启动子进程。
 
