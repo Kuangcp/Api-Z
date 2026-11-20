@@ -443,23 +443,21 @@ func (ed *Editor) rawView(c *ui.Context, sess *app.Session, snap app.SessionSnap
 	})
 }
 
-// sseLine renders one SSE display line with a muted timestamp and data:
-// prefix, while the payload keeps the normal text color.
+// sseLine renders one SSE display line with a small muted timestamp. The
+// transport's "data:" prefix is not shown; the payload keeps normal size.
 func (ed *Editor) sseLine(c *ui.Context, line string) {
 	t := c.Theme()
 	family := ed.root.bodyFontFamily("monospace")
 	size := ed.root.bodyTextSize(12)
 	ts, rest := splitSSETimestamp(line)
 	if ts != "" {
-		ui.Text(c, ts).Font(family).FontSize(size).TextColor(t.TextMuted)
+		ui.Text(c, ts).Font(family).FontSize(size - 1).TextColor(t.TextMuted)
 		ui.Box(c).Width(4)
 	}
 	switch {
 	case rest == "":
 		ui.Text(c, " ").Font(family).FontSize(size)
 	case strings.HasPrefix(rest, "data:"):
-		ui.Text(c, "data:").Font(family).FontSize(size).TextColor(t.TextMuted)
-		ui.Box(c).Width(4)
 		payload := strings.TrimPrefix(rest, "data:")
 		payload = strings.TrimPrefix(payload, " ")
 		ui.Text(c, clipLine(payload, 4096)).Font(family).FontSize(size).SingleLine()
