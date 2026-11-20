@@ -23,6 +23,7 @@ type HARInput struct {
 	DurationMS int64
 	Bytes      int64
 	IsSSE      bool
+	Cancelled  bool
 	TTFTMS     int64
 	TPOTMS     int64
 	EventCount int
@@ -51,6 +52,7 @@ type harAPIX struct {
 	ResponseSizeText       string `json:"responseSizeText"`
 	RightTabIndex          int    `json:"rightTabIndex"`
 	IsSSEResponse          bool   `json:"isSseResponse"`
+	Cancelled              bool   `json:"cancelled,omitempty"`
 	ResponseSSEEventCount  string `json:"responseSseEventCountText,omitempty"`
 	RequestHeadersFullText string `json:"requestHeadersFullText,omitempty"`
 	RequestBodyText        string `json:"requestBodyText,omitempty"`
@@ -153,6 +155,7 @@ func WriteHAR(path string, in HARInput) error {
 			ResponseSizeText:       FormatBytes(in.Bytes),
 			RightTabIndex:          0,
 			IsSSEResponse:          in.IsSSE,
+			Cancelled:              in.Cancelled,
 			ResponseSSEEventCount:  eventText(in.EventCount),
 			RequestHeadersFullText: strings.Join(fullHeaders, "\n"),
 			RequestBodyText:        string(in.Spec.Body),
@@ -248,6 +251,7 @@ type HARResponse struct {
 	Headers        []string
 	Body           string
 	IsSSE          bool
+	Cancelled      bool
 	DurationMS     int64
 	SizeBytes      int64
 	TTFTMS         int64
@@ -269,7 +273,7 @@ func ReadHARResponse(path string) (HARResponse, error) {
 	if err := json.Unmarshal(b, &doc); err != nil {
 		return HARResponse{}, err
 	}
-	out := HARResponse{HARPath: path, IsSSE: doc.Log.APIX.IsSSEResponse}
+	out := HARResponse{HARPath: path, IsSSE: doc.Log.APIX.IsSSEResponse, Cancelled: doc.Log.APIX.Cancelled}
 	if len(doc.Log.Entries) > 0 {
 		e := doc.Log.Entries[0]
 		out.Status = e.Response.Status

@@ -109,6 +109,9 @@ func (ed *Editor) responseToolbar(c *ui.Context, sess *app.Session, snap app.Ses
 		if snap.Bytes > 0 {
 			ui.Text(c, app.FormatBytes(snap.Bytes)).FontSize(11).TextColor(t.TextMuted)
 		}
+		if snap.Cancelled {
+			ui.Text(c, "已取消").FontSize(11).TextColor(t.Warning)
+		}
 		if snap.IsSSE {
 			metrics := []string{fmt.Sprintf("Event %d", snap.Events)}
 			if snap.TTFTMS > 0 {
@@ -217,6 +220,9 @@ func (ed *Editor) historyPane(c *ui.Context) {
 			BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
 			ui.Text(c, "历史").FontSize(12).Bold().TextColor(t.Warning)
 			ui.Text(c, fmt.Sprintf("%d %s", resp.Status, resp.StatusText)).FontSize(12)
+			if resp.Cancelled {
+				ui.Text(c, "已取消").FontSize(11).TextColor(t.Warning)
+			}
 			ui.Text(c, fmt.Sprintf("%dms", resp.DurationMS)).FontSize(11).TextColor(t.TextMuted)
 			ui.Text(c, app.FormatBytes(resp.SizeBytes)).FontSize(11).TextColor(t.TextMuted)
 			if resp.IsSSE {

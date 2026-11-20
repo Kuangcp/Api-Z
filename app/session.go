@@ -525,8 +525,10 @@ func (h *sessionHandler) OnDone(err error) {
 			"events", events, "cancelled", canceled)
 	}
 
-	// Save the exchange and HAR outside the lock; they touch disk.
-	if errMsg == "" && !canceled {
+	// Save the exchange and HAR outside the lock; they touch disk. A
+	// cancelled stream still has useful partial events, but a cancellation
+	// before response headers has nothing to show.
+	if errMsg == "" && (!canceled || status > 0) {
 		if err := WriteHAR(harPath, HARInput{
 			RequestID:  s.id,
 			ExchangeID: exchangeID,
@@ -538,6 +540,7 @@ func (h *sessionHandler) OnDone(err error) {
 			DurationMS: duration,
 			Bytes:      bytes,
 			IsSSE:      isSSE,
+			Cancelled:  canceled,
 			TTFTMS:     ttft,
 			TPOTMS:     tpot,
 			EventCount: events,

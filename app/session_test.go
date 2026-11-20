@@ -112,7 +112,7 @@ func TestSessionStreamsSSE(t *testing.T) {
 	}
 }
 
-func TestSessionCancelDoesNotSave(t *testing.T) {
+func TestSessionCancelSavesPartialSSE(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		fl := w.(http.Flusher)
@@ -139,15 +139,54 @@ func TestSessionCancelDoesNotSave(t *testing.T) {
 
 	s := NewSession("req-cancel", paths, store, nil)
 	s.Start(httpclient.Spec{Method: "GET", URL: srv.URL})
-	time.Sleep(60 * time.Millisecond)
+	deadline := time.Now().Add(time.Second)
+	for s.Snapshot().Events == 0 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
 	s.Cancel()
 	s.Wait()
 	snap := s.Snapshot()
 	if !snap.Cancelled || !snap.Done {
 		t.Fatalf("cancelled = %v done = %v", snap.Cancelled, snap.Done)
 	}
+	exchanges, err := store.ListExchanges("req-cancel", 10)
+	if err != nil || len(exchanges) != 1 {
+		t.Fatalf("cancel exchanges = %d, err = %v", len(exchanges), err)
+	}
+	if exchanges[0].Status != 200 || exchanges[0].EventCount == 0 {
+		t.Fatalf("exchange = %#v", exchanges[0])
+	}
+	full, err := ReadHARResponse(exchanges[0].HARPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !full.Cancelled || !full.IsSSE || !strings.Contains(full.Body, "RUN_STARTED") {
+		t.Fatalf("cancelled HAR = %#v body=%q", full, full.Body)
+	}
+}
+
+func TestSessionCancelBeforeResponseDoesNotSave(t *testing.T) {
+	done := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-done
+	}))
+	defer srv.Close()
+	defer close(done)
+
+	paths := testPaths(t)
+	store, err := OpenStore(paths.DBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	s := NewSession("req-cancel-early", paths, store, nil)
+	s.Start(httpclient.Spec{Method: "GET", URL: srv.URL, RequestTimeout: time.Second})
+	time.Sleep(20 * time.Millisecond)
+	s.Cancel()
+	s.Wait()
 	if n, _ := store.Count("exchanges"); n != 0 {
-		t.Fatalf("cancel saved an exchange: %d", n)
+		t.Fatalf("early cancel saved an exchange: %d", n)
 	}
 }
 
