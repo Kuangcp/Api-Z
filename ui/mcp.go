@@ -186,38 +186,108 @@ func (r *Root) finishMCPRefresh(collectionID string, stats app.MCPMergeStats, er
 	r.err = ""
 }
 
-func (ed *Editor) sendMCP(info app.MCPRequestConfig) {
-	if cached, ok := ed.root.mcpService.Cached(ed.requestMetaCollectionID()); ok {
-		ed.startMCPWithInfo(info, cached)
-		return
+func mcpRequestIsMCP(ed *Editor) bool {
+	if _, ok := app.MCPRequestInfo(ed.MetaJSON); ok {
+		return true
 	}
+	return strings.EqualFold(ed.Method, "MCP")
+}
+
+func mcpInfoForBody(metaJSON, body, method string) (app.MCPRequestConfig, bool) {
+	if info, ok := app.MCPRequestInfo(metaJSON); ok {
+		return info, true
+	}
+	if !strings.EqualFold(method, "MCP") {
+		return app.MCPRequestConfig{}, false
+	}
+	info := app.MCPRequestConfig{Kind: "raw"}
+	var doc map[string]any
+	if json.Unmarshal([]byte(strings.TrimSpace(body)), &doc) == nil {
+		info.Method = stringValue(doc["method"])
+		params, _ := doc["params"].(map[string]any)
+		if params != nil {
+			info.Name = stringValue(params["name"])
+			info.URI = stringValue(params["uri"])
+		}
+	}
+	return info, true
+}
+
+func (ed *Editor) mcpInfo() (app.MCPRequestConfig, bool) {
+	ed.syncBody()
+	return mcpInfoForBody(ed.MetaJSON, ed.Body, ed.Method)
+}
+
+func (r *Root) mcpTargetForRequest(req app.Request) (string, app.MCPServerConfig, map[string]string, bool) {
+	if cfg, headers, ok := r.mcpServerFor(req.CollectionID); ok {
+		return req.CollectionID, cfg, headers, true
+	}
+	endpoint := app.NormalizeOpenAPIURL(req.URL)
+	if endpoint == "" {
+		return "", app.MCPServerConfig{}, nil, false
+	}
+	auth := r.tree.EffectiveAuth(req.ID)
+	spec := app.BuildSpec("POST", endpoint, req.HeadersText, "", "", auth, r.env.Map())
+	headers := make(map[string]string, len(spec.Headers))
+	for _, h := range spec.Headers {
+		headers[h.Name] = h.Value
+	}
+	return "request:" + req.ID, app.MCPServerConfig{Endpoint: spec.URL, Transport: "http"}, headers, true
+}
+
+func (ed *Editor) mcpTarget() (string, app.MCPServerConfig, map[string]string, bool) {
 	req, ok := ed.root.tree.Request(ed.ID)
 	if !ok {
-		ed.root.err = "MCP 请求不存在"
+		return "", app.MCPServerConfig{}, nil, false
+	}
+	// The editor may have unsaved URL/header edits; use its current values
+	// for a manually created MCP request.
+	if _, _, ok := ed.root.mcpServerFor(req.CollectionID); ok {
+		return ed.root.mcpTargetForRequest(req)
+	}
+	endpoint := app.NormalizeOpenAPIURL(ed.URL)
+	if endpoint == "" {
+		return "", app.MCPServerConfig{}, nil, false
+	}
+	auth := ed.Auth
+	if strings.EqualFold(auth.Type, "inherit") || auth.Type == "" {
+		auth = ed.root.tree.EffectiveAuth(ed.ID)
+	}
+	spec := app.BuildSpec("POST", endpoint, ed.Headers, "", "", auth, ed.root.env.Map())
+	headers := make(map[string]string, len(spec.Headers))
+	for _, h := range spec.Headers {
+		headers[h.Name] = h.Value
+	}
+	return "request:" + ed.ID, app.MCPServerConfig{Endpoint: spec.URL, Transport: "http"}, headers, true
+}
+
+func (ed *Editor) sendMCP(info app.MCPRequestConfig) {
+	key, cfg, headers, ok := ed.mcpTarget()
+	if !ok {
+		ed.root.err = "MCP endpoint 为空"
 		return
 	}
-	cfg, headers, ok := ed.root.mcpServerFor(req.CollectionID)
-	if !ok {
-		ed.root.err = "当前集合没有绑定 MCP 地址"
+	if cached, ok := ed.root.mcpService.CachedFor(key, cfg, headers); ok {
+		ed.startMCPWithInfo(info, cached, key)
 		return
 	}
 	win := ed.root.win
 	if win == nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		sess, err := ed.root.mcpService.Info(ctx, req.CollectionID, cfg, headers)
+		sess, err := ed.root.mcpService.Info(ctx, key, cfg, headers)
 		if err != nil {
 			ed.root.err = "MCP 初始化失败: " + err.Error()
 			return
 		}
-		ed.startMCPWithInfo(info, sess)
+		ed.startMCPWithInfo(info, sess, key)
 		return
 	}
 	ed.root.status = "正在初始化 MCP 会话…"
 	app.SafeGo("ui", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		sess, err := ed.root.mcpService.Info(ctx, req.CollectionID, cfg, headers)
+		sess, err := ed.root.mcpService.Info(ctx, key, cfg, headers)
 		win.Update(func() {
 			if ed.root.editorByID(ed.ID) == nil {
 				return
@@ -226,35 +296,18 @@ func (ed *Editor) sendMCP(info app.MCPRequestConfig) {
 				ed.root.err = "MCP 初始化失败: " + err.Error()
 				return
 			}
-			ed.startMCPWithInfo(info, sess)
+			ed.startMCPWithInfo(info, sess, key)
 		})
 	})
 }
 
-func (ed *Editor) requestMetaCollectionID() string {
-	if req, ok := ed.root.tree.Request(ed.ID); ok {
-		return req.CollectionID
-	}
-	return ""
-}
-
-func (ed *Editor) startMCPWithInfo(info app.MCPRequestConfig, sess app.MCPSessionInfo) {
-	req, ok := ed.root.tree.Request(ed.ID)
-	if !ok {
-		ed.root.err = "MCP 请求不存在"
-		return
-	}
-	cfg, _, ok := ed.root.mcpServerFor(req.CollectionID)
-	if !ok {
-		ed.root.err = "当前集合没有绑定 MCP 地址"
-		return
-	}
+func (ed *Editor) startMCPWithInfo(info app.MCPRequestConfig, sess app.MCPSessionInfo, key string) {
 	auth := ed.Auth
 	if strings.EqualFold(auth.Type, "inherit") || auth.Type == "" {
 		auth = ed.root.tree.EffectiveAuth(ed.ID)
 	}
 	ed.syncBody()
-	spec, err := app.BuildMCPRequestSpec(cfg.Endpoint, sess.ProtocolVersion, sess.SessionID,
+	spec, err := app.BuildMCPRequestSpec(sess.Endpoint, sess.ProtocolVersion, sess.SessionID,
 		ed.Body, ed.Headers, info, auth, ed.root.env.Map())
 	if err != nil {
 		ed.root.err = err.Error()
@@ -264,7 +317,7 @@ func (ed *Editor) startMCPWithInfo(info app.MCPRequestConfig, sess app.MCPSessio
 	spec.ReadTimeout = time.Duration(readMS) * time.Millisecond
 	spec.RequestTimeout = time.Duration(totalMS) * time.Millisecond
 	ed.resetMCPResponse()
-	ed.root.mcpService.LogRaw(req.CollectionID, spec.Body)
+	ed.root.mcpService.LogRaw(key, spec.Body)
 	ed.root.err = ""
 	ed.SelectedEvent = -1
 	ed.eventIdx = -1
@@ -277,17 +330,17 @@ func (ed *Editor) startMCPWithInfo(info app.MCPRequestConfig, sess app.MCPSessio
 }
 
 func (ed *Editor) mcpSpec() (httpclient.Spec, error) {
-	info, ok := app.MCPRequestInfo(ed.MetaJSON)
+	info, ok := ed.mcpInfo()
 	if !ok {
 		return httpclient.Spec{}, fmt.Errorf("不是 MCP 请求")
 	}
-	req, ok := ed.root.tree.Request(ed.ID)
+	key, cfg, headers, ok := ed.mcpTarget()
 	if !ok {
-		return httpclient.Spec{}, fmt.Errorf("MCP 请求不存在")
+		return httpclient.Spec{}, fmt.Errorf("MCP endpoint 为空")
 	}
-	sess, ok := ed.root.mcpService.Cached(req.CollectionID)
+	sess, ok := ed.root.mcpService.CachedFor(key, cfg, headers)
 	if !ok {
-		return httpclient.Spec{}, fmt.Errorf("请先刷新 MCP 目录以建立会话")
+		return httpclient.Spec{}, fmt.Errorf("请先发送一次请求或刷新 MCP 目录以建立会话")
 	}
 	auth := ed.Auth
 	if strings.EqualFold(auth.Type, "inherit") || auth.Type == "" {
@@ -299,13 +352,17 @@ func (ed *Editor) mcpSpec() (httpclient.Spec, error) {
 }
 
 func (r *Root) mcpSpecForRequest(req app.Request) (httpclient.Spec, error) {
-	info, ok := app.MCPRequestInfo(req.MetaJSON)
+	info, ok := mcpInfoForBody(req.MetaJSON, req.BodyText, req.Method)
 	if !ok {
 		return httpclient.Spec{}, fmt.Errorf("不是 MCP 请求")
 	}
-	sess, ok := r.mcpService.Cached(req.CollectionID)
+	key, cfg, headers, ok := r.mcpTargetForRequest(req)
 	if !ok {
-		return httpclient.Spec{}, fmt.Errorf("请先刷新 MCP 目录以建立会话")
+		return httpclient.Spec{}, fmt.Errorf("MCP endpoint 为空")
+	}
+	sess, ok := r.mcpService.CachedFor(key, cfg, headers)
+	if !ok {
+		return httpclient.Spec{}, fmt.Errorf("请先发送一次请求或刷新 MCP 目录以建立会话")
 	}
 	auth := r.tree.EffectiveAuth(req.ID)
 	return app.BuildMCPRequestSpec(sess.Endpoint, sess.ProtocolVersion, sess.SessionID,

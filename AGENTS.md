@@ -118,7 +118,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - 图标用 Lucide 描线，集中放在 `ui/icons.go`，通过 `iconButton` / `iconButtonPlain` / `iconMenuButton` 使用；图标按钮必须有 `Label`（读屏）和 `Tooltip`，禁止手写零散 SVG。
 - 应用图标源文件 `assets/icon.svg`，`tools/genicon.sh` 用 rsvg-convert 生成 `icon-128/256/512.png`；`main.go` 嵌入 256 图标。不要手改 PNG。
 - OpenAPI 解析/合并走 `app/openapi.go` + `app/openapi_store.go`：tag→folder、确定性 ID、`METHOD normalizePath` syncKey。刷新只 upsert，不删除；保留本地 URL/Headers/Params/Body/Auth，只更新 name/method/meta/folder/sort。文件夹 ID 不得跨集合复用。
-- MCP 固定使用 `github.com/mark3labs/mcp-go` v1.6.0（协议/版本协商/session/catalog/stdio 交给库）；`mcp/session.go` 是边界适配，mcp-go 类型不得进入 SQLite/UI。集合 meta 的 `mcp` 存 endpoint/transport/protocol/resolvedVersion；请求 meta 的 `mcp` 存 kind/syncKey/method/name/uri/schema。catalog 走 `app.MergeMCPCatalog`，保留本地 body/headers/auth；MCP 请求 `method=MCP`，body 是完整 JSON-RPC 模板，发送走 `app.BuildMCPRequestSpec` 注入协议/会话头与 `_meta`，不能走普通 `method=MCP` 的 HTTP 请求。原始调用复用 `Session`/HAR；协议日志由 mcp-go transport 包装器采集，原始调用另记 send 帧；集合设置可改 endpoint/协议并重建会话；tools/prompts 使用 inputSchema 参数表单并与 JSON body 双向同步；MCP 响应默认走 `ui/mcp_response.go` 消息时间线（SSE 增量事件/非 SSE 完成后解析；`input_required` 标为“输入”并可编辑 inputResponses/requestState 重试），可切 Raw；resource templates 与 resources 共用 Resources 文件夹；stdio 暂不启动进程。
+- MCP 固定使用 `github.com/mark3labs/mcp-go` v1.6.0（协议/版本协商/session/catalog/stdio 交给库）；`mcp/session.go` 是边界适配，mcp-go 类型不得进入 SQLite/UI。集合 meta 的 `mcp` 存 endpoint/transport/protocol/resolvedVersion；请求 meta 的 `mcp` 存 kind/syncKey/method/name/uri/schema。catalog 走 `app.MergeMCPCatalog`，保留本地 body/headers/auth；MCP 请求 `method=MCP`，body 是完整 JSON-RPC 模板，发送走 `app.BuildMCPRequestSpec` 注入协议/会话头与 `_meta`，不能走普通 `method=MCP` 的 HTTP 请求；除 MCP 目录生成请求外，也允许手动 Request 填 endpoint/Headers/Body 并设为 MCP，mcp 会话按 request id 缓存。原始调用复用 `Session`/HAR；协议日志由 mcp-go transport 包装器采集，原始调用另记 send 帧；集合设置可改 endpoint/协议并重建会话；tools/prompts 使用 inputSchema 参数表单并与 JSON body 双向同步；MCP 响应默认走 `ui/mcp_response.go` 消息时间线（SSE 增量事件/非 SSE 完成后解析；`input_required` 标为“输入”并可编辑 inputResponses/requestState 重试），可切 Raw；resource templates 与 resources 共用 Resources 文件夹；stdio 暂不启动进程。
 - 请求树滚轮在 `treeWheelScroll` 中按 4 行走（Precise 触控板保留原生像素滚动）；`visibleRows` 必须走 `rowsSignature` 缓存，禁止每帧全量扫描所有 Request/重新排序；修改内存中的请求字段（如方法）后调用 `invalidateTreeRows`。请求名方法列固定 4 字符宽。
 - 树/列表选中、hover、空态要有明确视觉；破坏性操作必须二次确认（`ui/tree_actions.go` 的删除弹窗）。
 - 窗口为无边框自绘标题栏（`Root.titleBar`，38 DIP）：左侧应用图标 + Api-Z，右侧环境级联菜单/设置与窗口按钮；整条 `DragWindow`。窗口底色用 `WindowBackgroundColor(themePrefs)`，圆角用 `WindowCornerRadius`。
@@ -163,7 +163,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - 设置：`TestChordParseFormat`、`TestResolveTheme`、`TestSettingsThemeAndKeymap`、`TestThemeResetsToSystem`。
 - OpenAPI：`TestParseOpenAPI`、`TestNormalizeOpenAPIPath`、`TestMergeOpenAPIPreservesLocalEdits`、`TestRefreshOpenAPICollection`、`TestOpenAPIImportAndRefreshUI`、`TestOpenAPIImportDialog`。
 - cURL：`TestParseCurlBasic`、`TestParseCurlAnsiCAndContinuation`、`TestParseCurlAuthCookieGet`、`TestParseCurlJSONMode`、`TestParseCurlErrors`、`TestCurlImportUI`、`TestCurlDialog`。
-- MCP：`TestSessionCatalogHTTP`（mcp-go mock server）、`TestMergeMCPCatalog`、`TestBuildMCPRequestSpec`、`TestMCPFormTypes`、`TestParseMCPMessage`、`TestMCPImportCatalogAndCall`、`TestMCPLegacySessionCallAndCurl`、`TestCollectionMCPBindingSettings`。
+- MCP：`TestSessionCatalogHTTP`（mcp-go mock server）、`TestMergeMCPCatalog`、`TestBuildMCPRequestSpec`、`TestMCPFormTypes`、`TestParseMCPMessage`、`TestMCPImportCatalogAndCall`、`TestManualMCPRequest`、`TestMCPLegacySessionCallAndCurl`、`TestCollectionMCPBindingSettings`。
 - 修 bug 先写失败测试再改；不要用“看起来对”代替验证。
 - 测试不要依赖用户真实数据目录、网络或当前时间。
 

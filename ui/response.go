@@ -44,7 +44,7 @@ func (ed *Editor) responsePane(c *ui.Context) {
 		ed.jsonEd = nil
 		ed.jsonSource = ""
 	}
-	_, isMCP := app.MCPRequestInfo(ed.MetaJSON)
+	isMCP := mcpRequestIsMCP(ed)
 	if !isMCP {
 		ed.maybeAutoOpenJSON(sess, snap)
 	}
@@ -171,7 +171,7 @@ func (ed *Editor) responseTabs(c *ui.Context, sess *app.Session, snap app.Sessio
 		ui.Tabs(c, &ed.RespTab, "Body", "Headers", "Request")
 		ui.Spacer(c)
 		if ed.RespTab == 0 {
-			if _, ok := app.MCPRequestInfo(ed.MetaJSON); ok {
+			if mcpRequestIsMCP(ed) {
 				ui.Segmented(c, &ed.mcpViewMode, "MCP", "Raw").Label("MCP 响应视图")
 			} else {
 				canJSON := snap.Done && !snap.IsSSE && app.IsJSONContentType(snap.ContentType)

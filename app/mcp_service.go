@@ -99,12 +99,7 @@ func (s *MCPService) Info(ctx context.Context, collectionID string, cfg MCPServe
 	if err != nil {
 		return MCPSessionInfo{}, err
 	}
-	return MCPSessionInfo{
-		Endpoint:        sess.Endpoint(),
-		ProtocolVersion: sess.ProtocolVersion(),
-		SessionID:       sess.SessionID(),
-		ServerInfo:      sess.ServerInfo(),
-	}, nil
+	return sessionInfo(sess), nil
 }
 
 func (s *MCPService) Refresh(ctx context.Context, collectionID string, cfg MCPServerConfig, headers map[string]string) (mcp.Catalog, error) {
@@ -140,12 +135,26 @@ func (s *MCPService) Cached(collectionID string) (MCPSessionInfo, bool) {
 	if !ok || entry.session == nil {
 		return MCPSessionInfo{}, false
 	}
+	return sessionInfo(entry.session), true
+}
+
+func (s *MCPService) CachedFor(key string, cfg MCPServerConfig, headers map[string]string) (MCPSessionInfo, bool) {
+	s.mu.Lock()
+	entry, ok := s.sessions[key]
+	s.mu.Unlock()
+	if !ok || entry.session == nil || entry.key != mcpSessionKey(cfg, headers) {
+		return MCPSessionInfo{}, false
+	}
+	return sessionInfo(entry.session), true
+}
+
+func sessionInfo(sess *mcp.Session) MCPSessionInfo {
 	return MCPSessionInfo{
-		Endpoint:        entry.session.Endpoint(),
-		ProtocolVersion: entry.session.ProtocolVersion(),
-		SessionID:       entry.session.SessionID(),
-		ServerInfo:      entry.session.ServerInfo(),
-	}, true
+		Endpoint:        sess.Endpoint(),
+		ProtocolVersion: sess.ProtocolVersion(),
+		SessionID:       sess.SessionID(),
+		ServerInfo:      sess.ServerInfo(),
+	}
 }
 
 func (s *MCPService) Close() {

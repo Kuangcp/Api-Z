@@ -116,7 +116,7 @@ func (r *Root) editorByID(id string) *Editor {
 // unsaved URL/header/body/auth edits are included in the command.
 func (r *Root) copyRequestCurl(c *ui.Context, id string) {
 	if ed := r.editorByID(id); ed != nil {
-		if _, ok := app.MCPRequestInfo(ed.MetaJSON); ok {
+		if mcpRequestIsMCP(ed) {
 			spec, err := ed.mcpSpec()
 			if err != nil {
 				c.Toast(err.Error())
@@ -134,7 +134,7 @@ func (r *Root) copyRequestCurl(c *ui.Context, id string) {
 	if !ok {
 		return
 	}
-	if _, ok := app.MCPRequestInfo(req.MetaJSON); ok {
+	if _, ok := app.MCPRequestInfo(req.MetaJSON); ok || strings.EqualFold(req.Method, "MCP") {
 		spec, err := r.mcpSpecForRequest(req)
 		if err != nil {
 			c.Toast(err.Error())
@@ -153,7 +153,7 @@ func (r *Root) copyRequestCurl(c *ui.Context, id string) {
 // copyRequestRawHTTP copies the same resolved request as a raw HTTP message.
 func (r *Root) copyRequestRawHTTP(c *ui.Context, id string) {
 	if ed := r.editorByID(id); ed != nil {
-		if _, ok := app.MCPRequestInfo(ed.MetaJSON); ok {
+		if mcpRequestIsMCP(ed) {
 			spec, err := ed.mcpSpec()
 			if err != nil {
 				c.Toast(err.Error())
@@ -171,7 +171,7 @@ func (r *Root) copyRequestRawHTTP(c *ui.Context, id string) {
 	if !ok {
 		return
 	}
-	if _, ok := app.MCPRequestInfo(req.MetaJSON); ok {
+	if _, ok := app.MCPRequestInfo(req.MetaJSON); ok || strings.EqualFold(req.Method, "MCP") {
 		spec, err := r.mcpSpecForRequest(req)
 		if err != nil {
 			c.Toast(err.Error())

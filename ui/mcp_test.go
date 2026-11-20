@@ -176,3 +176,42 @@ func TestMCPLegacySessionCallAndCurl(t *testing.T) {
 		}
 	}
 }
+
+func TestManualMCPRequest(t *testing.T) {
+	srv := server.NewMCPServer("Manual", "1.0.0", server.WithToolCapabilities(false))
+	srv.AddTool(mcpsdk.NewTool("echo"), func(ctx context.Context, req mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
+		return mcpsdk.NewToolResultText("manual-ok"), nil
+	})
+	httpSrv := httptest.NewServer(server.NewStreamableHTTPServer(srv))
+	defer httpSrv.Close()
+
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("Manual")
+	rid, _ := store.CreateRequest(cid, "", "Manual MCP")
+	body := `{"jsonrpc":"2.0","method":"tools/call","params":{"name":"echo","arguments":{"text":"hi"}}}`
+	_ = store.SaveRequest(app.Request{
+		ID: rid, Name: "Manual MCP", Method: "MCP", URL: httpSrv.URL,
+		HeadersText: "Content-Type: application/json", BodyText: body,
+	})
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.openRequest(rid)
+	ed := root.tabs[0]
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+	ed.send()
+	root.session(rid).Wait()
+	tt.Frame()
+	if snap := root.session(rid).Snapshot(); snap.Status != 200 || snap.Error != "" {
+		t.Fatalf("manual MCP call = %d %q", snap.Status, snap.Error)
+	}
+	if !strings.Contains(root.session(rid).CopyText(), "manual-ok") {
+		t.Fatalf("manual response = %q", root.session(rid).CopyText())
+	}
+	if len(ed.mcpMsgs) == 0 {
+		t.Fatal("manual MCP response timeline empty")
+	}
+	if !tt.HasText("MCP") || !tt.HasText("Raw") {
+		t.Fatalf("MCP response toggle missing: %v", tt.Texts())
+	}
+}

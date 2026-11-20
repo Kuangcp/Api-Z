@@ -501,7 +501,7 @@ func (ed *Editor) buildSpec() httpclient.Spec {
 }
 
 func (ed *Editor) copyCurl(c *ui.Context) {
-	if _, ok := app.MCPRequestInfo(ed.MetaJSON); ok {
+	if mcpRequestIsMCP(ed) {
 		spec, err := ed.mcpSpec()
 		if err != nil {
 			c.Toast(err.Error())
@@ -523,12 +523,8 @@ func (ed *Editor) send() {
 		ed.root.err = err.Error()
 		return
 	}
-	if info, ok := app.MCPRequestInfo(ed.MetaJSON); ok {
+	if info, ok := ed.mcpInfo(); ok {
 		ed.sendMCP(info)
-		return
-	}
-	if strings.EqualFold(ed.Method, "MCP") {
-		ed.root.err = "MCP 请求需从 MCP Server 目录创建"
 		return
 	}
 	spec := ed.buildSpec()
