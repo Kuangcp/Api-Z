@@ -195,7 +195,7 @@ api-z 使用自己的数据目录与 SQLite（WAL）：
 
 ### P5 MCP
 
-设计：`docs/mcp-design.md`（HTTP first，stdio 预留）。
+设计：`docs/mcp-design.md`（HTTP first，stdio 预留；协议层采用 mcp-go v1.6.0 + 薄封装）。
 
 - [ ] P5.1 Streamable HTTP 基础闭环：JSON-RPC、旧版 initialize/session、catalog、原始调用、协议日志。
 - [ ] P5.2 现代 2026-07-28：server/discover、无会话 `_meta`、参数表单、更多 catalog。

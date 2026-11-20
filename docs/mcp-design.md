@@ -57,18 +57,36 @@ flowchart TD
 ## 3. 分层与包
 
 ```text
-main.go -> ui -> app -> mcp -> httpclient
+main.go -> ui -> app -> mcp -> mcp-go
                   └-> app/store
 ```
 
-新增 `mcp/` 叶层，负责协议本身，不依赖 UI/SQLite：
+### SDK 选型：mcp-go + 薄封装（推荐）
 
-- `mcp/jsonrpc.go`：请求/响应/通知类型，ID 生成，错误映射。
-- `mcp/version.go`：版本枚举、探测、能力与 `_meta`。
-- `mcp/transport.go`：transport 接口；HTTP 实现；stdio 留空实现。
-- `mcp/http.go`：Streamable HTTP，POST/JSON/SSE、session header、取消。
-- `mcp/stdio.go`：后续实现，newline framing + stderr ring。
-- `mcp/client.go`：在 transport 之上的一次逻辑会话，负责 initialize/discover/catalog/call。
+结论：**协议层使用 `github.com/mark3labs/mcp-go` v1.6.0，不自己重写版本协商、session、catalog 和 stdio。**
+
+理由：
+
+- v1.6.0 源码已包含 `2026-07-28` 的 `server/discover`、无会话 `_meta`、`Mcp-Method/Mcp-Name`，以及 `2025-11-25` 旧版 initialize/session 回退；自己实现会持续追规范。
+- 提供 `tools/resources/prompts` 分页列表、typed schema、错误类型、取消、OAuth、stdio transport，后续扩展路径完整。
+- MIT；要求 Go 1.25.5，当前 api-z 的 Go 1.27.3 满足。
+- 提供 `GetTransport()`、`transport.SendRequest`、`WithHTTPBasicClient`、`WithHTTPHeaderFunc`、`OnNotification`，调试器需要的原始 JSON-RPC 与 HTTP 抓取可以薄封装实现。
+
+依赖策略：`go.mod` 固定 `v1.6.0`，不跟随 `/v2` 主版本；升级前跑 mcp-go conformance、我们的 mock server 与 UI 回归，避免协议行为在调试器里静默变化。
+
+不直接使用高层 Client 的全部行为，原因是它会隐藏部分 wire 细节：
+
+- 高层 `CallTool/ListTools` 返回 typed 结果，不直接给出每帧 JSON-RPC 和 HTTP 状态/头。
+- 需要任意 JSON-RPC 请求时，通过 `client.GetTransport().SendRequest` 发送 `transport.JSONRPCRequest`，由我们的适配层补现代 `_meta`/Header。
+- 用自定义 `http.Client`（`WithHTTPBasicClient`）包一层 RoundTripper，tee 请求/响应到 spool，保留 HTTP status、headers 和原始 SSE；再用 transport wrapper 记录 JSON-RPC 帧。
+- 所有 mcp-go 类型在 `mcp/` 边界转换为 api-z 自己的 `Portable`/catalog 结构，不进入 SQLite/UI。
+
+`mcp/` 叶层是薄适配器，不依赖 UI/SQLite：
+
+- `mcp/client.go`：封装 mcp-go Client；Initialize、catalog、typed call。
+- `mcp/raw.go`：任意 JSON-RPC 请求；补现代 `_meta`/Header；生成实际 wire 请求快照。
+- `mcp/capture.go`：transport/wire 日志、RoundTripper tee、spool 与协议日志。
+- `mcp/stdio.go`：后续直接接 mcp-go stdio transport；第一版不启用。
 
 `app/` 负责持久化与业务编排：
 
@@ -84,16 +102,7 @@ main.go -> ui -> app -> mcp -> httpclient
 - `ui/mcp_editor.go`：MCP 请求编辑与参数表单。
 - `ui/mcp_response.go`：JSON-RPC 消息视图、协议日志。
 
-Transport 接口保持最小，stdio 后续可以直接实现同一接口：
-
-```go
-type Transport interface {
-    Start(ctx context.Context, cfg Config) (Info, error)
-    Do(ctx context.Context, msg json.RawMessage, onMessage func(json.RawMessage)) (Meta, error)
-    Notify(ctx context.Context, msg json.RawMessage) error
-    Close(ctx context.Context) error
-}
-```
+不再自造 transport 协议接口：mcp-go 的 `client/transport.Interface` 就是边界。我们只加日志/抓取装饰器；stdio 后续直接使用 `transport.NewStdio`，上层 catalog/call 代码不感知传输差异。
 
 ## 4. 数据模型
 
@@ -228,7 +237,7 @@ Mcp-Name: get_weather
 第一版不执行进程，只把接口和 UI 位置留好：
 
 - transport 枚举包含 `stdio`，设置页显示但禁用，并提示“后续支持”。
-- 未来实现：command/args/env/cwd、stdout 按行 JSON-RPC、stderr ring buffer、进程退出/重启、超时、取消。
+- 未来直接接 mcp-go `transport.NewStdio`（newline framing 由库处理），补 command/args/env/cwd、stderr ring buffer、进程退出/重启、超时。
 - stdio 的 server-to-client request（sampling/roots/elicitation）与 MRTR 需要在同一 transport 层处理，不能塞进 HTTP UI。
 - 进程生命周期跟 MCP 会话走，不与单个 Request Tab 绑定。
 - 不把 stderr 当错误；单独展示日志。
@@ -246,8 +255,8 @@ Mcp-Name: get_weather
 
 ### P5.1 HTTP 基础闭环
 
-- `mcp/` JSON-RPC、版本、HTTP transport。
-- 集合绑定、同步/异步版本探测、旧版 initialize + session。
+- mcp-go Client + StreamableHTTP 适配、wire 抓取与协议日志。
+- 集合绑定、同步/异步版本探测、旧版 initialize + session（由 mcp-go 协商）。
 - tools/resources/prompts 拉取与树生成。
 - 原始 JSON-RPC 请求调用，复用 Session/HAR。
 - 协议日志、错误提示、取消。
