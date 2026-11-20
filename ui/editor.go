@@ -36,9 +36,11 @@ type Editor struct {
 	bodyVer  uint64
 	bodyKind int
 
-	paramsKV  kvState
-	headersKV kvState
-	formKV    kvState
+	paramsKV    kvState
+	headersKV   kvState
+	formKV      kvState
+	mcpArgsMode int
+	mcpForm     mcpFormState
 
 	StreamMode  int
 	RespTab     int
@@ -258,6 +260,10 @@ func (ed *Editor) requestPane(c *ui.Context) {
 		ui.Tabs(c, &ed.ReqTab, "Body", "Params", "Headers", "Auth")
 		switch ed.ReqTab {
 		case 0:
+			if _, ok := app.MCPRequestInfo(ed.MetaJSON); ok {
+				ed.mcpArgsPane(c)
+				break
+			}
 			ed.bodyToolbar(c)
 			kind := inferBodyKind(ed.Headers)
 			ed.ensureBodyKind(kind)

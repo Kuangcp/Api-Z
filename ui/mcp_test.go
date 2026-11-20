@@ -79,6 +79,14 @@ func TestMCPImportCatalogAndCall(t *testing.T) {
 	root.openRequest(toolReq.ID)
 	ed := root.tabs[0]
 	tt.Frame()
+	if len(ed.mcpForm.Fields) != 1 || ed.mcpForm.Fields[0].Name != "text" {
+		t.Fatalf("form fields = %#v", ed.mcpForm.Fields)
+	}
+	ed.mcpForm.Fields[0].Value = "hello"
+	ed.applyMCPForm()
+	if !strings.Contains(ed.Body, `"text": "hello"`) {
+		t.Fatalf("form body = %s", ed.Body)
+	}
 	ed.send()
 	root.session(toolReq.ID).Wait()
 	tt.Frame()
@@ -88,6 +96,9 @@ func TestMCPImportCatalogAndCall(t *testing.T) {
 	}
 	if !strings.Contains(root.session(toolReq.ID).CopyText(), "ok") {
 		t.Fatalf("response = %q", root.session(toolReq.ID).CopyText())
+	}
+	if spec, _ := root.session(toolReq.ID).Spec(); !strings.Contains(string(spec.Body), `"text":"hello"`) {
+		t.Fatalf("sent form body = %s", spec.Body)
 	}
 	spec, ok := root.session(toolReq.ID).Spec()
 	if !ok || spec.Method != "POST" {
