@@ -167,6 +167,11 @@ type Root struct {
 	mcpLogList       ui.ListState
 	mcpLogSel        int
 	mcpLogEd         *editor.State
+	mcpRetryOpen     bool
+	mcpRetryEditorID string
+	mcpRetryText     string
+	mcpRetryState    string
+	mcpRetryErr      string
 
 	curlOpen bool
 	curlText string
@@ -267,6 +272,7 @@ func (r *Root) View(c *ui.Context) {
 	r.openAPIDialog(c)
 	r.mcpDialog(c)
 	r.mcpLogModal(c)
+	r.mcpRetryModal(c)
 	r.curlDialog(c)
 }
 

@@ -202,7 +202,8 @@ api-z 使用自己的数据目录与 SQLite（WAL）：
 - [x] P5.2a inputSchema 参数表单：string/number/integer/boolean/enum/object/array，参数与 JSON 双向同步。
 - [x] P5.2b MCP 响应消息时间线：通知/结果/错误 JSON 查看与 Raw 切换。
 - [x] P5.2c resource templates 与 MRTR `input_required` 摘要展示。
-- [ ] P5.2d MRTR 交互、更完整 schema。
+- [x] P5.2d MRTR 通用 inputResponses 编辑与重试。
+- [ ] P5.2e elicitation 表单化、更完整 schema。
 - [ ] P5.3 扩展：stdio、旧 HTTP+SSE、GET/listen、OAuth、MRTR 交互。
 
 ### P6 api-x 对齐 backlog（非 MCP / 自动化）

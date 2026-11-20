@@ -124,8 +124,15 @@ func summarizeMCPResult(v any) string {
 }
 
 func summarizeMCPInputRequired(result map[string]any) string {
-	if reqs, ok := result["inputRequests"].([]any); ok && len(reqs) > 0 {
-		return fmt.Sprintf("需要输入 %d 项", len(reqs))
+	switch reqs := result["inputRequests"].(type) {
+	case map[string]any:
+		if len(reqs) > 0 {
+			return fmt.Sprintf("需要输入 %d 项", len(reqs))
+		}
+	case []any:
+		if len(reqs) > 0 {
+			return fmt.Sprintf("需要输入 %d 项", len(reqs))
+		}
 	}
 	return "需要输入"
 }
@@ -233,11 +240,20 @@ func (ed *Editor) mcpResponseView(c *ui.Context, sess *app.Session, snap app.Ses
 		}).Grow(1)
 	}
 	if ed.mcpMsgEd != nil {
+		selectedMsg := ed.mcpMsgs[ed.mcpMsgSel]
 		ui.SplitVerticalPercent(c, &ed.mcpMsgSplit, list, func() {
 			ui.Column(c).Fill().BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
 				ui.Row(c).Padding(4, 8).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, "MCP JSON").FontSize(11.5).Bold()
+					if selectedMsg.Kind == "input" {
+						ui.Text(c, "需要客户端输入").FontSize(11).TextColor(t.Warning)
+					}
 					ui.Spacer(c)
+					if selectedMsg.Kind == "input" {
+						if ui.Button(c, "填写输入并重试").Clicked() {
+							ed.root.openMCPRetry(ed, selectedMsg)
+						}
+					}
 					if ui.Button(c, "复制 JSON").Clicked() {
 						c.WriteClipboard(ed.mcpMsgEd.Buffer.String())
 						c.Toast("已复制 MCP JSON")

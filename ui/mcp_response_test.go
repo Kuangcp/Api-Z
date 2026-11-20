@@ -18,7 +18,7 @@ func TestParseMCPMessage(t *testing.T) {
 	if !ok || msg.Kind != "error" || msg.ID != "2" || msg.Summary != "bad args" {
 		t.Fatalf("error = %#v", msg)
 	}
-	msg, ok = parseMCPMessage([]byte(`{"jsonrpc":"2.0","id":3,"result":{"resultType":"input_required","inputRequests":[{"type":"elicitation/create"}]}}`))
+	msg, ok = parseMCPMessage([]byte(`{"jsonrpc":"2.0","id":3,"result":{"resultType":"input_required","inputRequests":{"login":{"method":"elicitation/create"}}}}`))
 	if !ok || msg.Kind != "input" || !strings.Contains(msg.Summary, "1") {
 		t.Fatalf("input required = %#v", msg)
 	}
