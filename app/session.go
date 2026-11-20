@@ -610,12 +610,16 @@ func (s *Session) handleLineLocked(line string, at time.Time) {
 		display = at.Format("15:04:05.000") + " " + line
 	}
 	idx := -1
-	if len(s.lines) < maxDisplayLines {
-		idx = len(s.lines)
-		s.lines = append(s.lines, display)
-		s.lineEvent = append(s.lineEvent, -1)
-	} else {
-		s.truncated = true
+	// The blank line separating SSE events stays in the raw spool, but the
+	// Body view only needs the event lines themselves.
+	if !(s.isSSE && strings.TrimSpace(line) == "") {
+		if len(s.lines) < maxDisplayLines {
+			idx = len(s.lines)
+			s.lines = append(s.lines, display)
+			s.lineEvent = append(s.lineEvent, -1)
+		} else {
+			s.truncated = true
+		}
 	}
 	if !s.isSSE {
 		return
@@ -634,12 +638,16 @@ func (s *Session) partialLineLocked(line string, at time.Time) {
 		display = at.Format("15:04:05.000") + " " + line
 	}
 	idx := -1
-	if len(s.lines) < maxDisplayLines {
-		idx = len(s.lines)
-		s.lines = append(s.lines, display)
-		s.lineEvent = append(s.lineEvent, -1)
-	} else {
-		s.truncated = true
+	// The blank line separating SSE events stays in the raw spool, but the
+	// Body view only needs the event lines themselves.
+	if !(s.isSSE && strings.TrimSpace(line) == "") {
+		if len(s.lines) < maxDisplayLines {
+			idx = len(s.lines)
+			s.lines = append(s.lines, display)
+			s.lineEvent = append(s.lineEvent, -1)
+		} else {
+			s.truncated = true
+		}
 	}
 	if s.isSSE && strings.TrimSpace(line) != "" && idx >= 0 {
 		s.pendingLines = append(s.pendingLines, idx)

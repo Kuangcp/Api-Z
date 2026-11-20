@@ -47,6 +47,18 @@ func (ed *Editor) parseHistorySSE() {
 	if ev, ok := parser.Flush(time.Now()); ok {
 		finish(ev)
 	}
+	// Keep the compact event view; the HAR file still has the exact bytes.
+	compactLines := make([]string, 0, len(ed.histLines))
+	compactEvents := make([]int, 0, len(ed.histLineEvent))
+	for i, line := range ed.histLines {
+		if strings.TrimSpace(strings.TrimSuffix(line, "\r")) == "" {
+			continue
+		}
+		compactLines = append(compactLines, line)
+		compactEvents = append(compactEvents, ed.histLineEvent[i])
+	}
+	ed.histLines = compactLines
+	ed.histLineEvent = compactEvents
 	ed.histModelLines = strings.Split(model.Text(), "\n")
 	ed.histAguiRows = buildAguiRows(agui.Snapshot())
 }

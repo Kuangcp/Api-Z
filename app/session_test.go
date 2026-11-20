@@ -69,8 +69,8 @@ func TestSessionStreamsSSE(t *testing.T) {
 	if !snap.IsSSE || snap.Events != n+4 {
 		t.Fatalf("sse = %v events = %d, want %d", snap.IsSSE, snap.Events, n+4)
 	}
-	if snap.LineCount < n*2 {
-		t.Fatalf("lines = %d, want at least %d", snap.LineCount, n*2)
+	if snap.LineCount != n+4 {
+		t.Fatalf("lines = %d, want %d compact event lines", snap.LineCount, n+4)
 	}
 	agui := s.AguiSnapshot()
 	if len(agui.Messages) != 1 || !strings.HasPrefix(agui.Messages[0].Text, "x0") {
