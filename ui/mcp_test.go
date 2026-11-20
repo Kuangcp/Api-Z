@@ -100,6 +100,16 @@ func TestMCPImportCatalogAndCall(t *testing.T) {
 	if spec, _ := root.session(toolReq.ID).Spec(); !strings.Contains(string(spec.Body), `"text":"hello"`) {
 		t.Fatalf("sent form body = %s", spec.Body)
 	}
+	if len(ed.mcpMsgs) == 0 || !strings.Contains(ed.mcpMsgs[0].Summary, "ok") {
+		t.Fatalf("MCP response messages = %#v body=%q", ed.mcpMsgs, root.session(toolReq.ID).CopyText())
+	}
+	if err := tt.Click("结果"); err != nil {
+		t.Fatalf("click MCP result: %v", err)
+	}
+	tt.Frame()
+	if ed.mcpMsgEd == nil || !strings.Contains(ed.mcpMsgEd.Buffer.String(), `"ok"`) {
+		t.Fatalf("MCP result detail = %v", ed.mcpMsgEd)
+	}
 	spec, ok := root.session(toolReq.ID).Spec()
 	if !ok || spec.Method != "POST" {
 		t.Fatalf("spec = %#v", spec)

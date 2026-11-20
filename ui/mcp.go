@@ -263,6 +263,7 @@ func (ed *Editor) startMCPWithInfo(info app.MCPRequestConfig, sess app.MCPSessio
 	readMS, totalMS := ed.root.requestTimeoutsMS()
 	spec.ReadTimeout = time.Duration(readMS) * time.Millisecond
 	spec.RequestTimeout = time.Duration(totalMS) * time.Millisecond
+	ed.resetMCPResponse()
 	ed.root.mcpService.LogRaw(req.CollectionID, spec.Body)
 	ed.root.err = ""
 	ed.SelectedEvent = -1

@@ -200,7 +200,8 @@ api-z 使用自己的数据目录与 SQLite（WAL）：
 - [x] P5.1a HTTP 闭环：mcp-go 握手/版本协商、catalog 树、原始 JSON-RPC 调用、MCP cURL。
 - [x] P5.1b MCP 协议日志、集合设置编辑、刷新失败丢弃会话。
 - [x] P5.2a inputSchema 参数表单：string/number/integer/boolean/enum/object/array，参数与 JSON 双向同步。
-- [ ] P5.2b 资源模板、更完整 schema、MRTR 展示。
+- [x] P5.2b MCP 响应消息时间线：通知/结果/错误 JSON 查看与 Raw 切换。
+- [ ] P5.2c 资源模板、更完整 schema、MRTR 展示。
 - [ ] P5.3 扩展：stdio、旧 HTTP+SSE、GET/listen、OAuth、MRTR 交互。
 
 ### P6 api-x 对齐 backlog（非 MCP / 自动化）

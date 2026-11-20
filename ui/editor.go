@@ -36,11 +36,19 @@ type Editor struct {
 	bodyVer  uint64
 	bodyKind int
 
-	paramsKV    kvState
-	headersKV   kvState
-	formKV      kvState
-	mcpArgsMode int
-	mcpForm     mcpFormState
+	paramsKV      kvState
+	headersKV     kvState
+	formKV        kvState
+	mcpArgsMode   int
+	mcpForm       mcpFormState
+	mcpViewMode   int
+	mcpMsgs       []mcpMessage
+	mcpSeenEvents int
+	mcpJSONSource string
+	mcpMsgSel     int
+	mcpMsgEd      *editor.State
+	mcpMsgList    ui.ListState
+	mcpMsgSplit   float32
 
 	StreamMode  int
 	RespTab     int
@@ -118,6 +126,8 @@ func NewEditor(root *Root, req app.Request) *Editor {
 		SelectedEvent:     -1,
 		EventSplit:        70,
 		eventIdx:          -1,
+		mcpMsgSel:         -1,
+		mcpMsgSplit:       65,
 		histSelectedEvent: -1,
 		histEventIdx:      -1,
 		histEventSplit:    70,
@@ -486,6 +496,7 @@ func (ed *Editor) buildSpec() httpclient.Spec {
 	readMS, totalMS := ed.root.requestTimeoutsMS()
 	spec.ReadTimeout = time.Duration(readMS) * time.Millisecond
 	spec.RequestTimeout = time.Duration(totalMS) * time.Millisecond
+	ed.resetMCPResponse()
 	return spec
 }
 

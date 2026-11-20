@@ -44,7 +44,10 @@ func (ed *Editor) responsePane(c *ui.Context) {
 		ed.jsonEd = nil
 		ed.jsonSource = ""
 	}
-	ed.maybeAutoOpenJSON(sess, snap)
+	_, isMCP := app.MCPRequestInfo(ed.MetaJSON)
+	if !isMCP {
+		ed.maybeAutoOpenJSON(sess, snap)
+	}
 
 	ui.Column(c).Fill().Children(func() {
 		ed.responseToolbar(c, sess, snap)
@@ -60,6 +63,14 @@ func (ed *Editor) responsePane(c *ui.Context) {
 			return
 		case 2:
 			ed.responseRequest(c, sess)
+			return
+		}
+		if isMCP {
+			if ed.mcpViewMode == 0 {
+				ed.mcpResponseView(c, sess, snap)
+			} else {
+				ed.rawView(c, sess, snap)
+			}
 			return
 		}
 		if ed.StreamMode == 0 && ed.jsonOpen && ed.jsonEd != nil {
@@ -160,21 +171,25 @@ func (ed *Editor) responseTabs(c *ui.Context, sess *app.Session, snap app.Sessio
 		ui.Tabs(c, &ed.RespTab, "Body", "Headers", "Request")
 		ui.Spacer(c)
 		if ed.RespTab == 0 {
-			canJSON := snap.Done && !snap.IsSSE && app.IsJSONContentType(snap.ContentType)
-			if iconButton(c, iconFormat, "JSON").Disabled(!canJSON).Clicked() {
-				ed.toggleJSON(sess, snap)
-			}
-			if app.IsSSEContentType(snap.ContentType) {
-				modes := []string{"Raw", "Model", "AGUI"}
-				mode := ed.StreamMode
-				if mode < 0 || mode >= len(modes) {
-					mode = 0
+			if _, ok := app.MCPRequestInfo(ed.MetaJSON); ok {
+				ui.Segmented(c, &ed.mcpViewMode, "MCP", "Raw").Label("MCP 响应视图")
+			} else {
+				canJSON := snap.Done && !snap.IsSSE && app.IsJSONContentType(snap.ContentType)
+				if iconButton(c, iconFormat, "JSON").Disabled(!canJSON).Clicked() {
+					ed.toggleJSON(sess, snap)
 				}
-				cur := modes[mode]
-				if ui.Select(c, &cur, modes).Label("响应视图").Width(110).Changed() {
-					for i, name := range modes {
-						if name == cur {
-							ed.StreamMode = i
+				if app.IsSSEContentType(snap.ContentType) {
+					modes := []string{"Raw", "Model", "AGUI"}
+					mode := ed.StreamMode
+					if mode < 0 || mode >= len(modes) {
+						mode = 0
+					}
+					cur := modes[mode]
+					if ui.Select(c, &cur, modes).Label("响应视图").Width(110).Changed() {
+						for i, name := range modes {
+							if name == cur {
+								ed.StreamMode = i
+							}
 						}
 					}
 				}
