@@ -60,8 +60,12 @@ func SetCollectionMCP(metaJSON string, cfg MCPServerConfig) string {
 	if meta == nil {
 		meta = map[string]json.RawMessage{}
 	}
-	raw, _ := json.Marshal(cfg)
-	meta["mcp"] = raw
+	if strings.TrimSpace(cfg.Endpoint) == "" {
+		delete(meta, "mcp")
+	} else {
+		raw, _ := json.Marshal(cfg)
+		meta["mcp"] = raw
+	}
 	out, err := json.Marshal(meta)
 	if err != nil {
 		return metaJSON

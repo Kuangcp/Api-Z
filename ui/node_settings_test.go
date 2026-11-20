@@ -62,3 +62,33 @@ func TestCollectionSettingsDialog(t *testing.T) {
 		t.Fatalf("color lost: %s", col.MetaJSON)
 	}
 }
+
+func TestCollectionMCPBindingSettings(t *testing.T) {
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("MCP")
+	cfg := app.MCPServerConfig{Endpoint: "http://localhost:9999/mcp", Transport: "http", Protocol: "2026-07-28"}
+	_ = store.UpdateNodeMeta(app.NodeCollection, cid, app.SetCollectionMCP("{}", cfg))
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+	if err := tt.RightClick("MCP"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.ChooseMenuItem("设置…"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("MCP") || root.nodeSettingsMCPEndpoint != cfg.Endpoint || root.nodeSettingsMCPProtocol != "2026-07-28" {
+		t.Fatalf("mcp draft = %q / %q texts=%v", root.nodeSettingsMCPEndpoint, root.nodeSettingsMCPProtocol, tt.Texts())
+	}
+	root.nodeSettingsMCPEndpoint = ""
+	root.nodeSettingsMCPProtocol = "自动"
+	root.saveNodeSettings()
+	tree, _ = store.LoadTree()
+	col, _ := tree.Collection(cid)
+	if cfg2, ok := app.CollectionMCPInfo(col.MetaJSON); ok || cfg2.Endpoint != "" {
+		t.Fatalf("MCP binding not removed: %#v", cfg2)
+	}
+}

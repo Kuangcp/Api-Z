@@ -19,6 +19,7 @@ type Config struct {
 	ProtocolVersion string // empty = let mcp-go prefer the newest and negotiate down
 	Headers         map[string]string
 	Timeout         time.Duration
+	OnLog           func(LogEntry)
 }
 
 type ServerInfo struct {
@@ -88,9 +89,13 @@ func NewSession(ctx context.Context, cfg Config) (*Session, error) {
 	if len(cfg.Headers) > 0 {
 		opts = append(opts, transport.WithHTTPHeaders(cfg.Headers))
 	}
-	tr, err := transport.NewStreamableHTTP(cfg.Endpoint, opts...)
+	httpTransport, err := transport.NewStreamableHTTP(cfg.Endpoint, opts...)
 	if err != nil {
 		return nil, err
+	}
+	var tr transport.Interface = httpTransport
+	if cfg.OnLog != nil {
+		tr = &loggingTransport{inner: httpTransport, onLog: cfg.OnLog}
 	}
 	clientOpts := []mcpclient.ClientOption{}
 	if cfg.ProtocolVersion != "" {

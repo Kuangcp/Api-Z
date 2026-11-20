@@ -2,12 +2,24 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"api-z/mcp"
 )
+
+type MCPLogEntry struct {
+	At         time.Time
+	Direction  string
+	Method     string
+	RequestID  string
+	Payload    []byte
+	Error      string
+	DurationMS int64
+}
 
 type MCPSessionInfo struct {
 	Endpoint        string
@@ -27,10 +39,12 @@ type mcpSessionEntry struct {
 type MCPService struct {
 	mu       sync.Mutex
 	sessions map[string]mcpSessionEntry
+	logMu    sync.Mutex
+	logs     map[string][]mcp.LogEntry
 }
 
 func NewMCPService() *MCPService {
-	return &MCPService{sessions: map[string]mcpSessionEntry{}}
+	return &MCPService{sessions: map[string]mcpSessionEntry{}, logs: map[string][]mcp.LogEntry{}}
 }
 
 func mcpSessionKey(cfg MCPServerConfig, headers map[string]string) string {
@@ -69,6 +83,7 @@ func (s *MCPService) session(ctx context.Context, collectionID string, cfg MCPSe
 		Endpoint:        cfg.Endpoint,
 		ProtocolVersion: cfg.Protocol,
 		Headers:         headers,
+		OnLog:           func(entry mcp.LogEntry) { s.appendLog(collectionID, entry) },
 	})
 	if err != nil {
 		return nil, err
@@ -97,7 +112,25 @@ func (s *MCPService) Refresh(ctx context.Context, collectionID string, cfg MCPSe
 	if err != nil {
 		return mcp.Catalog{}, err
 	}
-	return sess.Catalog(ctx)
+	cat, err := sess.Catalog(ctx)
+	if err != nil {
+		// A broken/expired session must be recreated on the next refresh.
+		s.dropIf(collectionID, sess)
+		return cat, err
+	}
+	return cat, nil
+}
+
+func (s *MCPService) dropIf(collectionID string, sess *mcp.Session) {
+	s.mu.Lock()
+	entry, ok := s.sessions[collectionID]
+	if ok && entry.session == sess {
+		delete(s.sessions, collectionID)
+	}
+	s.mu.Unlock()
+	if ok && entry.session == sess {
+		_ = sess.Close()
+	}
 }
 
 func (s *MCPService) Cached(collectionID string) (MCPSessionInfo, bool) {
@@ -125,6 +158,57 @@ func (s *MCPService) Close() {
 			_ = entry.session.Close()
 		}
 	}
+}
+
+const maxMCPLogs = 500
+
+func (s *MCPService) appendLog(collectionID string, entry mcp.LogEntry) {
+	if collectionID == "" {
+		return
+	}
+	s.logMu.Lock()
+	defer s.logMu.Unlock()
+	logs := append(s.logs[collectionID], entry)
+	if len(logs) > maxMCPLogs {
+		logs = append([]mcp.LogEntry(nil), logs[len(logs)-maxMCPLogs:]...)
+	}
+	s.logs[collectionID] = logs
+}
+
+func (s *MCPService) Logs(collectionID string) []MCPLogEntry {
+	s.logMu.Lock()
+	defer s.logMu.Unlock()
+	raw := s.logs[collectionID]
+	out := make([]MCPLogEntry, 0, len(raw))
+	for _, e := range raw {
+		out = append(out, MCPLogEntry{
+			At: e.At, Direction: e.Direction, Method: e.Method, RequestID: e.RequestID,
+			Payload: append([]byte(nil), e.Payload...), Error: e.Error, DurationMS: e.DurationMS,
+		})
+	}
+	return out
+}
+
+func (s *MCPService) ClearLogs(collectionID string) {
+	s.logMu.Lock()
+	delete(s.logs, collectionID)
+	s.logMu.Unlock()
+}
+
+func (s *MCPService) LogRaw(collectionID string, body []byte) {
+	var req struct {
+		ID     json.RawMessage `json:"id"`
+		Method string          `json:"method"`
+	}
+	_ = json.Unmarshal(body, &req)
+	id := ""
+	if len(req.ID) > 0 {
+		id = strings.Trim(string(req.ID), `"`)
+	}
+	s.appendLog(collectionID, mcp.LogEntry{
+		At: time.Now(), Direction: "send", Method: req.Method, RequestID: id,
+		Payload: append(json.RawMessage(nil), body...),
+	})
 }
 
 func (s *MCPService) Drop(collectionID string) {

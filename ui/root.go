@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"api-z/app"
 	"api-z/httpclient"
@@ -106,16 +107,19 @@ type Root struct {
 	settingsOpen bool
 	settingsTab  int
 
-	nodeSettingsOpen     bool
-	nodeSettingsKind     string
-	nodeSettingsID       string
-	nodeSettingsSection  int
-	nodeSettingsAuth     app.Auth
-	nodeSettingsSource   string
-	nodeSettingsRootMode int
-	nodeSettingsEnvKey   string
-	nodeSettingsErr      string
-	appIcon              ui.ImageSource
+	nodeSettingsOpen        bool
+	nodeSettingsKind        string
+	nodeSettingsID          string
+	nodeSettingsSection     int
+	nodeSettingsAuth        app.Auth
+	nodeSettingsSource      string
+	nodeSettingsRootMode    int
+	nodeSettingsEnvKey      string
+	nodeSettingsErr         string
+	nodeSettingsMCP         bool
+	nodeSettingsMCPEndpoint string
+	nodeSettingsMCPProtocol string
+	appIcon                 ui.ImageSource
 
 	themePrefs        app.ThemePrefs
 	themePath         string
@@ -151,13 +155,18 @@ type Root struct {
 	openAPIBusy   bool
 	openAPIErr    string
 
-	mcpService  *app.MCPService
-	mcpOpen     bool
-	mcpName     string
-	mcpURL      string
-	mcpProtocol string
-	mcpBusy     bool
-	mcpErr      string
+	mcpService       *app.MCPService
+	mcpOpen          bool
+	mcpName          string
+	mcpURL           string
+	mcpProtocol      string
+	mcpBusy          bool
+	mcpErr           string
+	mcpLogOpen       bool
+	mcpLogCollection string
+	mcpLogList       ui.ListState
+	mcpLogSel        int
+	mcpLogEd         *editor.State
 
 	curlOpen bool
 	curlText string
@@ -257,6 +266,7 @@ func (r *Root) View(c *ui.Context) {
 	r.nodeSettingsModal(c)
 	r.openAPIDialog(c)
 	r.mcpDialog(c)
+	r.mcpLogModal(c)
 	r.curlDialog(c)
 }
 

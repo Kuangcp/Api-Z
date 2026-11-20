@@ -40,6 +40,9 @@ func (r *Root) treeContextMenu(c *ui.Context, m *ui.Menu, row treeRow) {
 				if m.Item("刷新 MCP 目录").Chosen() {
 					r.refreshMCPAsync(id)
 				}
+				if m.Item("MCP 协议日志").Chosen() {
+					r.openMCPLog(id)
+				}
 			}
 		}
 		m.Separator()
@@ -338,6 +341,7 @@ func (r *Root) applyDelete() {
 		err = r.store.DeleteCollection(r.dlgID)
 		if err == nil {
 			r.mcpService.Drop(r.dlgID)
+			r.mcpService.ClearLogs(r.dlgID)
 		}
 	case app.NodeFolder:
 		err = r.store.DeleteFolder(r.dlgID)

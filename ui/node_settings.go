@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"reflect"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -46,6 +47,10 @@ func (r *Root) openNodeSettings(kind, id string) {
 			r.nodeSettingsRootMode = 1
 			r.nodeSettingsEnvKey = root.EnvKey
 		}
+		mcpCfg, hasMCP := app.CollectionMCPInfo(meta)
+		r.nodeSettingsMCP = hasMCP
+		r.nodeSettingsMCPEndpoint = mcpCfg.Endpoint
+		r.nodeSettingsMCPProtocol = mcpProtocolLabel(mcpCfg.Protocol)
 	}
 	if r.nodeSettingsRootMode == 1 && r.nodeSettingsEnvKey == "" {
 		if keys := r.envKeyOptions(); len(keys) > 0 {
@@ -68,17 +73,20 @@ func (r *Root) nodeSettingsModal(c *ui.Context) {
 		ui.Text(c, title).FontSize(15).Bold()
 		labels := []string{"认证 (Auth)"}
 		if isCollection {
-			labels = append(labels, "OpenAPI")
+			labels = append(labels, "OpenAPI", "MCP")
 		}
 		if r.nodeSettingsSection >= len(labels) {
 			r.nodeSettingsSection = 0
 		}
 		ui.Tabs(c, &r.nodeSettingsSection, labels...)
 		ui.Column(c).Grow(1).Padding(4).Children(func() {
-			if r.nodeSettingsSection == 0 {
+			switch {
+			case r.nodeSettingsSection == 0:
 				r.nodeAuthEditor(c, t)
-			} else if isCollection {
+			case isCollection && r.nodeSettingsSection == 1:
 				r.nodeOpenAPIEditor(c, t)
+			case isCollection && r.nodeSettingsSection == 2:
+				r.nodeMCPEditor(c, t)
 			}
 		})
 		if r.nodeSettingsErr != "" {
@@ -194,6 +202,21 @@ func (r *Root) nodeOpenAPIEditor(c *ui.Context, t *ui.Theme) {
 	})
 }
 
+func (r *Root) nodeMCPEditor(c *ui.Context, t *ui.Theme) {
+	ui.Column(c).Gap(8).Children(func() {
+		ui.Text(c, "MCP endpoint").FontSize(12).TextColor(t.TextMuted)
+		ui.TextInput(c, &r.nodeSettingsMCPEndpoint).
+			Placeholder("http://localhost:8080/mcp").Grow(1)
+		ui.Text(c, "留空表示解绑；保存后会重新建立会话并刷新目录。当前只支持 Streamable HTTP。").
+			FontSize(11).TextColor(t.TextMuted)
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "协议版本").Width(nodeSettingsLabelWidth).TextColor(t.TextMuted)
+			ui.Select(c, &r.nodeSettingsMCPProtocol, mcpProtocolLabels).
+				Label("MCP 协议版本").Width(200)
+		})
+	})
+}
+
 func (r *Root) saveNodeSettings() {
 	var meta string
 	switch r.nodeSettingsKind {
@@ -212,8 +235,12 @@ func (r *Root) saveNodeSettings() {
 		}
 		meta = folder.MetaJSON
 	}
+	oldMCP, _ := app.CollectionMCPInfo(meta)
+	oldAuth := app.ParseAuth(meta)
 	r.nodeSettingsAuth = normalizeAuth(r.nodeSettingsAuth)
 	meta = app.MergeAuth(meta, r.nodeSettingsAuth)
+	mcpChanged := false
+	authChanged := !reflect.DeepEqual(oldAuth, r.nodeSettingsAuth)
 	if r.nodeSettingsKind == app.NodeCollection {
 		source := strings.TrimSpace(r.nodeSettingsSource)
 		var root *app.OpenAPIRoot
@@ -227,6 +254,14 @@ func (r *Root) saveNodeSettings() {
 			root = &app.OpenAPIRoot{Mode: app.OpenAPIRootBaseURL}
 		}
 		meta = app.SetCollectionOpenAPI(meta, source, root)
+		mcpCfg := app.MCPServerConfig{
+			Endpoint:  strings.TrimSpace(r.nodeSettingsMCPEndpoint),
+			Transport: "http",
+			Protocol:  mcpProtocolValue(r.nodeSettingsMCPProtocol),
+		}
+		meta = app.SetCollectionMCP(meta, mcpCfg)
+		newMCP, _ := app.CollectionMCPInfo(meta)
+		mcpChanged = oldMCP.Endpoint != newMCP.Endpoint || oldMCP.Protocol != newMCP.Protocol
 	}
 	if err := r.store.UpdateNodeMeta(r.nodeSettingsKind, r.nodeSettingsID, meta); err != nil {
 		r.nodeSettingsErr = "保存失败: " + err.Error()
@@ -238,6 +273,18 @@ func (r *Root) saveNodeSettings() {
 	r.selected = selectionID(kind, id)
 	r.status = "设置已保存"
 	r.err = ""
+	if kind == app.NodeCollection && (mcpChanged || authChanged) {
+		r.mcpService.Drop(id)
+		if cfg, ok := app.CollectionMCPInfo(meta); ok {
+			_ = cfg
+			if mcpChanged {
+				r.mcpService.ClearLogs(id)
+			}
+			r.refreshMCPAsync(id)
+		} else if mcpChanged {
+			r.mcpService.ClearLogs(id)
+		}
+	}
 }
 
 func normalizeAuth(a app.Auth) app.Auth {

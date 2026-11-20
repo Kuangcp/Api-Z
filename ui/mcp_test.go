@@ -57,6 +57,25 @@ func TestMCPImportCatalogAndCall(t *testing.T) {
 	if toolReq.ID == "" || toolReq.Method != "MCP" || !strings.Contains(toolReq.MetaJSON, `"syncKey":"tool:echo"`) {
 		t.Fatalf("tool = %#v", toolReq)
 	}
+	logs := root.mcpService.Logs(toolReq.CollectionID)
+	if len(logs) == 0 {
+		t.Fatal("MCP protocol log empty after catalog")
+	}
+	hasList := false
+	for _, e := range logs {
+		if e.Method == "tools/list" || e.Method == "server/discover" {
+			hasList = true
+		}
+	}
+	if !hasList {
+		t.Fatalf("catalog protocol log = %#v", logs)
+	}
+	root.openMCPLog(toolReq.CollectionID)
+	tt.Frame()
+	if !tt.HasText("MCP 协议日志") {
+		t.Fatalf("log modal = %v", tt.Texts())
+	}
+	root.mcpLogOpen = false
 	root.openRequest(toolReq.ID)
 	ed := root.tabs[0]
 	tt.Frame()
@@ -73,6 +92,15 @@ func TestMCPImportCatalogAndCall(t *testing.T) {
 	spec, ok := root.session(toolReq.ID).Spec()
 	if !ok || spec.Method != "POST" {
 		t.Fatalf("spec = %#v", spec)
+	}
+	hasCall := false
+	for _, e := range root.mcpService.Logs(toolReq.CollectionID) {
+		if e.Method == "tools/call" {
+			hasCall = true
+		}
+	}
+	if !hasCall {
+		t.Fatal("raw MCP call missing from protocol log")
 	}
 }
 
