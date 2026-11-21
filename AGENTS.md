@@ -10,6 +10,7 @@ api-z 是 [api-x](../Kotlin/api-x)（Kotlin + Compose Desktop）的替代品：G
 - mygo **v0.8.3**（固定 tag，不用伪版本；升级需先跑性能与 UI 回归）。
 - `modernc.org/sqlite`（纯 Go，无 CGO）。
 - `github.com/andybalholm/brotli`（响应解压）。
+- `github.com/coder/websocket` v1.8.14（WebSocket 客户端，复用 `http.Client` 的代理/Cookie/TLS）。
 - `github.com/mark3labs/mcp-go` **v1.6.0**（MCP 协议/HTTP transport；固定 tag，升级需跑 conformance 与 MCP 回归）。
 - mygo 工具：`go tool mygo vet .`（已写入 `go.mod` 的 `tool` 指令）。
 
@@ -50,8 +51,19 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 4. **AG-UI 文本必须分块**：`ui/response.go` 的 `buildAguiRows` 按 8KB 分块（`splitText`），`ui.List` 只布局可见块。**禁止对 600KB 单篇直接 `markdown.View`**，Pango shaping 会阻塞数秒。
 5. **超长行只显示截断**：`clipLine(line, 4096)`；`ui.Text(...).SingleLine()` 不能直接吃 600KB 单行。
 6. **列表虚拟化**：响应原始行、AG-UI 行、树都用 `ui.List`；不要构建全量 `[]Element`。
-7. **帧预算 16ms**（600KB / 1 万事件）。当前实测：10k 事件解析 81ms，600KB AGUI 单帧 p50 1.37ms。回退超过预算的改动必须解释并补测。
-8. 大响应/大 JSON 的解析、格式化、HAR 写入都在后台 goroutine；UI 只投递 `win.Update`。
+7. **WebSocket 不攒全量 payload**：`WSSession` 写 `request/<id>/ws/*.jsonl`，内存只留每帧摘要/preview；消息列表必须 `ui.List`，完整 payload 按需读 spool。
+8. **帧预算 16ms**（600KB / 1 万事件）。当前实测：10k 事件解析 81ms，600KB AGUI 单帧 p50 1.37ms。回退超过预算的改动必须解释并补测。
+9. 大响应/大 JSON 的解析、格式化、HAR 写入都在后台 goroutine；UI 只投递 `win.Update`。
+
+## WebSocket
+
+- WS 请求用 `method="WS"`，URL 为 `ws://`/`wss://`；不要走 HTTP `Session`/HAR。
+- `httpclient.WSConn` 只做握手、帧、Ping、Close；`app.WSSession` 管状态、单 writer 队列、reader、心跳、spool 与 notify。
+- 每个打开的标签独立连接；关闭标签/应用必须 `closeWS()`；切换标签不关闭其他连接。
+- 发送、心跳、关闭都串行走 writer 队列；`SendText` 只入队，不在 UI 线程写 socket。
+- 完整消息按 frame 索引读 spool，不在内存保留全量文本/二进制。
+- 全局 Snippets 存 `<config>/snippets.json`，标签自由文本；筛选为多标签交集 + 名称/payload 搜索；第一版不随 Git 同步。
+- WS 测试：`TestWebSocketEchoAndHeaders`、`TestWSSessionEchoAndHeartbeat`、`TestWSConnectSendAndSnippetsUI`、`TestSnippetManagerUI`。
 
 ## 并发与 Session
 
@@ -198,6 +210,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - 断言：`TestEvaluateAssertions`、`TestResponseAssertionsUI`。
 - CLI runner：`TestRunCollectionAssertions`；`api-z run` 输出 JSON/JUnit，失败返回非零退出码；MCP 请求暂跳过。
 - MCP：已支持 Streamable HTTP 的 mcp-go catalog（Tools/Resources/Prompts）与原始 JSON-RPC 调用；参数表单、协议日志、集合设置编辑、stdio、旧 HTTP+SSE、OAuth、MRTR 仍待补。
+- WebSocket 第一版已支持文本/二进制摘要/心跳/Snippets；二进制保存、自动重连、历史、CLI 仍待补。
 - 工作流/断言/变量提取、压测。
 - 历史回看只读，不能重新执行或对比。
 

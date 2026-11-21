@@ -87,7 +87,8 @@ func EnsureDefaultScheme(raw string) string {
 		return u
 	}
 	low := strings.ToLower(u)
-	if strings.HasPrefix(low, "http://") || strings.HasPrefix(low, "https://") {
+	if strings.HasPrefix(low, "http://") || strings.HasPrefix(low, "https://") ||
+		strings.HasPrefix(low, "ws://") || strings.HasPrefix(low, "wss://") {
 		return u
 	}
 	return "http://" + u

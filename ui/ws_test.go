@@ -1,0 +1,119 @@
+package ui
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/egoist/mygo/ui"
+
+	"api-z/app"
+)
+
+func TestWSConnectSendAndSnippetsUI(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer c.Close(websocket.StatusNormalClosure, "")
+		for {
+			typ, data, err := c.Read(r.Context())
+			if err != nil {
+				return
+			}
+			if err := c.Write(r.Context(), typ, data); err != nil {
+				return
+			}
+		}
+	}))
+	defer srv.Close()
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("WS")
+	rid, _ := store.CreateRequest(cid, "", "Socket")
+	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http")
+	_ = store.SaveRequest(app.Request{ID: rid, Name: "Socket", Method: "WS", URL: wsURL})
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.openRequest(rid)
+	ed := root.tabs[0]
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+	ed.send()
+	waitUIWS(t, ed, app.WSStateOpen)
+	ed.wsInput = "hello"
+	ed.sendWSText()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, f := range ed.wsSess.Frames() {
+			if f.Dir == "in" && f.Preview == "hello" {
+				goto echoed
+			}
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("echo not received")
+echoed:
+	tt.Frame()
+	if !tt.HasText("hello") {
+		t.Fatalf("ws view missing message: %v", tt.Texts())
+	}
+	if err := tt.Click("Snippets"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("全部") || !tt.HasText("保存当前为片段") {
+		t.Fatalf("snippet picker not shown: %v", tt.Texts())
+	}
+	ed.wsSnippetOpen = false
+	root.beginSnippetDraft("ping", "ws")
+	root.snippetDraft.Name = "Ping"
+	root.saveSnippetDraft()
+	if len(root.snippets) != 1 {
+		t.Fatalf("snippets = %#v", root.snippets)
+	}
+	ed.closeWS()
+	ed.wsSess.Wait()
+}
+
+func waitUIWS(t *testing.T, ed *Editor, want string) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if ed.wsSess != nil && ed.wsSess.Snapshot().State == want {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if ed.wsSess == nil {
+		t.Fatal("ws session not created")
+	}
+	t.Fatalf("state = %s, want %s", ed.wsSess.Snapshot().State, want)
+}
+
+func TestSnippetManagerUI(t *testing.T) {
+	store, paths := collectionTestStore(t)
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.snippetManagerOpen = true
+	root.beginSnippetDraft(`{"ping":1}`, "ws")
+	root.snippetDraft.Name = "Ping"
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+	if !tt.HasText("保存片段") || !tt.HasText("Payload") {
+		t.Fatalf("snippet manager not shown: %v", tt.Texts())
+	}
+	if err := tt.Click("保存片段"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(root.snippets) != 1 || root.snippets[0].Name != "Ping" {
+		t.Fatalf("snippets = %#v", root.snippets)
+	}
+	if got, err := app.LoadSnippets(root.snippetPath); err != nil || len(got) != 1 {
+		t.Fatalf("persisted = %#v, %v", got, err)
+	}
+}

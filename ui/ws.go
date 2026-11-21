@@ -1,0 +1,280 @@
+package ui
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+
+	"api-z/app"
+)
+
+func (ed *Editor) connectWS() {
+	if ed.wsSess != nil {
+		state := ed.wsSess.Snapshot().State
+		if state == app.WSStateConnecting || state == app.WSStateOpen {
+			return
+		}
+	}
+	auth := ed.Auth
+	if strings.EqualFold(auth.Type, "inherit") || auth.Type == "" {
+		auth = ed.root.tree.EffectiveAuth(ed.ID)
+	}
+	opts, err := app.BuildWSDialOptions(ed.URL, ed.Headers, ed.Params, auth, ed.root.env.Map(), ed.wsSettings)
+	if err != nil {
+		ed.root.err = "WebSocket 连接失败: " + err.Error()
+		return
+	}
+	settings := ed.wsSettings
+	settings.Heartbeat.Payload = app.ApplyVariables(settings.Heartbeat.Payload, ed.root.env.Map())
+	sess := app.NewWSSession(ed.ID, ed.root.paths, ed.root.client)
+	if win := ed.root.win; win != nil {
+		sess.SetNotify(func() { win.Update(func() {}) })
+	}
+	if err := sess.Start(opts, settings); err != nil {
+		ed.root.err = "WebSocket 连接失败: " + err.Error()
+		return
+	}
+	ed.wsSess = sess
+	ed.wsSelected = -1
+	ed.wsPayload = ""
+	ed.wsFollow = true
+	ed.wsErr = ""
+	ed.root.err = ""
+	ed.root.status = "WebSocket 连接中: " + app.RedactURL(opts.URL)
+}
+
+func (ed *Editor) wsSettingsPane(c *ui.Context) {
+	t := c.Theme()
+	ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
+		ui.Text(c, "WebSocket 设置").FontSize(13).Bold()
+		ui.Text(c, "握手复用 Headers/Params/Auth/环境变量；Sec-WebSocket-* 由客户端接管。").
+			FontSize(10.5).TextColor(t.TextMuted)
+
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "子协议").Width(100).TextColor(t.TextMuted)
+			if ui.TextInput(c, &ed.wsSettings.Subprotocols).Placeholder("chat, json").Grow(1).Changed() {
+				ed.Dirty = true
+			}
+		})
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "Origin").Width(100).TextColor(t.TextMuted)
+			if ui.TextInput(c, &ed.wsSettings.Origin).Placeholder("留空不发送").Grow(1).Changed() {
+				ed.Dirty = true
+			}
+		})
+		if ui.Checkbox(c, &ed.wsSettings.Compression, "启用 permessage-deflate 压缩").Changed() {
+			ed.Dirty = true
+		}
+
+		ui.Box(c).Height(1).Margin(4, 0).Background(t.Border)
+		ui.Text(c, "连接 / 保活").FontSize(12).Bold()
+		ed.wsIntField(c, "握手超时（ms）", &ed.wsSettings.HandshakeMS)
+		ed.wsIntField(c, "协议 Ping 间隔（ms）", &ed.wsSettings.PingIntervalMS)
+		readMB := int(ed.wsSettings.ReadLimitBytes / (1 << 20))
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "单帧上限（MB）").Width(180).TextColor(t.TextMuted)
+			val := strconv.Itoa(readMB)
+			if ui.TextInput(c, &val).Width(100).Changed() {
+				if n, err := strconv.Atoi(strings.TrimSpace(val)); err == nil && n > 0 {
+					ed.wsSettings.ReadLimitBytes = int64(n) << 20
+					ed.Dirty = true
+				}
+			}
+		})
+
+		ui.Box(c).Height(1).Margin(4, 0).Background(t.Border)
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "应用心跳").FontSize(12).Bold()
+			if ui.Checkbox(c, &ed.wsSettings.Heartbeat.Enabled, "启用").Changed() {
+				ed.Dirty = true
+			}
+		})
+		ed.wsIntField(c, "心跳间隔（ms）", &ed.wsSettings.Heartbeat.IntervalMS)
+		ui.Text(c, "心跳 payload（支持 {{变量}}）").FontSize(11).TextColor(t.TextMuted)
+		if ui.TextArea(c, &ed.wsSettings.Heartbeat.Payload).Font("monospace").Height(90).Changed() {
+			ed.Dirty = true
+		}
+		ui.Text(c, "默认不启用应用心跳，避免向真实服务误发消息；协议 Ping 用于保活。").
+			FontSize(10.5).TextColor(t.TextMuted)
+	})
+}
+
+func (ed *Editor) wsIntField(c *ui.Context, label string, target *int) {
+	t := c.Theme()
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, label).Width(180).TextColor(t.TextMuted)
+		val := strconv.Itoa(*target)
+		if ui.TextInput(c, &val).Width(120).Changed() {
+			if n, err := strconv.Atoi(strings.TrimSpace(val)); err == nil && n >= 0 {
+				*target = n
+				ed.Dirty = true
+			}
+		}
+	})
+}
+
+func (ed *Editor) wsResponsePane(c *ui.Context) {
+	t := c.Theme()
+	if ed.wsSess == nil {
+		ui.Column(c).Fill().Gap(8).Children(func() {
+			ui.Text(c, "未连接 WebSocket").FontSize(13).Bold().TextColor(t.TextMuted)
+			ui.Text(c, "点击发送（或下方连接）建立连接；URL 建议使用 ws:// 或 wss://。").
+				FontSize(11).TextColor(t.TextMuted)
+			if ui.PrimaryButton(c, "连接").Clicked() {
+				ed.connectWS()
+			}
+		})
+		return
+	}
+	snap := ed.wsSess.Snapshot()
+	frameCount := ed.wsSess.FrameLen()
+	if ed.wsFollow {
+		ed.wsList.FollowEnd = true
+	}
+	ui.Column(c).Fill().Children(func() {
+		ed.wsToolbar(c, snap)
+		ui.SplitVerticalPercent(c, &ed.wsSplit, func() {
+			ui.List(c, &ed.wsList, frameCount, func(i int) {
+				f, ok := ed.wsSess.FrameAt(i)
+				if !ok {
+					return
+				}
+				row := ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(1, 4)
+				if i == ed.wsSelected {
+					row.Background(t.Accent.Alpha(0.14))
+				}
+				ui.Text(c, f.At.Format("15:04:05.000")).Font("monospace").FontSize(10.5).TextColor(t.TextMuted)
+				dir := "↓"
+				color := t.Success
+				if f.Dir == "out" {
+					dir, color = "↑", t.Accent
+				}
+				ui.Text(c, dir).Font("monospace").FontSize(12).Bold().TextColor(color)
+				kind := f.Type
+				if f.Heartbeat {
+					kind = "heartbeat"
+				}
+				ui.Text(c, kind).FontSize(10.5).TextColor(t.TextMuted).Width(72)
+				text := f.Preview
+				if text == "" {
+					text = fmt.Sprintf("(%s %d B)", f.Type, f.Size)
+				}
+				ui.Text(c, clipLine(text, 2000)).Font("monospace").FontSize(11).SingleLine().Grow(1)
+				if row.Clicked() {
+					if ed.wsSelected == i {
+						ed.wsSelected = -1
+						ed.wsPayload = ""
+					} else {
+						ed.wsSelected = i
+						ed.wsPayload, _ = ed.wsSess.FramePayload(i)
+						ed.wsPayloadBin = f.Type == "binary"
+					}
+				}
+			}).Grow(1).Children(func() {
+				if frameCount == 0 {
+					ui.Text(c, "已连接，暂无消息").Padding(12).TextColor(t.TextMuted)
+				}
+			})
+		}, func() {
+			ui.Column(c).Fill().Padding(6).Children(func() {
+				if ed.wsSelected < 0 {
+					ui.Text(c, "选择一条消息查看完整 payload").FontSize(11).TextColor(t.TextMuted)
+					return
+				}
+				if ui.Button(c, "复制").Clicked() {
+					c.WriteClipboard(ed.wsPayload)
+					c.Toast("已复制 payload")
+				}
+				label := "Payload"
+				if ed.wsPayloadBin {
+					label = "Binary payload（base64）"
+				}
+				ui.Text(c, label).FontSize(11).TextColor(t.TextMuted)
+				ui.Text(c, clipLine(ed.wsPayload, 8192)).Font("monospace").FontSize(11)
+			})
+		}).Grow(1)
+		ed.wsComposer(c, snap)
+	})
+}
+
+func (ed *Editor) wsToolbar(c *ui.Context, snap app.WSSnapshot) {
+	t := c.Theme()
+	ui.Row(c).Padding(4, 8).Gap(10).AlignItems(ui.Center).
+		BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+		color := t.TextMuted
+		switch snap.State {
+		case app.WSStateOpen:
+			color = t.Success
+		case app.WSStateFailed:
+			color = t.Danger
+		case app.WSStateConnecting, app.WSStateClosing:
+			color = t.Warning
+		}
+		ui.Text(c, snap.State).FontSize(12).Bold().TextColor(color)
+		if snap.Handshake.Status > 0 {
+			ui.Text(c, fmt.Sprintf("握手 %d", snap.Handshake.Status)).FontSize(10.5).TextColor(t.TextMuted)
+		}
+		if snap.CloseCode > 0 {
+			ui.Text(c, fmt.Sprintf("close %d %s", snap.CloseCode, snap.CloseReason)).
+				FontSize(10.5).TextColor(t.TextMuted)
+		}
+		ui.Text(c, fmt.Sprintf("↑%d ↓%d · %s", snap.SentFrames, snap.RecvFrames,
+			app.FormatBytes(snap.SentBytes+snap.RecvBytes))).FontSize(10.5).TextColor(t.TextMuted)
+		ui.Spacer(c)
+		if snap.State == app.WSStateOpen || snap.State == app.WSStateConnecting {
+			if ui.Button(c, "断开").Clicked() {
+				ed.closeWS()
+			}
+		} else if ui.PrimaryButton(c, "连接").Clicked() {
+			ed.connectWS()
+		}
+		if ui.Button(c, "跟随").Clicked() {
+			ed.wsFollow = !ed.wsFollow
+		}
+	})
+	if snap.Error != "" {
+		ui.Text(c, snap.Error).FontSize(10.5).TextColor(t.Danger).Padding(2, 8)
+	}
+}
+
+func (ed *Editor) wsComposer(c *ui.Context, snap app.WSSnapshot) {
+	t := c.Theme()
+	ui.Column(c).Padding(6).Gap(4).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "发送消息").FontSize(11).TextColor(t.TextMuted)
+			snippetBtn := ui.Button(c, "Snippets")
+			if snippetBtn.Clicked() {
+				ed.wsSnippetOpen = !ed.wsSnippetOpen
+			}
+			ed.wsSnippetPicker(c, snippetBtn)
+			if ui.TextInput(c, &ed.wsInput).Placeholder("文本消息，支持 {{变量}}").Font("monospace").Grow(1).Changed() {
+			}
+			if ui.PrimaryButton(c, "发送").Disabled(snap.State != app.WSStateOpen).Clicked() {
+				ed.sendWSText()
+			}
+		})
+		if ed.wsErr != "" {
+			ui.Text(c, ed.wsErr).FontSize(10.5).TextColor(t.Danger)
+		}
+	})
+}
+
+func (ed *Editor) sendWSText() {
+	if ed.wsSess == nil {
+		return
+	}
+	payload := strings.TrimSpace(app.ApplyVariables(ed.wsInput, ed.root.env.Map()))
+	if payload == "" {
+		ed.wsErr = "消息为空"
+		return
+	}
+	if err := ed.wsSess.SendText(payload); err != nil {
+		ed.wsErr = err.Error()
+		return
+	}
+	ed.wsErr = ""
+	ed.wsInput = ""
+	ed.wsFollow = true
+}

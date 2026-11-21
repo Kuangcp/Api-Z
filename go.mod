@@ -4,6 +4,7 @@ go 1.27.3
 
 require (
 	github.com/andybalholm/brotli v1.1.0
+	github.com/coder/websocket v1.8.14
 	github.com/egoist/mygo v0.9.1
 	github.com/mark3labs/mcp-go v1.6.0
 	modernc.org/sqlite v1.33.1

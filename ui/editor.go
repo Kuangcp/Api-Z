@@ -44,6 +44,20 @@ type Editor struct {
 	bodySchemaSource  string
 	bodySchemaErr     string
 
+	wsSess         *app.WSSession
+	wsSettings     app.WSSettings
+	wsInput        string
+	wsErr          string
+	wsList         ui.ListState
+	wsSelected     int
+	wsPayload      string
+	wsPayloadBin   bool
+	wsFollow       bool
+	wsSplit        float32
+	wsSnippetOpen  bool
+	wsSnippetQuery string
+	wsSnippetTags  []string
+
 	bodyEd   *editor.State
 	bodyVer  uint64
 	bodyKind int
@@ -147,6 +161,7 @@ func NewEditor(root *Root, req app.Request) *Editor {
 		Assertions:        app.ParseAssertions(req.MetaJSON),
 		Extractions:       app.ParseExtractions(req.MetaJSON),
 		Cases:             app.ParseCases(req.MetaJSON),
+		wsSettings:        app.ParseWSSettings(req.MetaJSON),
 		authVisible:       map[string]bool{},
 		md:                markdown.Options{},
 		SelectedEvent:     -1,
@@ -155,6 +170,10 @@ func NewEditor(root *Root, req app.Request) *Editor {
 		mcpMsgSel:         -1,
 		mcpMsgSplit:       65,
 		histSelectedEvent: -1,
+		wsSelected:        -1,
+		wsFollow:          true,
+		wsSplit:           70,
+		wsSnippetTags:     []string{"ws"},
 		histEventIdx:      -1,
 		histEventSplit:    70,
 	}
@@ -218,6 +237,9 @@ func (ed *Editor) snapshotRequest() (app.Request, uint64) {
 	meta = app.MergeAssertions(meta, ed.Assertions)
 	meta = app.MergeExtractions(meta, ed.Extractions)
 	meta = app.MergeCases(meta, ed.Cases)
+	if ed.isWS() {
+		meta = app.MergeWSSettings(meta, ed.wsSettings)
+	}
 	req := app.Request{
 		ID:          ed.ID,
 		Name:        ed.Name,
@@ -273,11 +295,23 @@ func (ed *Editor) saveNow() error {
 func (ed *Editor) requestPane(c *ui.Context) {
 	ui.Column(c).Fill().Children(func() {
 		ed.requestHeader(c)
-		ui.Tabs(c, &ed.ReqTab, "Body", "Params", "Headers", "Auth", "断言", "用例")
+		tabs := []string{"Body", "Params", "Headers", "Auth", "断言", "用例"}
+		if ed.isWS() {
+			tabs = append(tabs, "WS")
+		}
+		if ed.ReqTab >= len(tabs) {
+			ed.ReqTab = 0
+		}
+		ui.Tabs(c, &ed.ReqTab, tabs...)
 		switch ed.ReqTab {
 		case 0:
 			if _, ok := app.MCPRequestInfo(ed.MetaJSON); ok {
 				ed.mcpArgsPane(c)
+				break
+			}
+			if ed.isWS() {
+				ui.Text(c, "WebSocket 不使用请求 Body；在右侧输入框发送文本消息。").
+					Padding(12).TextColor(c.Theme().TextMuted)
 				break
 			}
 			ed.bodyToolbar(c)
@@ -321,6 +355,8 @@ func (ed *Editor) requestPane(c *ui.Context) {
 			ed.assertionsPane(c)
 		case 5:
 			ed.casesPane(c)
+		case 6:
+			ed.wsSettingsPane(c)
 		}
 	})
 }
@@ -329,7 +365,7 @@ func (ed *Editor) requestHeader(c *ui.Context) {
 	t := c.Theme()
 	sess := ed.root.session(ed.ID)
 	running := sess.Running()
-	methods := []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "MCP"}
+	methods := []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "MCP", "WS"}
 	ui.Row(c).Padding(6, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 		methodSel := ui.SelectBase(c, &ed.Method)
 		methodSel.Trigger.Label("方法").Padding(2, 4).Radius(4).Justify(ui.Start)
@@ -569,6 +605,10 @@ func (ed *Editor) send() {
 		ed.root.err = err.Error()
 		return
 	}
+	if ed.isWS() {
+		ed.connectWS()
+		return
+	}
 	if info, ok := ed.mcpInfo(); ok {
 		ed.sendMCP(info)
 		return
@@ -724,4 +764,14 @@ func prettyJSON(text string) (string, bool) {
 		return text, false
 	}
 	return buf.String(), true
+}
+
+func (ed *Editor) isWS() bool {
+	return strings.EqualFold(strings.TrimSpace(ed.Method), "WS")
+}
+
+func (ed *Editor) closeWS() {
+	if ed.wsSess != nil {
+		ed.wsSess.Close(1000, "closed")
+	}
 }

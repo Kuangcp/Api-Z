@@ -55,14 +55,6 @@
 
 设计：`docs/websocket-design.md`。第一版限定单连接、文本收发、心跳与 snippets。
 
-- httpclient WS 握手/帧读写，选定 `coder/websocket`，复用 http.Client（代理/Cookie/TLS）。
-- app.WSSession：连接状态、单 writer 队列、reader、close once、快照与 notify。
-- spool：`request/<id>/ws/*.jsonl`，内存只留摘要，payload 按需读取。
-- 应用心跳：间隔/payload、仅 open 时发送、日志标记、队列满丢弃。
-- Ping/Pong：周期 Ping、RTT/计数、关闭原因展示。
-- 全局 snippets：`<config>/snippets.json`，标签（ws/http/...）、交集筛选、搜索、保存/填入/编辑/删除；`ui.SnippetPicker` 供后续场景复用。
-- snippets 跨机器同步后置（加密 `api-z/snippets.enc`），第一版本地。
-- UI：method=WS、WS 设置页、连接/断开、消息时间线、发送框。
-- 二进制：摘要+保存 payload，第一版不做编辑器。
-- 测试：echo、Header/Auth/Cookie、subprotocol、心跳、close once、spool、snippets store/filter、Tester。
-- 后置：自动重连、Socket.IO/STOMP、历史回看、CLI WS runner。
+- snippets 跨机器同步后置（加密 `api-z/snippets.enc`），第一版本地；HTTP/GraphQL 输入框复用 `ui.SnippetPicker` 待接。
+- 二进制：已有摘要/base64 复制；保存 payload 文件与编辑器待补。
+- 后置：自动重连、Socket.IO/STOMP、历史回看、消息过滤/清空、CLI WS runner。

@@ -35,7 +35,7 @@ Go + mygo 的价值不是“语言更快”，而是让正确的数据通路更�
 | mygo 版本 | 固定 **v0.8.3**；需要时向上游提 PR |
 | 界面语言 | 中文；不做 i18n |
 | 打包 | `go build` 单文件；安装器按需，不进 MVP |
-| 数据源 | HTTP / SSE / MCP；WebSocket 设计完成（`docs/websocket-design.md`），待实现 |
+| 数据源 | HTTP / SSE / MCP / WebSocket（文本、心跳、Snippets；二进制/重连后置） |
 
 ## 3. 非目标（本 Roadmap 内）
 
@@ -251,7 +251,8 @@ api-z 使用自己的数据目录与 SQLite（WAL）：
 ### P7 按需
 
 - [x] 断言 CLI runner（`api-z run`，JSON/JUnit 报告、环境/单请求筛选、退出码、响应变量提取）。
-- [ ] WebSocket 调试（连接/文本收发/心跳/snippets，见 `docs/websocket-design.md`）。
+- [x] WebSocket 调试第一版：连接/文本收发/二进制摘要/心跳/snippets/标签筛选。
+- [ ] WebSocket 后置：二进制保存、自动重连、历史回看、CLI。
 - 工作流/变量提取、压测。
 
 ## 7. 风险与对策
@@ -313,6 +314,7 @@ go run . -migrate -api-x-home ~/.local/share/api-x -data-dir /tmp/api-z-smoke
 - [x] 响应断言：状态码/Header/Body/JSONPath/耗时，eq/ne/contains/regex/gt/lt/exists
 - [x] P6 互操作：Git 同步（共享仓库 api-z/ 目录、明文集合结构 + 加密设置/每请求文件 + 加密环境、Multipart 附件加密同步、clone/pull/merge/push、密文复用）
 - [x] UI 修复：主题切换每帧重设、URL 变量强调色高亮、编辑器 Tab 方法/名称间距
+- [x] WebSocket 第一版与全局 Snippets（见 `docs/websocket-design.md`）
 
 ### 已实测
 

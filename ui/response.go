@@ -20,6 +20,10 @@ func (ed *Editor) responsePane(c *ui.Context) {
 		ed.historyPane(c)
 		return
 	}
+	if ed.isWS() {
+		ed.wsResponsePane(c)
+		return
+	}
 	sess := ed.root.session(ed.ID)
 	snap := sess.Snapshot()
 	if snap.Done && snap.Status > 0 {

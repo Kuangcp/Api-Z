@@ -121,33 +121,43 @@ type Root struct {
 	nodeSettingsMCPProtocol string
 	appIcon                 ui.ImageSource
 
-	themePrefs        app.ThemePrefs
-	themePath         string
-	themeKey          string
-	sessionPath       string
-	recentPath        string
-	cookiePath        string
-	proxyPath         string
-	proxy             httpclient.ProxyConfig
-	proxyMode         int
-	proxyURL          string
-	proxyNoProxy      string
-	syncPath          string
-	syncPrefs         app.SyncPrefs
-	cookieDraft       []httpclient.CookieRecord
-	cookieDirty       bool
-	requestPrefsPath  string
-	requestPrefs      app.RequestPrefs
-	readTimeoutInput  string
-	totalTimeoutInput string
-	syncKeyInput      string
-	syncBusy          bool
-	syncMsg           string
-	syncErr           string
-	accentHex         string
-	fontInput         string
-	treeFontInput     string
-	bodyFontInput     string
+	themePrefs   app.ThemePrefs
+	themePath    string
+	themeKey     string
+	sessionPath  string
+	recentPath   string
+	cookiePath   string
+	proxyPath    string
+	proxy        httpclient.ProxyConfig
+	proxyMode    int
+	proxyURL     string
+	proxyNoProxy string
+	syncPath     string
+	syncPrefs    app.SyncPrefs
+	cookieDraft  []httpclient.CookieRecord
+	cookieDirty  bool
+
+	snippetPath        string
+	snippets           []app.Snippet
+	snippetErr         string
+	snippetManagerOpen bool
+	snippetDraft       app.Snippet
+	snippetDraftTags   string
+	snippetQuery       string
+	snippetEdit        bool
+	snippetMsg         string
+	requestPrefsPath   string
+	requestPrefs       app.RequestPrefs
+	readTimeoutInput   string
+	totalTimeoutInput  string
+	syncKeyInput       string
+	syncBusy           bool
+	syncMsg            string
+	syncErr            string
+	accentHex          string
+	fontInput          string
+	treeFontInput      string
+	bodyFontInput      string
 
 	keymap      map[string]string
 	keymapPath  string
@@ -212,12 +222,18 @@ func NewRoot(paths app.Paths, store *app.Store, tree app.Tree, env app.EnvState)
 		sessionPath:      app.SessionPath(paths.ConfigDir),
 		recentPath:       app.RecentPath(paths.ConfigDir),
 		cookiePath:       app.CookiePath(paths.ConfigDir),
+		snippetPath:      app.SnippetPath(paths.ConfigDir),
 		proxyPath:        app.ProxyPrefsPath(paths.ConfigDir),
 		syncPath:         app.SyncPrefsPath(paths.ConfigDir),
 		requestPrefsPath: app.RequestPrefsPath(paths.ConfigDir),
 		mcpService:       app.NewMCPService(),
 	}
 	r.client.RestoreCookies(app.LoadCookies(r.cookiePath))
+	if snippets, err := app.LoadSnippets(r.snippetPath); err != nil {
+		r.snippetErr = "读取 Snippets 失败: " + err.Error()
+	} else {
+		r.snippets = snippets
+	}
 	r.proxy = app.LoadProxyPrefs(r.proxyPath)
 	if err := r.client.SetProxyConfig(r.proxy); err != nil {
 		r.proxy = httpclient.ProxyConfig{Mode: httpclient.ProxyModeSystem}
@@ -255,6 +271,7 @@ func (r *Root) Attach(win *mygo.Window) {
 			if ed.Dirty {
 				_ = ed.Save()
 			}
+			ed.closeWS()
 		}
 		r.mcpService.Close()
 		_ = app.SaveCookies(r.cookiePath, r.client.SnapshotCookies())
@@ -303,6 +320,7 @@ func (r *Root) View(c *ui.Context) {
 	r.mcpRetryModal(c)
 	r.responseFind(c)
 	r.curlDialog(c)
+	r.snippetManager(c)
 }
 
 const titleBarHeight = 38
@@ -518,6 +536,8 @@ func methodColor(c *ui.Context, method string) ui.Color {
 	switch strings.ToUpper(method) {
 	case "GET":
 		return t.Success
+	case "WS":
+		return t.Accent
 	case "POST":
 		return t.Accent
 	case "PUT", "PATCH":

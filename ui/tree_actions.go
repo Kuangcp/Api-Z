@@ -395,6 +395,7 @@ func (r *Root) closeRequestTab(id string) {
 			sess.Cancel()
 			delete(r.sessions, id)
 		}
+		ed.closeWS()
 		r.removeMRU(id)
 		r.tabs = append(r.tabs[:i], r.tabs[i+1:]...)
 		if r.active >= len(r.tabs) {
@@ -428,6 +429,7 @@ func (r *Root) closeTabsForRemoved() {
 			sess.Cancel()
 			delete(r.sessions, ed.ID)
 		}
+		ed.closeWS()
 		r.removeMRU(ed.ID)
 	}
 	r.tabs = kept
@@ -794,6 +796,7 @@ func (r *Root) closeTabAt(i int) {
 		sess.Cancel()
 		delete(r.sessions, ed.ID)
 	}
+	ed.closeWS()
 	r.removeMRU(ed.ID)
 	r.tabs = append(r.tabs[:i], r.tabs[i+1:]...)
 	if r.active >= len(r.tabs) {
