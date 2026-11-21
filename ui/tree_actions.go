@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -507,6 +508,69 @@ func (r *Root) importPostmanDialog() {
 			r.reloadTree()
 			r.activateCollection(id)
 			r.status = "已导入集合「" + portable.Name + "」"
+			r.err = ""
+		})
+	})
+}
+
+func (r *Root) importHARFile(filePath string) (string, string, error) {
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		return "", "", err
+	}
+	name := strings.TrimSuffix(filepath.Base(filePath), filepath.Ext(filePath))
+	portable, err := app.ParseHARCollection(data, name)
+	if err != nil {
+		return "", "", err
+	}
+	id, err := r.store.ImportPortableCollection(portable)
+	if err != nil {
+		return "", "", err
+	}
+	r.expanded["c:"+id] = true
+	r.reloadTree()
+	r.activateCollection(id)
+	r.status = fmt.Sprintf("已导入 HAR：%d 个请求", len(portable.Requests))
+	r.err = ""
+	return id, portable.Name, nil
+}
+
+func (r *Root) importHARDialog() {
+	if r.win == nil {
+		return
+	}
+	win := r.win
+	app.SafeGo("ui", func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Parent:  win,
+			Title:   "导入 HAR",
+			Filters: []mygo.FileFilter{{Name: "HAR", Extensions: []string{"har", "json"}}},
+		})
+		if err != nil || len(paths) == 0 {
+			return
+		}
+		filePath := paths[0]
+		data, err := os.ReadFile(filePath)
+		if err != nil {
+			win.Update(func() { r.err = "导入失败: " + err.Error() })
+			return
+		}
+		name := strings.TrimSuffix(filepath.Base(filePath), filepath.Ext(filePath))
+		portable, err := app.ParseHARCollection(data, name)
+		if err != nil {
+			win.Update(func() { r.err = "导入失败: " + err.Error() })
+			return
+		}
+		id, err := r.store.ImportPortableCollection(portable)
+		win.Update(func() {
+			if err != nil {
+				r.err = "导入失败: " + err.Error()
+				return
+			}
+			r.expanded["c:"+id] = true
+			r.reloadTree()
+			r.activateCollection(id)
+			r.status = fmt.Sprintf("已导入 HAR：%d 个请求", len(portable.Requests))
 			r.err = ""
 		})
 	})

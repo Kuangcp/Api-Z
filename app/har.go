@@ -96,8 +96,17 @@ type harContent struct {
 }
 
 type harPostData struct {
-	MimeType string `json:"mimeType"`
-	Text     string `json:"text"`
+	MimeType string         `json:"mimeType"`
+	Text     string         `json:"text"`
+	Encoding string         `json:"encoding,omitempty"`
+	Params   []harPostParam `json:"params,omitempty"`
+}
+
+type harPostParam struct {
+	Name        string `json:"name"`
+	Value       string `json:"value"`
+	FileName    string `json:"fileName,omitempty"`
+	ContentType string `json:"contentType,omitempty"`
 }
 
 type harNameValue struct {

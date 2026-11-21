@@ -113,6 +113,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - 历史回看只读 HAR；不要假装支持重放。历史 SSE 在 `openHistory` 时解析出 `histEvents/histLineEvent/histModelLines/histAguiRows`，交互与实时 Raw 一致（视图切换、事件高亮、可调高度 JSON 面板）。
 - 代码导出（cURL / Raw HTTP）走 `app/curl.go` 的 `FormatCurl` / `FormatHTTP`，输入必须是发送时的 `httpclient.Spec`（已替换环境、合并 Params、注入 Auth），不要拼编辑器原始文本。
 - Git 同步走 `app/syncservice.go` + `sync/`：共享仓库只写 `api-z/`，根 README 不生成/不修改。格式 v2：`collections/<id>/collection.json` 明文保存集合名/多级目录/Request ID+名称；`settings.enc` 加密集合/目录 meta（Auth、OpenAPI 等）；`requests/<id>.enc` 每请求一个加密文件；Multipart 文件按内容哈希加密为 `attachments/<sha256>.enc`，请求体存 `@attachment:<sha>/<name>`，拉取时解密到本地 `attachments/<requestID>/` 并改写为本地路径；`env/environments.enc` 加密环境。未变化明文必须复用已有密文；不支持旧版单集合 `.enc`。
+- HAR 导入走 `app/har_import.go`：解析 `log.entries` 为 `PortableCollection`，跳过传输层 Header，multipart 文件 part 因 HAR 不含本地路径降级为文本；UI 入口在导入菜单。
 - Postman 导入/导出走 `app/postman.go` 的 `PortableCollection`；不要直接改 JSON 或复制 api-x 字段逻辑。formdata 与 Multipart body 双向映射。导入生成新 id，导出保留 `_api_x_id` 供回导/合并；禁用 Header/query 用 `! ` 前缀；auth 为空/inherit 时导出省略。
 - 请求右键菜单只保留复制请求/复制 cURL/移动到文件夹/删除；打开用单击，重命名用双击请求行；复制 cURL 走 `app.BuildSpec` + `FormatCurl`，不要另写一套变量/Auth 解析。请求已打开时优先用 `Editor.buildSpec`，确保未保存的 URL/Header/Body/Auth 也进入命令；请求头工具栏的「复制 cURL」同理。
 - cURL 解析走 `app/curl.go`（sh tokenizer、ANSI-C 引号、常见 flags；`-F/--form` 生成 Multipart body）；UI 在 `ui/curl.go`。标题栏 cURL 图标与树右键「解析 cURL」都直接读取剪贴板最新内容，目标是显式 collection/folder/request 或当前选中的 collection/folder；Request 右键用 `curlTargetForNode` 返回 afterID 插到该请求下方；标题栏入口若选中 Request，则用 `nextSiblingID` + `MoveNodeBefore` 插到该请求下方；无选中时落到当前集合根。cURL 解析失败只用 `c.Toast` 浮动提示，不再写底栏 `r.err`，避免重复。`-F/--form` 已支持，导出时使用 `-F`。
@@ -155,6 +156,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - HTTP/SSE 测试用 `httptest`；AG-UI 断言消息、工具调用、中断、事件计数。
 - 性能回归：`TestRootAguiLargeStream`（600KB 单帧）与 `TestSessionManyEvents`（10k 事件）。
 - 树 CRUD：`TestStoreTreeCRUD`（级联/复制/排序）与 `TestTreeCreateRenameDelete`（真实 UI 流程）。
+- HAR：`TestParseHARCollection`、`TestHARImportUI`。
 - Postman：`TestPostmanImportExport`（字段/auth/禁用项/回导）与 `TestPostmanImportExportUI`（文件导入/导出）。
 - 环境：`TestEnvironmentManager`（新增/变量/保存）与 `TestEnvironmentManagerDeleteActive`（删除当前环境）。
 - 移动：`TestStoreMoveNodeTo`（跨集合/子树更新/环检测）、`TestStoreMoveNodeBefore`（插入排序）、`TestMoveRequestToFolderUI` / `TestMoveFolderHidesSubtreeUI` / `TestDragRequestIntoFolderUI`。

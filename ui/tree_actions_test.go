@@ -3,6 +3,7 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -227,5 +228,34 @@ func TestOpenAPIExportUI(t *testing.T) {
 	parsed, err := app.ParseOpenAPI(string(data), "", "Export Demo", cid, &app.OpenAPIRoot{Mode: app.OpenAPIRootBaseURL})
 	if err != nil || parsed.Requests != 1 {
 		t.Fatalf("parsed = %#v, %v", parsed, err)
+	}
+}
+
+func TestHARImportUI(t *testing.T) {
+	paths := app.PathsAt(t.TempDir(), t.TempDir())
+	if err := paths.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	store, err := app.OpenStore(paths.DBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	file := filepath.Join(t.TempDir(), "session.har")
+	data := `{"log":{"version":"1.2","pages":[{"title":"HAR Demo"}],"entries":[{"request":{"method":"GET","url":"https://example.com/ping","headers":[]}}]}}`
+	if err := os.WriteFile(file, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id, name, err := root.importHARFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id == "" || name != "HAR Demo" || len(root.tree.Requests) != 1 {
+		t.Fatalf("imported id=%q name=%q tree=%#v", id, name, root.tree)
+	}
+	if !strings.Contains(root.status, "1 个请求") {
+		t.Fatalf("status = %q", root.status)
 	}
 }

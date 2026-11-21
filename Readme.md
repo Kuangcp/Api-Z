@@ -85,9 +85,9 @@ go run . -migrate \
 - 默认快捷键：`Ctrl+Enter` 发送、`Ctrl+S` 保存、`Ctrl+F` 响应搜索、`Ctrl+K` 搜索、`Ctrl+Tab` 最近切换、`Ctrl+N` 新建请求、`Ctrl+W` 关闭标签、`Ctrl+D` 删除树中选中的请求（需树行有焦点）、`Ctrl+,` 设置。
 - CLI：`api-z run --collection <名称/ID> [--request <名称/ID>] [--env <环境>] [--json report.json] [--junit report.xml]`，执行集合请求、断言与变量提取并返回 CI 退出码。
 - 日志：每次请求记录方法、脱敏 URL、状态、耗时、字节数、SSE 事件数；协程/UI panic 带堆栈写入日志，UI 渲染异常显示兜底提示而非直接退出。
-- HAR 落盘与最近 10 次历史回看；已收到响应头后手动取消的请求也会保存部分响应与事件，HAR 标记 `cancelled`，历史 SSE 同样支持 Raw/Model/AGUI 切换、事件行高亮与可调高度 JSON 详情。
+- HAR 落盘与最近 10 次历史回看；支持导入浏览器 HAR 为集合（方法、URL、Header、postData；文件 part 降级为文本）；已收到响应头后手动取消的请求也会保存部分响应与事件，HAR 标记 `cancelled`，历史 SSE 同样支持 Raw/Model/AGUI 切换、事件行高亮与可调高度 JSON 详情。
 - api-x 只读识别 + 一次性迁移（SQLite、environments.json、response artifacts）。
-- Postman Collection v2.1 导入/导出：嵌套文件夹、根请求、auth、禁用 Header、raw/urlencoded/formdata body、query/params、集合变量与描述；保留 `_api_x_id` 便于回导。
+- 导入：Postman Collection v2.1、OpenAPI、HAR、cURL、MCP；导出：Postman Collection v2.1、OpenAPI 3.1、cURL。Postman v2.1 导入/导出：嵌套文件夹、根请求、auth、禁用 Header、raw/urlencoded/formdata body、query/params、集合变量与描述；保留 `_api_x_id` 便于回导。
 - cURL 导入/导出：标题栏 cURL 图标或集合/文件夹/Request 右键「解析 cURL」直接读取剪贴板最新命令并创建请求（Request 右键建在其下方；选中 Request 时插到该 Request 下方；选中文件夹则建在其下；否则建在当前集合根）；手动粘贴对话框仍保留；支持 `-X/-H/-d/-u/-b/-A/-e/-G/-F/--form/--form-string/--json`、`$'...'` 与续行。请求树右键提供「复制 cURL」「复制 HTTP」，请求头工具栏也有「复制 cURL」；已打开编辑器时使用当前未保存内容，均已应用环境变量、Params 与 Auth。
 - Git 同步：设置「同步」页配置仓库/分支/SSH 私钥；集合结构（名称/目录/Request ID 与名称）以明文 `collection.json` 写入共享仓库，集合设置与每个 Request 内容分别加密（`settings.enc`、`requests/<id>.enc`），Multipart 附件按内容哈希加密为 `attachments/<sha256>.enc`，环境加密；未变化文件复用原密文，克隆/拉取/合并后导入、提交先合并再推送。仓库根目录 README 不由本应用生成或修改，可与 db-g 共用同一仓库。
 - OpenAPI 导入/刷新/导出：`tags` → 文件夹、path/operation → 请求，支持 servers/环境变量 root、query/header 参数、JSON/multipart 示例；刷新按请求 ID / `METHOD + normalized path` / operationId 合并，保留本地 URL/Headers/Params/Body/Auth，路径参数填了具体值也不会新增副本；复制请求或跨集合移动会解除 OpenAPI 绑定；不删除服务端已移除的接口；集合右键可导出 OpenAPI 3.1（方法、路径、query/header 参数、常见 body、tag、有效 Auth）。

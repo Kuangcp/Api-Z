@@ -25,7 +25,6 @@
 - 接口用例：同一 Request 保存多组 Params/Headers/Body/Auth/断言，调试与 CLI 可选用例。
 - 响应 schema 自动校验：用 OpenAPI schema 对照响应结构，标出缺失/多余/类型错误。
 - OpenAPI 请求体表单编辑：schema → 表单，与 JSON 双向同步。
-- HAR 导入为集合/请求（当前 HAR 只用于历史回看）。
 - 断言失败详情：JSONPath 命中位置、响应片段、请求/响应对照。
 
 ## B. 中期自动化与协议

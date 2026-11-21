@@ -352,6 +352,9 @@ func (r *Root) sidebar(c *ui.Context) {
 				if m.Item("OpenAPI…").Chosen() {
 					r.openOpenAPIDialog()
 				}
+				if m.Item("HAR 文件…").Chosen() {
+					r.importHARDialog()
+				}
 				if m.Item("MCP Server…").Chosen() {
 					r.openMCPDialog()
 				}
