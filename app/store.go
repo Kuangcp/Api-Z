@@ -226,10 +226,18 @@ func (s *Store) GetRequest(id string) (Request, bool, error) {
 }
 
 func (s *Store) SaveRequest(r Request) error {
+	_, err := s.SaveRequestVersion(r)
+	return err
+}
+
+// SaveRequestVersion saves a request and returns the updated_at value written
+// to SQLite, so the editor can reconcile without re-reading the row.
+func (s *Store) SaveRequestVersion(r Request) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var storedMeta string
-	err := s.db.QueryRow(`SELECT meta_json FROM requests WHERE id = ?`, r.ID).Scan(&storedMeta)
+	var storedUpdated int64
+	err := s.db.QueryRow(`SELECT meta_json, updated_at FROM requests WHERE id = ?`, r.ID).Scan(&storedMeta, &storedUpdated)
 	switch {
 	case err == nil:
 		// The openapi section is server-owned. An editor opened before a
@@ -240,13 +248,17 @@ func (s *Store) SaveRequest(r Request) error {
 		// Preserve the old UPDATE semantics for callers that no longer have
 		// the row; the UPDATE below is a no-op.
 	case err != nil:
-		return err
+		return 0, err
+	}
+	updated := time.Now().UnixMilli()
+	if updated <= storedUpdated {
+		updated = storedUpdated + 1
 	}
 	_, err = s.db.Exec(`UPDATE requests SET name = ?, method = ?, url = ?, headers_text = ?,
 		params_text = ?, body_text = ?, updated_at = ?, meta_json = ? WHERE id = ?`,
 		r.Name, r.Method, r.URL, r.HeadersText, r.ParamsText, r.BodyText,
-		time.Now().UnixMilli(), r.MetaJSON, r.ID)
-	return err
+		updated, r.MetaJSON, r.ID)
+	return updated, err
 }
 
 func (s *Store) CreateRequest(collectionID, folderID, name string) (string, error) {

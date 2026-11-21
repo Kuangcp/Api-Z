@@ -140,6 +140,8 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - 主窗口用 `StateKey: "main"` + `windowStateStore` 恢复位置/大小/最大化；`session.json` 只存 `lastRequest`，`recent.json` 存最近 Request 的 MRU（最多 50）；打开/切换/关闭 Tab 后调用 `rememberActiveRequest`，缺失时保持空白态。
 - 启动恢复/全局搜索/Tab 切换时必须调用 `focusRequest`/`revealRequestInTree` 展开并滚动；从左侧树单击打开 Request 不得设置 `Root.reveal`，也不能因已有 Tab 的 openRequest 分支而滚动。
 - 树 CRUD 走 `app/store_crud.go`；UI 动作/弹窗在 `ui/tree_actions.go`，不要直接拼 SQL。
+- 请求保存不要 `reloadTree()`：`app.Store.SaveRequestVersion` 返回 `updated_at`，`Root.refreshRequestRow` 原地更新树行并失效 rows cache。只有增删/移动/导入/同步/刷新等结构变化才全量 reload。
+- `reloadTree()` 会 `reconcileEditors()`：干净、无活动流的标签按 `updated_at` 从 DB 重载；Dirty 或正在运行的请求保留内存。
 - 集合/文件夹设置走 `ui/node_settings.go` + `Store.UpdateNodeMeta`：Auth 用 `app.MergeAuth`，OpenAPI 绑定用 `app.SetCollectionOpenAPI`（保留 auth/color 等其它 meta）；设置弹窗不要直接改数据库。
 - 左侧集合 Tab 由 `ui/collection_tabs.go` 管理：`Root.activeCollection` / `colMRU`，树只渲染当前集合；Tab 放不下时保留最近使用项，其余进「更多集合」下拉。新增集合/导入/OpenAPI 刷新/打开其他集合的请求后必须调用 `activateCollection`。
 - 切换编辑器 Tab（点击/Ctrl+Tab/关闭后激活相邻 Tab）前先保存当前 Editor，并调用 `Root.focusRequest`：切集合、选中 Request、展开并滚动树。
@@ -167,6 +169,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - UI 测试不碰真实配置：`app.PathsAt(t.TempDir(), t.TempDir())`。
 - HTTP/SSE 测试用 `httptest`；AG-UI 断言消息、工具调用、中断、事件计数。
 - 性能回归：`TestRootAguiLargeStream`（600KB 单帧）与 `TestSessionManyEvents`（10k 事件）。
+- 树刷新：`TestSaveEditorRefreshesTreeRow`、`TestReloadTreeReconcilesCleanEditor`。
 - 树 CRUD：`TestStoreTreeCRUD`（级联/复制/排序）与 `TestTreeCreateRenameDelete`（真实 UI 流程）。
 - HAR：`TestParseHARCollection`、`TestHARImportUI`。
 - Postman：`TestPostmanImportExport`（字段/auth/禁用项/回导）与 `TestPostmanImportExportUI`（文件导入/导出）。

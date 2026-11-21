@@ -97,3 +97,50 @@ func TestEditorCasesSaveAndApply(t *testing.T) {
 		t.Fatalf("applied editor = %#v", ed)
 	}
 }
+
+func TestSaveEditorRefreshesTreeRow(t *testing.T) {
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("Demo")
+	rid, _ := store.CreateRequest(cid, "", "Echo")
+	_ = store.SaveRequest(app.Request{ID: rid, Name: "Echo", Method: "GET", URL: "https://example.com/a"})
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.openRequest(rid)
+	ed := root.tabs[0]
+	ed.Name = "Renamed"
+	ed.Method = "POST"
+	ed.URL = "https://example.com/b"
+	ed.Dirty = true
+	root.saveEditor(ed)
+	req, ok := root.tree.Request(rid)
+	if !ok || req.Name != "Renamed" || req.Method != "POST" || req.URL != "https://example.com/b" {
+		t.Fatalf("tree row = %#v, %v", req, ok)
+	}
+	if ed.UpdatedAt == 0 {
+		t.Fatal("editor updated_at not refreshed")
+	}
+}
+
+func TestReloadTreeReconcilesCleanEditor(t *testing.T) {
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("Demo")
+	rid, _ := store.CreateRequest(cid, "", "Echo")
+	_ = store.SaveRequest(app.Request{ID: rid, Name: "Echo", Method: "GET", URL: "https://example.com/a"})
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.openRequest(rid)
+	ed := root.tabs[0]
+	_ = store.SaveRequest(app.Request{ID: rid, Name: "Remote", Method: "PUT", URL: "https://example.com/remote"})
+	root.reloadTree()
+	if ed.Name != "Remote" || ed.Method != "PUT" || ed.URL != "https://example.com/remote" {
+		t.Fatalf("clean editor not reconciled: %#v", ed)
+	}
+
+	ed.Name = "Local"
+	ed.Dirty = true
+	_ = store.SaveRequest(app.Request{ID: rid, Name: "Remote 2", Method: "PUT", URL: "https://example.com/two"})
+	root.reloadTree()
+	if ed.Name != "Local" {
+		t.Fatalf("dirty editor overwritten: %#v", ed)
+	}
+}

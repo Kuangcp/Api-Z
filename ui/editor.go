@@ -18,16 +18,19 @@ import (
 type Editor struct {
 	root *Root
 
-	ID          string
-	Name        string
-	Method      string
-	URL         string
-	Headers     string
-	Params      string
-	Body        string
-	MetaJSON    string
-	Auth        app.Auth
-	authVisible map[string]bool
+	ID           string
+	CollectionID string
+	FolderID     string
+	UpdatedAt    int64
+	Name         string
+	Method       string
+	URL          string
+	Headers      string
+	Params       string
+	Body         string
+	MetaJSON     string
+	Auth         app.Auth
+	authVisible  map[string]bool
 
 	Dirty  bool
 	ReqTab int
@@ -150,6 +153,9 @@ func NewEditor(root *Root, req app.Request) *Editor {
 	ed := &Editor{
 		root:              root,
 		ID:                req.ID,
+		CollectionID:      req.CollectionID,
+		FolderID:          req.FolderID,
+		UpdatedAt:         req.UpdatedAt,
 		Name:              req.Name,
 		Method:            req.Method,
 		URL:               req.URL,
@@ -265,7 +271,43 @@ func (ed *Editor) writeSnapshot(req app.Request, gen uint64) error {
 	if gen != ed.saveGen {
 		return nil
 	}
-	return ed.root.store.SaveRequest(req)
+	updated, err := ed.root.store.SaveRequestVersion(req)
+	if err == nil {
+		ed.UpdatedAt = updated
+	}
+	return err
+}
+
+func (ed *Editor) reloadRequest(req app.Request) {
+	ed.CollectionID = req.CollectionID
+	ed.FolderID = req.FolderID
+	ed.UpdatedAt = req.UpdatedAt
+	ed.Name = req.Name
+	ed.Method = req.Method
+	ed.URL = req.URL
+	ed.Headers = req.HeadersText
+	ed.Params = req.ParamsText
+	ed.Body = req.BodyText
+	ed.MetaJSON = req.MetaJSON
+	ed.Auth = app.ParseAuth(req.MetaJSON)
+	ed.Assertions = app.ParseAssertions(req.MetaJSON)
+	ed.Extractions = app.ParseExtractions(req.MetaJSON)
+	ed.Cases = app.ParseCases(req.MetaJSON)
+	ed.wsSettings = app.ParseWSSettings(req.MetaJSON)
+	ed.bodyKind = inferBodyKind(ed.Headers)
+	ed.bodySchemaMode = false
+	ed.bodySchemaFields = nil
+	ed.bodySchemaSource = ""
+	ed.formKV.Source = ""
+	ed.multipartKV.Source = ""
+	ed.headersKV.Source = ""
+	ed.paramsKV.Source = ""
+	ed.resetBodyEditor()
+	ed.AssertionResults = nil
+	ed.ExtractionResults = nil
+	ed.SchemaResult = app.SchemaValidation{}
+	ed.assertionSource = ""
+	ed.Dirty = false
 }
 
 func (ed *Editor) Save() error {
@@ -605,6 +647,7 @@ func (ed *Editor) send() {
 		ed.root.err = err.Error()
 		return
 	}
+	ed.root.refreshRequestRow(ed)
 	if ed.isWS() {
 		if ed.wsSess != nil && ed.wsSess.Snapshot().State == app.WSStateOpen && strings.TrimSpace(ed.wsInput) != "" {
 			ed.sendWSText()

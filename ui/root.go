@@ -694,6 +694,59 @@ func (r *Root) reloadTree() {
 	r.tree = tree
 	r.invalidateTreeRows()
 	r.ensureActiveCollection()
+	r.reconcileEditors()
+}
+
+// refreshRequestRow updates the tree index after an editor save without
+// re-reading the whole tree. Structural changes still call reloadTree.
+func (r *Root) refreshRequestRow(ed *Editor) {
+	for i := range r.tree.Requests {
+		req := &r.tree.Requests[i]
+		if req.ID != ed.ID {
+			continue
+		}
+		req.Name = ed.Name
+		req.Method = ed.Method
+		req.URL = ed.URL
+		req.CollectionID = ed.CollectionID
+		req.FolderID = ed.FolderID
+		req.UpdatedAt = ed.UpdatedAt
+		r.invalidateTreeRows()
+		return
+	}
+}
+
+// reconcileEditors refreshes clean tabs after an external change (sync,
+// OpenAPI refresh, move). Dirty tabs and active streams keep their in-memory
+// state; the next explicit save wins for local edits.
+func (r *Root) reconcileEditors() {
+	for _, ed := range r.tabs {
+		if ed.Dirty || editorHasActiveStream(ed) {
+			continue
+		}
+		req, ok := r.tree.Request(ed.ID)
+		if !ok {
+			continue
+		}
+		if req.UpdatedAt < ed.UpdatedAt &&
+			req.CollectionID == ed.CollectionID && req.FolderID == ed.FolderID {
+			continue
+		}
+		ed.reloadRequest(req)
+	}
+}
+
+func editorHasActiveStream(ed *Editor) bool {
+	if sess := ed.root.sessions[ed.ID]; sess != nil && sess.Running() {
+		return true
+	}
+	if ed.wsSess != nil {
+		state := ed.wsSess.Snapshot().State
+		if state == app.WSStateConnecting || state == app.WSStateOpen || state == app.WSStateClosing {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *Root) openRequest(id string) {
@@ -913,7 +966,7 @@ func (r *Root) saveEditor(ed *Editor) {
 		return
 	}
 	ed.Dirty = false
-	r.reloadTree()
+	r.refreshRequestRow(ed)
 }
 
 func envNames(st app.EnvState) []string {
