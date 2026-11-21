@@ -4,7 +4,10 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
+	"api-z/app"
 )
 
 type kvRow struct {
@@ -17,11 +20,12 @@ type kvRow struct {
 // Headers). Text stays the source of truth in the request; the rows are
 // rebuilt whenever the text changes outside the form.
 type kvState struct {
-	Mode   int // 0 text, 1 table
-	Rows   []kvRow
-	Raw    []string
-	Source string
-	Form   bool // body table: URL-encoded key=value instead of Name: Value lines
+	Mode      int // 0 text, 1 table
+	Rows      []kvRow
+	Raw       []string
+	Source    string
+	Form      bool // body table: URL-encoded key=value instead of Name: Value lines
+	Multipart bool // body table: value starting with @ is a local file part
 }
 
 func parseKV(text string) ([]kvRow, []string) {
@@ -190,7 +194,11 @@ func (r *Root) kvEditor(c *ui.Context, ed *Editor, field, hint string, text *str
 			ui.Text(c, "启用").FontSize(10.5).TextColor(t.TextMuted).Width(34)
 		}
 		ui.Text(c, "Key").FontSize(10.5).TextColor(t.TextMuted).Width(170)
-		ui.Text(c, "Value").FontSize(10.5).TextColor(t.TextMuted).Grow(1)
+		if kv.Multipart {
+			ui.Text(c, "Value / 文件路径").FontSize(10.5).TextColor(t.TextMuted).Grow(1)
+		} else {
+			ui.Text(c, "Value").FontSize(10.5).TextColor(t.TextMuted).Grow(1)
+		}
 		ui.Box(c).Width(28)
 	})
 	deleteAt := -1
@@ -204,7 +212,31 @@ func (r *Root) kvEditor(c *ui.Context, ed *Editor, field, hint string, text *str
 					enabled = ui.Checkbox(c, &row.Enabled, "").Label("启用该行")
 				}
 				key := ui.TextInput(c, &row.Key).Placeholder("Key").Width(170)
-				value := ui.TextInput(c, &row.Value).Placeholder("Value").Grow(1)
+				value := ui.TextInput(c, &row.Value).Placeholder("Value / @文件路径").Grow(1)
+				var fileButton ui.Element
+				if kv.Multipart {
+					fileButton = iconButtonPlain(c, iconUpload, "选择文件")
+					if fileButton.Clicked() && ed.root.win != nil {
+						idx := i
+						win := ed.root.win
+						app.SafeGo("ui", func() {
+							paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+								Parent: win,
+								Title:  "选择 Multipart 文件",
+							})
+							if err != nil || len(paths) == 0 {
+								return
+							}
+							win.Update(func() {
+								if idx < len(kv.Rows) {
+									kv.Rows[idx].Value = "@" + paths[0]
+									kv.commit(text)
+									ed.Dirty = true
+								}
+							})
+						})
+					}
+				}
 				del := iconButtonPlain(c, iconX, "删除该行")
 				changed := key.Changed() || value.Changed()
 				if !kv.Form {

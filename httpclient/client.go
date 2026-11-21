@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
 	"strings"
 	"time"
 
@@ -20,10 +21,13 @@ type Header struct {
 }
 
 type Spec struct {
-	Method         string
-	URL            string
-	Headers        []Header
-	Body           []byte
+	Method  string
+	URL     string
+	Headers []Header
+	Body    []byte
+	// CurlBody is the list of -F arguments for a multipart request. It is
+	// used by cURL export; Body remains the actual wire body.
+	CurlBody       []string
 	RequestTimeout time.Duration
 	// ReadTimeout bounds the wait for the response headers/first byte.
 	ReadTimeout time.Duration
@@ -42,6 +46,7 @@ type Client struct {
 }
 
 func NewClient() *Client {
+	jar, _ := cookiejar.New(nil)
 	transport := &http.Transport{
 		Proxy: http.ProxyFromEnvironment,
 		DialContext: (&net.Dialer{
@@ -60,6 +65,7 @@ func NewClient() *Client {
 	}
 	return &Client{hc: &http.Client{
 		Transport: transport,
+		Jar:       jar,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 10 {
 				return fmt.Errorf("stopped after 10 redirects")

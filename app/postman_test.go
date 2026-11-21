@@ -174,3 +174,26 @@ func TestPostmanRejectsOpenAPI(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestPostmanFormdataImport(t *testing.T) {
+	doc := `{"info":{"name":"Form"},"item":[{"name":"Upload","request":{
+		"method":"POST","url":"https://example.com/upload",
+		"body":{"mode":"formdata","formdata":[
+			{"key":"name","value":"demo","type":"text"},
+			{"key":"file","type":"file","src":"/tmp/demo.txt"},
+			{"key":"off","value":"x","type":"text","disabled":true}
+		]}
+	}}]}`
+	portable, err := ParsePostmanCollection([]byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(portable.Requests) != 1 {
+		t.Fatalf("requests = %d", len(portable.Requests))
+	}
+	r := portable.Requests[0]
+	if r.BodyText != "name: demo\nfile: @/tmp/demo.txt" ||
+		!strings.Contains(r.HeadersText, "Content-Type: multipart/form-data") {
+		t.Fatalf("formdata = %#v", r)
+	}
+}

@@ -39,6 +39,7 @@ type Editor struct {
 	paramsKV      kvState
 	headersKV     kvState
 	formKV        kvState
+	multipartKV   kvState
 	mcpArgsMode   int
 	mcpForm       mcpFormState
 	mcpViewMode   int
@@ -136,6 +137,8 @@ func NewEditor(root *Root, req app.Request) *Editor {
 	ed.headersKV.Mode = 1
 	ed.formKV.Mode = 1
 	ed.formKV.Form = true
+	ed.multipartKV.Mode = 1
+	ed.multipartKV.Multipart = true
 	ed.bodyKind = inferBodyKind(ed.Headers)
 	ed.resetBodyEditor()
 	ed.migrateParamsToURL()
@@ -158,7 +161,8 @@ func (ed *Editor) bodyState() *editor.State {
 }
 
 func (ed *Editor) syncBody() {
-	if ed.bodyEd != nil && inferBodyKind(ed.Headers) != bodyForm {
+	kind := inferBodyKind(ed.Headers)
+	if ed.bodyEd != nil && kind != bodyForm && kind != bodyMultipart {
 		ed.Body = ed.bodyEd.Buffer.String()
 	}
 }
@@ -169,11 +173,12 @@ func (ed *Editor) ensureBodyKind(kind int) {
 	if kind == ed.bodyKind {
 		return
 	}
-	if ed.bodyKind != bodyForm && ed.bodyEd != nil {
+	if ed.bodyKind != bodyForm && ed.bodyKind != bodyMultipart && ed.bodyEd != nil {
 		ed.Body = ed.bodyEd.Buffer.String()
 	}
 	ed.formKV.Source = ""
-	if kind != bodyForm {
+	ed.multipartKV.Source = ""
+	if kind != bodyForm && kind != bodyMultipart {
 		ed.resetBodyEditor()
 	}
 	ed.bodyKind = kind
@@ -251,6 +256,12 @@ func (ed *Editor) requestPane(c *ui.Context) {
 				ed.root.kvEditor(c, ed, "body",
 					"每行 Key / Value；发送时按 application/x-www-form-urlencoded 编码。",
 					&ed.Body, &ed.formKV)
+				break
+			}
+			if kind == bodyMultipart {
+				ed.root.kvEditor(c, ed, "body",
+					"每行 Key / Value；Value 以 @ 开头表示本地文件；发送为 multipart/form-data。",
+					&ed.Body, &ed.multipartKV)
 				break
 			}
 			st := ed.bodyState()
@@ -453,6 +464,11 @@ func setAuthValue(list *[]app.AuthProperty, key, value string) {
 }
 
 func (ed *Editor) buildSpec() httpclient.Spec {
+	spec, _ := ed.buildSpecE()
+	return spec
+}
+
+func (ed *Editor) buildSpecE() (httpclient.Spec, error) {
 	ed.syncBody()
 	auth := ed.Auth
 	if strings.EqualFold(auth.Type, "inherit") || auth.Type == "" {
@@ -462,12 +478,15 @@ func (ed *Editor) buildSpec() httpclient.Spec {
 	if inferBodyKind(ed.Headers) == bodyNone {
 		body = ""
 	}
-	spec := app.BuildSpec(ed.Method, ed.URL, ed.Headers, ed.Params, body, auth, ed.root.env.Map())
+	spec, err := app.BuildSpecE(ed.Method, ed.URL, ed.Headers, ed.Params, body, auth, ed.root.env.Map())
+	if err != nil {
+		return httpclient.Spec{}, err
+	}
 	readMS, totalMS := ed.root.requestTimeoutsMS()
 	spec.ReadTimeout = time.Duration(readMS) * time.Millisecond
 	spec.RequestTimeout = time.Duration(totalMS) * time.Millisecond
 	ed.resetMCPResponse()
-	return spec
+	return spec, nil
 }
 
 func (ed *Editor) copyCurl(c *ui.Context) {
@@ -481,7 +500,12 @@ func (ed *Editor) copyCurl(c *ui.Context) {
 		c.Toast("已复制 cURL")
 		return
 	}
-	c.WriteClipboard(app.FormatCurl(ed.buildSpec()))
+	spec, err := ed.buildSpecE()
+	if err != nil {
+		c.Toast(err.Error())
+		return
+	}
+	c.WriteClipboard(app.FormatCurl(spec))
 	c.Toast("已复制 cURL")
 }
 
@@ -497,7 +521,11 @@ func (ed *Editor) send() {
 		ed.sendMCP(info)
 		return
 	}
-	spec := ed.buildSpec()
+	spec, err := ed.buildSpecE()
+	if err != nil {
+		ed.root.err = err.Error()
+		return
+	}
 	ed.root.err = ""
 	ed.SelectedEvent = -1
 	ed.eventIdx = -1
@@ -515,7 +543,7 @@ func (ed *Editor) send() {
 func (ed *Editor) bodyToolbar(c *ui.Context) {
 	t := c.Theme()
 	kind := inferBodyKind(ed.Headers)
-	options := []string{"无 Body", "JSON", "表单", "XML"}
+	options := []string{"无 Body", "JSON", "表单", "Multipart", "XML"}
 	cur := options[kind]
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(4, 6).BorderWidth(0, 0, 1, 0).
 		BorderColor(t.Border).Children(func() {
@@ -563,6 +591,7 @@ const (
 	bodyNone = iota
 	bodyJSON
 	bodyForm
+	bodyMultipart
 	bodyXML
 )
 
@@ -582,6 +611,8 @@ func inferBodyKind(headers string) int {
 			return bodyJSON
 		case strings.Contains(ct, "x-www-form-urlencoded"):
 			return bodyForm
+		case strings.Contains(ct, "multipart/form-data"):
+			return bodyMultipart
 		case strings.Contains(ct, "xml"):
 			return bodyXML
 		}
@@ -596,6 +627,8 @@ func setBodyContentType(headers, label string) string {
 		ct = "application/json"
 	case "表单":
 		ct = "application/x-www-form-urlencoded"
+	case "Multipart":
+		ct = "multipart/form-data"
 	case "XML":
 		ct = "application/xml"
 	}

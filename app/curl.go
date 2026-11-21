@@ -33,6 +33,8 @@ func ParseCurl(command string) (CurlRequest, error) {
 		rawURL    string
 		headers   []string
 		bodyParts []string
+		formParts []string
+		multipart bool
 		user      string
 		cookie    string
 		userAgent string
@@ -111,8 +113,18 @@ func ParseCurl(command string) (CurlRequest, error) {
 			get = true
 		case t == "-I" || t == "--head":
 			method = "HEAD"
-		case t == "-F" || t == "--form":
-			return CurlRequest{}, errors.New("暂不支持 curl -F/--form（multipart 尚未实现）")
+		case t == "-F" || t == "--form" || t == "--form-string":
+			v, err := next(t)
+			if err != nil {
+				return CurlRequest{}, err
+			}
+			key, value, ok := strings.Cut(v, "=")
+			key = strings.TrimSpace(key)
+			if !ok || key == "" {
+				return CurlRequest{}, fmt.Errorf("curl %s 参数需要 key=value", t)
+			}
+			formParts = append(formParts, key+": "+value)
+			multipart = true
 		case t == "--compressed" || t == "-k" || t == "--insecure" || t == "-s" || t == "--silent" || t == "-S" || t == "--show-error":
 			// Accepted but no request field mapping yet.
 		case t == "-o" || t == "--output":
@@ -133,7 +145,7 @@ func ParseCurl(command string) (CurlRequest, error) {
 		return CurlRequest{}, errors.New("未解析到 URL")
 	}
 	if method == "" {
-		if len(bodyParts) > 0 {
+		if len(bodyParts) > 0 || len(formParts) > 0 {
 			method = "POST"
 		} else {
 			method = "GET"
@@ -161,11 +173,18 @@ func ParseCurl(command string) (CurlRequest, error) {
 	if jsonMode && !hasHeader(headers, "Content-Type") {
 		headers = append(headers, "Content-Type: application/json")
 	}
+	if multipart && !hasHeader(headers, "Content-Type") {
+		headers = append(headers, "Content-Type: multipart/form-data")
+	}
+	body := strings.Join(bodyParts, "&")
+	if multipart {
+		body = strings.Join(formParts, "\n")
+	}
 	return CurlRequest{
 		Method:      method,
 		URL:         rawURL,
 		HeadersText: strings.Join(headers, "\n"),
-		BodyText:    strings.Join(bodyParts, "&"),
+		BodyText:    body,
 	}, nil
 }
 
@@ -373,10 +392,21 @@ func FormatCurl(spec httpclient.Spec) string {
 	b.WriteString(" ")
 	b.WriteString(shellQuote(spec.URL))
 	for _, h := range spec.Headers {
+		// curl computes the multipart boundary from -F parts; passing the
+		// generated boundary header would make the command brittle.
+		if len(spec.CurlBody) > 0 && strings.EqualFold(h.Name, "Content-Type") &&
+			strings.HasPrefix(strings.ToLower(h.Value), "multipart/form-data") {
+			continue
+		}
 		b.WriteString(" \\\n  -H ")
 		b.WriteString(shellQuote(h.Name + ": " + h.Value))
 	}
-	if len(spec.Body) > 0 {
+	if len(spec.CurlBody) > 0 {
+		for _, part := range spec.CurlBody {
+			b.WriteString(" \\\n  -F ")
+			b.WriteString(shellQuote(part))
+		}
+	} else if len(spec.Body) > 0 {
 		b.WriteString(" \\\n  --data-raw ")
 		b.WriteString(shellQuote(string(spec.Body)))
 	}

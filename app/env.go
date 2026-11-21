@@ -222,6 +222,12 @@ func FormatBytes(n int64) string {
 // environment variables, merge Params and auth query, add auth headers and
 // turn the body into bytes.
 func BuildSpec(method, rawURL, headersText, paramsText, bodyText string, auth Auth, vars map[string]string) httpclient.Spec {
+	spec, _ := BuildSpecE(method, rawURL, headersText, paramsText, bodyText, auth, vars)
+	return spec
+}
+
+// BuildSpecE is BuildSpec with errors for bodies that need local files.
+func BuildSpecE(method, rawURL, headersText, paramsText, bodyText string, auth Auth, vars map[string]string) (httpclient.Spec, error) {
 	params := ParseParams(ApplyVariables(paramsText, vars))
 	params = append(params, ResolveAuthQuery(auth, vars)...)
 	url := ResolveURLVariables(rawURL, vars)
@@ -229,19 +235,30 @@ func BuildSpec(method, rawURL, headersText, paramsText, bodyText string, auth Au
 
 	headers := HeadersForSend(ParseHeaders(ApplyVariables(headersText, vars)))
 	headers = append(headers, ResolveAuth(auth, vars)...)
+	body := ApplyVariables(bodyText, vars)
+	contentType := HeaderValue(headers, "Content-Type")
+	var curlBody []string
+	if strings.Contains(strings.ToLower(contentType), "multipart/form-data") {
+		data, ct, args, err := buildMultipartBody(body)
+		if err != nil {
+			return httpclient.Spec{}, err
+		}
+		body = string(data)
+		headers = replaceHeader(headers, "Content-Type", ct)
+		curlBody = args
+	} else if IsFormContentType(contentType) {
+		body = NormalizeFormBody(body)
+	}
 	hdr := make([]httpclient.Header, 0, len(headers))
 	for _, h := range headers {
 		hdr = append(hdr, httpclient.Header{Name: h.Name, Value: h.Value})
-	}
-	body := ApplyVariables(bodyText, vars)
-	if IsFormContentType(HeaderValue(headers, "Content-Type")) {
-		body = NormalizeFormBody(body)
 	}
 	return httpclient.Spec{
 		Method:         method,
 		URL:            url,
 		Headers:        hdr,
 		Body:           []byte(body),
+		CurlBody:       curlBody,
 		RequestTimeout: 120 * time.Second,
-	}
+	}, nil
 }

@@ -350,3 +350,22 @@ func TestResponseWrapShortcut(t *testing.T) {
 		t.Fatal("Alt+Z did not disable response wrap")
 	}
 }
+
+func TestMultipartBodyTable(t *testing.T) {
+	_, ed, tt := openEditorTest(t,
+		"Content-Type: multipart/form-data",
+		"name: demo\nfile: @/tmp/demo.txt")
+	tt.Frame()
+	if !tt.HasText("选择文件") || !tt.HasText("Value / 文件路径") {
+		t.Fatalf("multipart table = %v", tt.Texts())
+	}
+	if len(ed.multipartKV.Rows) != 2 || ed.multipartKV.Rows[1].Value != "@/tmp/demo.txt" {
+		t.Fatalf("multipart rows = %#v", ed.multipartKV.Rows)
+	}
+	if got := setBodyContentType("A: b", "Multipart"); got != "A: b\nContent-Type: multipart/form-data" {
+		t.Fatalf("set multipart = %q", got)
+	}
+	if got := inferBodyKind("Content-Type: multipart/form-data; boundary=x"); got != bodyMultipart {
+		t.Fatalf("kind = %d", got)
+	}
+}

@@ -169,13 +169,18 @@ func parsePostmanRequest(obj map[string]any, order int) (PortableRequest, error)
 	if auth == nil {
 		auth = parsePortableAuth(req["auth"])
 	}
+	bodyText, bodyType := parsePostmanBody(req["body"])
+	headersText := parsePostmanHeaders(req["header"])
+	if bodyType != "" && HeaderValue(ParseHeaders(headersText), "Content-Type") == "" {
+		headersText = strings.TrimSpace(headersText + "\nContent-Type: " + bodyType)
+	}
 	return PortableRequest{
 		Name:        name,
 		Method:      method,
 		URL:         rawURL,
-		HeadersText: parsePostmanHeaders(req["header"]),
+		HeadersText: headersText,
 		ParamsText:  paramsText,
-		BodyText:    parsePostmanBody(req["body"]),
+		BodyText:    bodyText,
 		MetaJSON:    marshalMeta(meta),
 		Auth:        auth,
 		ID:          strings.TrimSpace(strAny(obj["id"])),
@@ -204,19 +209,19 @@ func parsePostmanHeaders(v any) string {
 	return strings.Join(lines, "\n")
 }
 
-func parsePostmanBody(v any) string {
+func parsePostmanBody(v any) (string, string) {
 	obj, _ := v.(map[string]any)
 	if obj == nil {
-		return ""
+		return "", ""
 	}
 	switch strings.ToLower(strAny(obj["mode"])) {
 	case "raw":
 		if s, ok := obj["raw"].(string); ok {
-			return s
+			return s, ""
 		}
 		if obj["raw"] != nil {
 			b, _ := json.Marshal(obj["raw"])
-			return string(b)
+			return string(b), ""
 		}
 	case "urlencoded":
 		list, _ := obj["urlencoded"].([]any)
@@ -232,12 +237,39 @@ func parsePostmanBody(v any) string {
 			}
 			pairs = append(pairs, url.QueryEscape(k)+"="+url.QueryEscape(strAny(o["value"])))
 		}
-		return strings.Join(pairs, "&")
+		return strings.Join(pairs, "&"), ""
 	case "graphql":
 		g, _ := obj["graphql"].(map[string]any)
-		return strAny(g["query"])
+		return strAny(g["query"]), ""
+	case "formdata":
+		list, _ := obj["formdata"].([]any)
+		var lines []string
+		for _, el := range list {
+			o, _ := el.(map[string]any)
+			if o == nil || boolAny(o["disabled"]) {
+				continue
+			}
+			k := strAny(o["key"])
+			if k == "" {
+				continue
+			}
+			if strings.EqualFold(strAny(o["type"]), "file") {
+				src := strAny(o["src"])
+				if src == "" {
+					if values, ok := o["src"].([]any); ok && len(values) > 0 {
+						src = strAny(values[0])
+					}
+				}
+				if src != "" {
+					lines = append(lines, k+": @"+src)
+				}
+				continue
+			}
+			lines = append(lines, k+": "+strAny(o["value"]))
+		}
+		return strings.Join(lines, "\n"), "multipart/form-data"
 	}
-	return ""
+	return "", ""
 }
 
 func parsePostmanURL(v any) (string, string) {

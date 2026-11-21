@@ -70,12 +70,12 @@ go run . -migrate \
 ## 功能（当前）
 
 - 集合 / 文件夹 / 请求树：集合以左侧 Tab 切换，超出宽度时保留最近使用的几个、其余收进下拉菜单；搜索、展开、键盘/鼠标选择；新建集合/文件夹/请求、重命名、复制请求、上移/下移、移动到文件夹（跨集合/层级）、拖拽排序/拖入文件夹、级联删除（二次确认）。
-- 请求编辑（左）/ 响应（右）左右分栏；编辑内容不在输入时自动落盘；发送、切换 Request/Tab、关闭标签或应用时保存。发送按钮为图标，无独立保存/代码按钮。方法（窄幅无边框下拉）、URL（`{{变量}}` 强调色文字/底纹高亮）、Params 表格与地址栏 URL 双向绑定（URL query 自动解析、启用开关、增删行；禁用行存 `params_text` 不发送）、Headers 文本/表格切换（启用开关、增删行、`! ` 禁用）、Body（JSON/表单/XML/无类型；表单为 Key/Value 表格，发送时按 `application/x-www-form-urlencoded` 编码；无 Body 时保留正文但禁用编辑且不随请求发送、JSON 格式化、高亮编辑器）、Auth（inherit/noauth/bearer/basic/apikey，API Key 位置选择与继承提示；Token、密码、API Key 支持显示明文、一键复制）。
+- 请求编辑（左）/ 响应（右）左右分栏；编辑内容不在输入时自动落盘；发送、切换 Request/Tab、关闭标签或应用时保存。发送按钮为图标，无独立保存/代码按钮。方法（窄幅无边框下拉）、URL（`{{变量}}` 强调色文字/底纹高亮）、Params 表格与地址栏 URL 双向绑定（URL query 自动解析、启用开关、增删行；禁用行存 `params_text` 不发送）、Headers 文本/表格切换（启用开关、增删行、`! ` 禁用）、Body（JSON/表单/Multipart/XML/无类型；表单为 Key/Value 表格，发送时按 `application/x-www-form-urlencoded` 编码；Multipart 表格的 Value 以 `@` 开头选择本地文件，cURL `-F` 可导入导出；无 Body 时保留正文但禁用编辑且不随请求发送、JSON 格式化、高亮编辑器）、Auth（inherit/noauth/bearer/basic/apikey，API Key 位置选择与继承提示；Token、密码、API Key 支持显示明文、一键复制）。
 - 环境变量 `{{name}}` 替换、环境切换（标题栏 `标签 | 环境名`，标签→环境两级级联菜单，支持无环境/管理环境）、集合/文件夹/请求级 Auth 继承。
 - 环境语义色：按名称自动标记 local/dev 蓝、test/staging 绿、prod/生产 红；环境管理器可选手动颜色或自定义 `#rrggbb`，选择器文案跟随。
 - 环境管理器：多环境、tag 分组、变量增删改、设为当前；保存后立即用于替换。
 - 变量补全：URL/Headers 输入 `{{` 弹出当前环境变量，Body 编辑器用 completion 菜单；插入 `{{key}}` 并保留光标。
-- 发送 / 取消 / 120s 超时；状态码、耗时、大小、TTFT、TPOT、SSE 事件数；请求树显示运行中 Spinner；编辑不在输入时自动落盘；发送、切换 Request/Tab、关闭标签或应用时保存。
+- 自动 Cookie jar（全局共享，重启清空）；发送 / 取消 / 120s 超时；状态码、耗时、大小、TTFT、TPOT、SSE 事件数；请求树显示运行中 Spinner；编辑不在输入时自动落盘；发送、切换 Request/Tab、关闭标签或应用时保存。
 - 响应：Body / Headers / Request 三页签（Headers 同时展示请求头与响应头，并随 HAR 历史保存）；Raw（虚拟化、自动跟随末尾；SSE 事件行显示小号 `HH:mm:ss.SSS` 时间戳与 payload（不显示 `data:` 协议前缀），事件间空行不占显示行；响应完成后保持跟随末尾，点击事件高亮并在底部弹出可拖动高度的格式化 JSON 详情）、Model（OpenAI/Responses delta 提取，Alt+Z 切换自动折行）、AG-UI（文本/工具调用/推理/中断卡片、interrupt 自定义 UI、MESSAGES_SNAPSHOT 完整还原）、JSON 美化（Content-Type 为 JSON 时默认自动打开，每个响应只自动展开一次，手动关闭后不再弹）；Request 展示实际发送快照并支持复制；二进制响应可推导文件名、保存到文件或用系统程序打开。
 - 多标签，每个标签独立的编辑与流式响应状态；切换 Tab 时左侧树自动切到对应集合并定位 Request；`Ctrl+Tab` 打开最近请求浮窗（最多 20 个），按住 Ctrl 可连续 `Ctrl+Tab` / `Shift+Ctrl+Tab` 切换，松开 Ctrl、Enter 或点击打开；`Ctrl+K` 全局搜索请求名 / URL / 方法 / Params / Body（空查询默认展示最近使用的 50 个 Request）。
 - 启动恢复上次打开的 Request：自动展开所属集合/文件夹路径并在左侧树滚动定位；请求不存在则显示空白态。同时恢复主窗口位置/大小/最大化。
@@ -87,7 +87,7 @@ go run . -migrate \
 - HAR 落盘与最近 10 次历史回看；已收到响应头后手动取消的请求也会保存部分响应与事件，HAR 标记 `cancelled`，历史 SSE 同样支持 Raw/Model/AGUI 切换、事件行高亮与可调高度 JSON 详情。
 - api-x 只读识别 + 一次性迁移（SQLite、environments.json、response artifacts）。
 - Postman Collection v2.1 导入/导出：嵌套文件夹、根请求、auth、禁用 Header、raw/urlencoded body、query/params、集合变量与描述；保留 `_api_x_id` 便于回导。
-- cURL 导入/导出：标题栏 cURL 图标或集合/文件夹/Request 右键「解析 cURL」直接读取剪贴板最新命令并创建请求（Request 右键建在其下方；选中 Request 时插到该 Request 下方；选中文件夹则建在其下；否则建在当前集合根）；手动粘贴对话框仍保留；支持 `-X/-H/-d/-u/-b/-A/-e/-G/--json`、`$'...'` 与续行。请求树右键提供「复制 cURL」「复制 HTTP」，请求头工具栏也有「复制 cURL」；已打开编辑器时使用当前未保存内容，均已应用环境变量、Params 与 Auth。
+- cURL 导入/导出：标题栏 cURL 图标或集合/文件夹/Request 右键「解析 cURL」直接读取剪贴板最新命令并创建请求（Request 右键建在其下方；选中 Request 时插到该 Request 下方；选中文件夹则建在其下；否则建在当前集合根）；手动粘贴对话框仍保留；支持 `-X/-H/-d/-u/-b/-A/-e/-G/-F/--form/--form-string/--json`、`$'...'` 与续行。请求树右键提供「复制 cURL」「复制 HTTP」，请求头工具栏也有「复制 cURL」；已打开编辑器时使用当前未保存内容，均已应用环境变量、Params 与 Auth。
 - Git 同步：设置「同步」页配置仓库/分支/SSH 私钥；集合结构（名称/目录/Request ID 与名称）以明文 `collection.json` 写入共享仓库，集合设置与每个 Request 内容分别加密（`settings.enc`、`requests/<id>.enc`），环境加密；未变化文件复用原密文，克隆/拉取/合并后导入、提交先合并再推送。仓库根目录 README 不由本应用生成或修改，可与 db-g 共用同一仓库。
 - OpenAPI 导入/刷新：`tags` → 文件夹、path/operation → 请求，支持 servers/环境变量 root、query/header 参数、JSON/multipart 示例；刷新按请求 ID / `METHOD + normalized path` / operationId 合并，保留本地 URL/Headers/Params/Body/Auth，路径参数填了具体值也不会新增副本；复制请求或跨集合移动会解除 OpenAPI 绑定；不删除服务端已移除的接口。
 - MCP Server（HTTP 第一版）：导入 Streamable HTTP 地址后自动用 mcp-go 握手/版本协商，刷新 Tools/Resources/Prompts 目录（含 resource templates）并生成 `MCP` 请求；支持 MCP 集合目录生成的请求，也支持手动新建 Request、把 method 设为 `MCP`、填写 endpoint 与 JSON-RPC body；工具/提示词支持 inputSchema 参数表单并与 JSON body 双向同步；响应提供 MCP 消息时间线（通知/结果/错误/需要输入，可查看 JSON）与 Raw 切换，`input_required` 可直接编辑 inputResponses/requestState 并重试；可编辑原始 JSON-RPC，发送复用现有 HTTP/SSE Session、HAR、取消与历史；集合设置可修改 endpoint/协议；集合右键可查看 MCP JSON-RPC 协议日志；启用现代 `2026-07-28` 无会话协议并兼容 `2025-11-25` 旧版会话。
@@ -113,6 +113,6 @@ main.go -> ui -> app -> httpclient
 ## 已知限制
 
 - 原始超长行（>4096 字节）只显示截断，复制仍为全文。
-- 暂无：Multipart、代理 UI、MCP stdio/旧 HTTP+SSE/OAuth、工作流/压测、JSON 折叠树、响应搜索、OpenAPI 请求体表单编辑。
+- 暂无：代理 UI、MCP stdio/旧 HTTP+SSE/OAuth、工作流/压测、JSON 折叠树、响应搜索、OpenAPI 请求体表单编辑；Multipart 大文件目前会读入内存，Cookie jar 仅内存。
 - AG-UI 的 `MESSAGES_SNAPSHOT` 只做基础还原；复杂 UI 组件（如自定义 interrupt UI）尚未渲染。
 - 历史回看只读 HAR，不支持重新执行。

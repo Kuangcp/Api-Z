@@ -66,8 +66,12 @@ func TestParseCurlErrors(t *testing.T) {
 	if _, err := ParseCurl(`wget https://x`); err == nil {
 		t.Fatal("non-curl accepted")
 	}
-	if _, err := ParseCurl(`curl -F 'a=@f' https://x`); err == nil {
-		t.Fatal("multipart accepted")
+	r, err := ParseCurl(`curl -F 'a=@/tmp/f' -F 'b=hello' https://x`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.BodyText != "a: @/tmp/f\nb: hello" || !strings.Contains(r.HeadersText, "Content-Type: multipart/form-data") {
+		t.Fatalf("multipart = %#v", r)
 	}
 	if _, err := ParseCurl(`curl -H 'A: b'`); err == nil {
 		t.Fatal("missing URL accepted")

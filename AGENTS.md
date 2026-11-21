@@ -89,7 +89,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - 环境替换：`{{name}}`，最多 32 轮（支持值里再含变量）；未知变量保留原文。
 - 环境颜色：`Environment.Color` 持久化在 environments.json；空值由 `app.EnvironmentColorHint` 按名称/tag 推断（prod 红、test 绿、local/dev 蓝），UI 用 `envTextColor` 映射到主题色。环境管理器颜色只改 draft，按「保存环境」落盘。
 - Auth 继承：request → 父 folder → collection，第一个非 `inherit` 生效（`app.Tree.EffectiveAuth`）。
-- 传输层禁止 header：`Content-Length`/`Transfer-Encoding`/`Connection`/`Upgrade`/`Expect`；`Host` 单独设置。
+- HTTP Client 使用共享内存 Cookie jar；不要自行拼接 Cookie 头，除非用户显式填写。传输层禁止 header：`Content-Length`/`Transfer-Encoding`/`Connection`/`Upgrade`/`Expect`；`Host` 单独设置。
 - 超时：`request.json` 配 `readTimeoutMs`（等待响应头/首字节）与 `totalTimeoutMs`（完整交换）；`Editor.buildSpec` 注入 `Spec.ReadTimeout/RequestTimeout`，Session 首字节计时器取消未响应请求。默认均 120s，范围 1s–24h。
 - SSE 检测：`Content-Type: text/event-stream`，或首个 `data:`/`event:` 行；不用整包 JSON 解析来判断。
 - 解压：gzip / deflate / br；Go 自动 gzip 时看 `resp.Uncompressed`。
@@ -101,7 +101,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - 颜色一律取 `c.Theme()`；禁止硬编码颜色（数据源/方法色除外，方法色集中在 `methodColor`）。
 - 主题跟随系统；不要自行 SetTheme 覆盖桌面偏好。
 - 请求/响应默认左右 `ui.SplitPercent`（`Root.requestPercent`）；请求区在左、响应区在右。
-- Body 用 mygo `ui/editor`；`无 Body` 时编辑器只读并 `.Disabled(true)`，正文保留但 `buildSpec` 不发送 body（JSON 高亮、行号、查找）。顶部「类型」选择会 upsert/remove Content-Type；JSON 提供格式化按钮。`表单` 用 `ui/kv_editor.go` 的 Key/Value 表格（无启用开关），文本模式存 URL-encoded body，发送前由 `app.NormalizeFormBody` 统一编码，避免把未编码值直接发出。Params 表格直接解析/写回 `ed.URL` 的 query（`app.ParseURLQuery` / `app.SetURLQuery`），地址栏始终保留完整 URL；禁用行只写入 `params_text`，发送时忽略。Headers 仍用文本/表格双模式：表格行带启用开关、增删与 `! ` 禁用语义，文本仍是唯一持久化格式。
+- Body 用 mygo `ui/editor`；`Multipart` 用 `ui/kv_editor.go` 的 Key/Value 表格，Value 以 `@` 开头表示本地文件，发送走 `app.BuildSpecE` 生成 boundary，cURL 导出用 `Spec.CurlBody` 的 `-F`；`无 Body` 时编辑器只读并 `.Disabled(true)`，正文保留但 `buildSpec` 不发送 body（JSON 高亮、行号、查找）。顶部「类型」选择会 upsert/remove Content-Type；JSON 提供格式化按钮。`表单` 用 `ui/kv_editor.go` 的 Key/Value 表格（无启用开关），文本模式存 URL-encoded body，发送前由 `app.NormalizeFormBody` 统一编码，避免把未编码值直接发出。Params 表格直接解析/写回 `ed.URL` 的 query（`app.ParseURLQuery` / `app.SetURLQuery`），地址栏始终保留完整 URL；禁用行只写入 `params_text`，发送时忽略。Headers 仍用文本/表格双模式：表格行带启用开关、增删与 `! ` 禁用语义，文本仍是唯一持久化格式。
 - 响应区三段：Raw / Model / AGUI；非 SSE 且 JSON 时提供 JSON 美化（只读 editor）。焦点不在文本输入/编辑器时，`Alt+Z` 切换 `Editor.ResponseWrap`，Raw/Model/历史 Model 按该状态 Wrap；SSE 流结束后保留 `FollowEnd`，避免末尾行被挡住。TODO.md 的模块标题长期保留，完成事项只删对应条目行。
 - SSE 的 Raw 在 payload 前显示小一号的 `HH:mm:ss.SSS`，不显示 `data:` 协议前缀；事件分隔空行仍写入 spool/HAR，但不加入显示行或历史 Raw 列表；`Session` 维护 `lineEvent`/`sseEvents` 映射，点击事件行选中整组行，JSON 事件在底部用只读高亮编辑器展示，高度由 `SplitVerticalPercent`（`Editor.EventSplit`）可拖动。
 - 请求编辑顶部使用发送图标，不提供独立「保存」「代码」按钮；手动保存只保留快捷键，代码导出从请求右键菜单进入。**不要恢复输入防抖自动保存**：编辑只在发送、切换 Request/Tab、关闭标签、关闭应用、OpenAPI 刷新前显式保存；`Editor.Dirty` 只用于提示与这些边界保存。
@@ -114,7 +114,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - Git 同步走 `app/syncservice.go` + `sync/`：共享仓库只写 `api-z/`，根 README 不生成/不修改。格式 v2：`collections/<id>/collection.json` 明文保存集合名/多级目录/Request ID+名称；`settings.enc` 加密集合/目录 meta（Auth、OpenAPI 等）；`requests/<id>.enc` 每请求一个加密文件；`env/environments.enc` 加密环境。未变化明文必须复用已有密文；不支持旧版单集合 `.enc`。
 - Postman 导入/导出走 `app/postman.go` 的 `PortableCollection`；不要直接改 JSON 或复制 api-x 字段逻辑。导入生成新 id，导出保留 `_api_x_id` 供回导/合并；禁用 Header/query 用 `! ` 前缀；auth 为空/inherit 时导出省略。
 - 请求右键菜单只保留复制请求/复制 cURL/移动到文件夹/删除；打开用单击，重命名用双击请求行；复制 cURL 走 `app.BuildSpec` + `FormatCurl`，不要另写一套变量/Auth 解析。请求已打开时优先用 `Editor.buildSpec`，确保未保存的 URL/Header/Body/Auth 也进入命令；请求头工具栏的「复制 cURL」同理。
-- cURL 解析走 `app/curl.go`（sh tokenizer、ANSI-C 引号、常见 flags）；UI 在 `ui/curl.go`。标题栏 cURL 图标与树右键「解析 cURL」都直接读取剪贴板最新内容，目标是显式 collection/folder/request 或当前选中的 collection/folder；Request 右键用 `curlTargetForNode` 返回 afterID 插到该请求下方；标题栏入口若选中 Request，则用 `nextSiblingID` + `MoveNodeBefore` 插到该请求下方；无选中时落到当前集合根。cURL 解析失败只用 `c.Toast` 浮动提示，不再写底栏 `r.err`，避免重复。暂不支持 `-F/--form`，遇到应明确报错，不要静默生成错误请求。
+- cURL 解析走 `app/curl.go`（sh tokenizer、ANSI-C 引号、常见 flags；`-F/--form` 生成 Multipart body）；UI 在 `ui/curl.go`。标题栏 cURL 图标与树右键「解析 cURL」都直接读取剪贴板最新内容，目标是显式 collection/folder/request 或当前选中的 collection/folder；Request 右键用 `curlTargetForNode` 返回 afterID 插到该请求下方；标题栏入口若选中 Request，则用 `nextSiblingID` + `MoveNodeBefore` 插到该请求下方；无选中时落到当前集合根。cURL 解析失败只用 `c.Toast` 浮动提示，不再写底栏 `r.err`，避免重复。`-F/--form` 已支持，导出时使用 `-F`。
 - 图标用 Lucide 描线，集中放在 `ui/icons.go`，通过 `iconButton` / `iconButtonPlain` / `iconMenuButton` 使用；图标按钮必须有 `Label`（读屏）和 `Tooltip`，禁止手写零散 SVG。
 - 应用图标源文件 `assets/icon.svg`，`tools/genicon.sh` 用 rsvg-convert 生成 `icon-128/256/512.png`；`main.go` 嵌入 256 图标。不要手改 PNG。
 - OpenAPI 解析/合并走 `app/openapi.go` + `app/openapi_store.go`：tag→folder、确定性 ID、`METHOD normalizePath` syncKey。刷新只 upsert，不删除；保留本地 URL/Headers/Params/Body/Auth，只更新 name/method/meta/folder/sort。文件夹 ID 不得跨集合复用。
@@ -184,7 +184,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 ## 当前已知限制（不要当成已实现）
 
 - JSON 折叠树、响应搜索。
-- Multipart、代理 UI、Cookie jar。
+- 代理 UI、Cookie 持久化/清除入口、Multipart 大文件流式。
 - MCP：已支持 Streamable HTTP 的 mcp-go catalog（Tools/Resources/Prompts）与原始 JSON-RPC 调用；参数表单、协议日志、集合设置编辑、stdio、旧 HTTP+SSE、OAuth、MRTR 仍待补。
 - 工作流/断言/变量提取、压测。
 - 历史回看只读，不能重新执行或对比。

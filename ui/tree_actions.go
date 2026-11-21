@@ -145,7 +145,11 @@ func (r *Root) copyRequestCurl(c *ui.Context, id string) {
 		return
 	}
 	auth := r.tree.EffectiveAuth(id)
-	spec := app.BuildSpec(req.Method, req.URL, req.HeadersText, req.ParamsText, req.BodyText, auth, r.env.Map())
+	spec, err := app.BuildSpecE(req.Method, req.URL, req.HeadersText, req.ParamsText, req.BodyText, auth, r.env.Map())
+	if err != nil {
+		c.Toast(err.Error())
+		return
+	}
 	c.WriteClipboard(app.FormatCurl(spec))
 	c.Toast("已复制 cURL")
 }
@@ -182,7 +186,11 @@ func (r *Root) copyRequestRawHTTP(c *ui.Context, id string) {
 		return
 	}
 	auth := r.tree.EffectiveAuth(id)
-	spec := app.BuildSpec(req.Method, req.URL, req.HeadersText, req.ParamsText, req.BodyText, auth, r.env.Map())
+	spec, err := app.BuildSpecE(req.Method, req.URL, req.HeadersText, req.ParamsText, req.BodyText, auth, r.env.Map())
+	if err != nil {
+		c.Toast(err.Error())
+		return
+	}
 	c.WriteClipboard(app.FormatHTTP(spec))
 	c.Toast("已复制 Raw HTTP")
 }

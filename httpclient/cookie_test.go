@@ -1,0 +1,58 @@
+package httpclient
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"testing"
+	"time"
+)
+
+type cookieHandler struct {
+	seenCookies []string
+	done        chan struct{}
+}
+
+func (h *cookieHandler) OnHeaders(status int, header http.Header, contentType string, isSSE bool) {
+	h.seenCookies = header.Values("Cookie")
+}
+func (h *cookieHandler) OnChunk(p []byte) {}
+func (h *cookieHandler) OnDone(err error) { close(h.done) }
+
+func TestClientCookieJar(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/set" {
+			http.SetCookie(w, &http.Cookie{Name: "sid", Value: "abc", Path: "/"})
+			fmt.Fprint(w, "set")
+			return
+		}
+		if c, err := r.Cookie("sid"); err == nil {
+			w.Header().Set("X-Cookie", c.Value)
+		}
+		fmt.Fprint(w, "get")
+	}))
+	defer srv.Close()
+
+	client := NewClient()
+	h1 := &cookieHandler{done: make(chan struct{})}
+	client.Execute(context.Background(), Spec{Method: "GET", URL: srv.URL + "/set"}, h1)
+	select {
+	case <-h1.done:
+	case <-time.After(time.Second):
+		t.Fatal("first request timed out")
+	}
+	h2 := &cookieHandler{done: make(chan struct{})}
+	client.Execute(context.Background(), Spec{Method: "GET", URL: srv.URL + "/get"}, h2)
+	select {
+	case <-h2.done:
+	case <-time.After(time.Second):
+		t.Fatal("second request timed out")
+	}
+	u, _ := url.Parse(srv.URL)
+	cookies := client.hc.Jar.Cookies(u)
+	if len(cookies) != 1 || cookies[0].Name != "sid" || cookies[0].Value != "abc" {
+		t.Fatalf("cookie jar = %#v", cookies)
+	}
+}
