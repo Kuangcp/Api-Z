@@ -316,6 +316,25 @@ func (s *Store) AddExchange(e Exchange) error {
 	return err
 }
 
+func (s *Store) GetExchange(id string) (Exchange, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var e Exchange
+	var sse int
+	err := s.db.QueryRow(`SELECT id, request_id, saved_at, status, duration_ms, size_bytes,
+		is_sse, ttft_ms, event_count, har_path FROM exchanges WHERE id = ?`, id).
+		Scan(&e.ID, &e.RequestID, &e.SavedAt, &e.Status, &e.DurationMS, &e.SizeBytes,
+			&sse, &e.TTFTMS, &e.EventCount, &e.HARPath)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Exchange{}, false, nil
+	}
+	if err != nil {
+		return Exchange{}, false, err
+	}
+	e.IsSSE = sse != 0
+	return e, true, nil
+}
+
 func (s *Store) ListExchanges(requestID string, limit int) ([]Exchange, error) {
 	if limit <= 0 {
 		limit = 10

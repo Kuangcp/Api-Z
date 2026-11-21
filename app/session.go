@@ -363,6 +363,12 @@ func (s *Session) Spec() (httpclient.Spec, bool) {
 	return s.spec, !s.started.IsZero()
 }
 
+func (s *Session) ExchangeID() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.exchangeID
+}
+
 func (s *Session) SpoolPath() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()

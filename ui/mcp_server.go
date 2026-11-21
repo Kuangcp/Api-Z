@@ -1,0 +1,156 @@
+package ui
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"api-z/mcpserver"
+)
+
+func (r *Root) mcpServerSettings(c *ui.Context, t *ui.Theme) {
+	ui.Column(c).Gap(8).Children(func() {
+		ui.Text(c, "MCP Server（对外）").FontSize(13).Bold()
+		ui.Text(c, "让 AI 通过 Streamable HTTP 读取/执行本应用的 HTTP 请求；第一版不发写权限。").
+			FontSize(11).TextColor(t.TextMuted)
+		if ui.Checkbox(c, &r.mcpCfg.Enabled, "启用 MCP Server").Changed() {
+			r.mcpServerMsg = "修改后点「保存并应用」"
+		}
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "监听地址").Width(100).TextColor(t.TextMuted)
+			ui.TextInput(c, &r.mcpCfg.Listen).Placeholder("127.0.0.1:4765").Grow(1)
+		})
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "Bearer token").Width(100).TextColor(t.TextMuted)
+			ui.TextInput(c, &r.mcpCfg.Token).Password().Grow(1)
+			if ui.Button(c, "生成").Clicked() {
+				r.mcpCfg.Token = mcpserver.NewToken()
+				r.mcpServerMsg = "已生成新 token，点保存并应用后生效"
+			}
+			if ui.Button(c, "复制").Disabled(r.mcpCfg.Token == "").Clicked() {
+				c.WriteClipboard(r.mcpCfg.Token)
+				c.Toast("已复制 MCP token")
+			}
+		})
+		ui.Text(c, "Endpoint: "+r.mcpEndpoint()).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
+		ui.Box(c).Height(1).Margin(6, 0).Background(t.Border)
+		ui.Text(c, "权限").FontSize(12).Bold()
+		if ui.Checkbox(c, &r.mcpCfg.Permissions.Read, "Read：上下文/集合/请求/历史/环境元数据").Changed() {
+		}
+		if ui.Checkbox(c, &r.mcpCfg.Permissions.Execute, "Execute：发送请求 / 运行集合").Changed() {
+		}
+		if ui.Checkbox(c, &r.mcpCfg.Permissions.Secrets, "Secrets：返回 Header/Auth/环境值/响应正文").Changed() {
+		}
+		ui.Text(c, "Secrets 仅在你明确需要让 AI 看敏感内容时开启；默认不返回。").
+			FontSize(10.5).TextColor(t.TextMuted)
+		ui.Row(c).Gap(8).Children(func() {
+			if ui.PrimaryButton(c, "保存并应用").Clicked() {
+				r.saveMCPServerSettings()
+			}
+			if ui.Button(c, "停止").Disabled(r.mcpServer == nil || !r.mcpServer.Running()).Clicked() {
+				if err := r.stopMCPServer(); err != nil {
+					r.mcpServerErr = err.Error()
+				} else {
+					r.mcpServerMsg = "MCP Server 已停止"
+				}
+			}
+			if r.mcpServer != nil && r.mcpServer.Running() {
+				ui.Text(c, "运行中 "+r.mcpServer.Endpoint()).FontSize(10.5).TextColor(t.Success)
+			}
+		})
+		if r.mcpServerErr != "" {
+			ui.Text(c, r.mcpServerErr).FontSize(11.5).TextColor(t.Danger)
+		} else if r.mcpServerMsg != "" {
+			ui.Text(c, r.mcpServerMsg).FontSize(11.5).TextColor(t.TextMuted)
+		}
+		ui.Text(c, "MCP 客户端配置：Endpoint 使用上面的地址，Header 加 Authorization: Bearer <token>。").
+			FontSize(10.5).TextColor(t.TextMuted)
+	})
+}
+
+func (r *Root) mcpEndpoint() string {
+	if r.mcpServer != nil && r.mcpServer.Running() {
+		return r.mcpServer.Endpoint()
+	}
+	return "http://127.0.0.1:4765/mcp"
+}
+
+func (r *Root) saveMCPServerSettings() {
+	r.mcpCfg = mcpserver.NormalizeConfig(r.mcpCfg)
+	if err := mcpserver.SaveConfig(r.mcpServerPath, r.mcpCfg); err != nil {
+		r.mcpServerErr = "保存 MCP Server 配置失败: " + err.Error()
+		return
+	}
+	if !r.mcpCfg.Enabled {
+		if err := r.stopMCPServer(); err != nil {
+			r.mcpServerErr = err.Error()
+			return
+		}
+		r.mcpServerErr = ""
+		r.mcpServerMsg = "MCP Server 已关闭"
+		return
+	}
+	if err := r.startMCPServer(); err != nil {
+		r.mcpServerErr = "启动 MCP Server 失败: " + err.Error()
+		return
+	}
+	r.mcpServerErr = ""
+	r.mcpServerMsg = "MCP Server 已启动"
+	r.status = "MCP Server: " + r.mcpServer.Endpoint()
+}
+
+func (r *Root) startMCPServer() error {
+	if r.mcpCfg.Token == "" {
+		r.mcpCfg.Token = mcpserver.NewToken()
+		_ = mcpserver.SaveConfig(r.mcpServerPath, r.mcpCfg)
+	}
+	if err := r.stopMCPServer(); err != nil {
+		return err
+	}
+	cfg := mcpserver.NormalizeConfig(r.mcpCfg)
+	srv := mcpserver.New(mcpserver.Options{Store: r.store, Paths: r.paths, Config: cfg, OpenRequest: r.mcpOpenRequest})
+	if err := srv.Start(context.Background()); err != nil {
+		return err
+	}
+	r.mcpServer = srv
+	r.mcpCfg = cfg
+	return nil
+}
+
+func (r *Root) stopMCPServer() error {
+	if r.mcpServer == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	err := r.mcpServer.Stop(ctx)
+	r.mcpServer = nil
+	return err
+}
+
+func (r *Root) mcpOpenRequest(ctx context.Context, id string) error {
+	if r.win == nil {
+		r.openRequest(id)
+		return nil
+	}
+	done := make(chan struct{})
+	r.win.Update(func() {
+		r.openRequest(id)
+		close(done)
+	})
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (r *Root) mcpServerStatus() string {
+	if r.mcpServer == nil || !r.mcpServer.Running() {
+		return "未启动"
+	}
+	return fmt.Sprintf("运行中 %s", r.mcpServer.Endpoint())
+}

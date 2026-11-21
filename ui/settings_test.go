@@ -8,6 +8,7 @@ import (
 
 	"api-z/app"
 	"api-z/httpclient"
+	"api-z/mcpserver"
 )
 
 func TestSettingsThemeAndKeymap(t *testing.T) {
@@ -438,5 +439,41 @@ func TestProxySettingsUI(t *testing.T) {
 	got := app.LoadProxyPrefs(root.proxyPath)
 	if got.Mode != "manual" || got.URL != "127.0.0.1:7890" || got.NoProxy != "localhost" {
 		t.Fatalf("saved proxy = %#v", got)
+	}
+}
+
+func TestMCPServerSettingsUI(t *testing.T) {
+	paths := app.PathsAt(t.TempDir(), t.TempDir())
+	if err := paths.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	store, err := app.OpenStore(paths.DBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.settingsOpen = true
+	root.settingsTab = 5
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+	if !tt.HasText("MCP Server（对外）") || !tt.HasText("保存并应用") {
+		t.Fatalf("mcp settings not shown: %v", tt.Texts())
+	}
+	root.mcpCfg.Enabled = true
+	root.mcpCfg.Listen = "127.0.0.1:0"
+	root.mcpCfg.Token = "test-token"
+	root.mcpCfg.Permissions.Execute = true
+	root.saveMCPServerSettings()
+	if root.mcpServerErr != "" || root.mcpServer == nil || !root.mcpServer.Running() {
+		t.Fatalf("server = %#v, err = %q", root.mcpServer, root.mcpServerErr)
+	}
+	got, err := mcpserver.LoadConfig(root.mcpServerPath)
+	if err != nil || got.Token != "test-token" {
+		t.Fatalf("persisted = %#v, %v", got, err)
+	}
+	if err := root.stopMCPServer(); err != nil {
+		t.Fatal(err)
 	}
 }

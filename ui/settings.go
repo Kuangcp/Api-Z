@@ -8,7 +8,7 @@ import (
 	"api-z/app"
 )
 
-var settingsSections = []string{"主题", "字体", "请求", "同步", "快捷键"}
+var settingsSections = []string{"主题", "字体", "请求", "同步", "快捷键", "MCP Server"}
 
 func (r *Root) settingsModal(c *ui.Context) {
 	if !r.settingsOpen {
@@ -61,8 +61,10 @@ func (r *Root) settingsModal(c *ui.Context) {
 						r.requestSettings(c, t)
 					case 3:
 						r.syncSettings(c, t)
-					default:
+					case 4:
 						r.keymapSettings(c, t)
+					default:
+						r.mcpServerSettings(c, t)
 					}
 				})
 			})

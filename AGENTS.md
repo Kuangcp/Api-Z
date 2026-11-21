@@ -188,7 +188,8 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - JSON 树：`TestJSONTreeResponseView`、`TestBuildJSONTreeTruncationLimit`。
 - 断言：`TestEvaluateAssertions`、`TestResponseAssertionsUI`。
 - CLI runner：`TestRunCollectionAssertions`；`api-z run` 输出 JSON/JUnit，失败返回非零退出码；MCP 请求暂跳过。
-- MCP：`TestSessionCatalogHTTP`（mcp-go mock server）、`TestMergeMCPCatalog`、`TestBuildMCPRequestSpec`、`TestMCPFormTypes`、`TestParseMCPMessage`、`TestMCPImportCatalogAndCall`、`TestManualMCPRequest`、`TestMCPLegacySessionCallAndCurl`、`TestCollectionMCPBindingSettings`。
+- MCP Server：`TestMCPAuthAndReadTools`、`TestMCPSendRequest`、`TestMCPPermissionDenied`、`TestMCPServerSettingsUI`。
+- MCP Client：`TestSessionCatalogHTTP`（mcp-go mock server）、`TestMergeMCPCatalog`、`TestBuildMCPRequestSpec`、`TestMCPFormTypes`、`TestParseMCPMessage`、`TestMCPImportCatalogAndCall`、`TestManualMCPRequest`、`TestMCPLegacySessionCallAndCurl`、`TestCollectionMCPBindingSettings`。
 - 修 bug 先写失败测试再改；不要用“看起来对”代替验证。
 - 测试不要依赖用户真实数据目录、网络或当前时间。
 
@@ -212,7 +213,8 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - JSON 树：`TestJSONTreeResponseView`、`TestBuildJSONTreeTruncationLimit`。
 - 断言：`TestEvaluateAssertions`、`TestResponseAssertionsUI`。
 - CLI runner：`TestRunCollectionAssertions`；`api-z run` 输出 JSON/JUnit，失败返回非零退出码；MCP 请求暂跳过。
-- MCP：已支持 Streamable HTTP 的 mcp-go catalog（Tools/Resources/Prompts）与原始 JSON-RPC 调用；参数表单、协议日志、集合设置编辑、stdio、旧 HTTP+SSE、OAuth、MRTR 仍待补。
+- MCP Client：已支持 Streamable HTTP 的 mcp-go catalog（Tools/Resources/Prompts）与原始 JSON-RPC 调用；参数表单、协议日志、集合设置编辑、stdio、旧 HTTP+SSE、OAuth、MRTR 仍待补。
+- MCP Server（对外）：`mcpserver/` + `ui/mcp_server.go`；配置 `<config>/mcp-server.json`，默认关闭、只绑回环、Bearer token；Read/Execute/Secrets 权限；`send_request` 走 `app.RunOne` headless，`open_request` 走 UI；不开放写/文件/SQL/命令。
 - WebSocket 第一版已支持文本/二进制摘要/心跳/Snippets；二进制保存、自动重连、历史、CLI 仍待补。
 - 工作流/断言/变量提取、压测。
 - 历史回看只读，不能重新执行或对比。

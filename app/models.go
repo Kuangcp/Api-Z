@@ -212,6 +212,25 @@ func (s EnvState) Active() *Environment {
 	return nil
 }
 
+func (s EnvState) MapNamed(name string) map[string]string {
+	if strings.TrimSpace(name) == "" {
+		return s.Map()
+	}
+	for i := range s.Environments {
+		if s.Environments[i].Name != name {
+			continue
+		}
+		m := make(map[string]string, len(s.Environments[i].Variables))
+		for _, v := range s.Environments[i].Variables {
+			if k := strings.TrimSpace(v.Key); k != "" {
+				m[k] = v.Value
+			}
+		}
+		return m
+	}
+	return nil
+}
+
 func (s EnvState) Map() map[string]string {
 	env := s.Active()
 	if env == nil {

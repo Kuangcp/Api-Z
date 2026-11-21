@@ -253,7 +253,8 @@ api-z 使用自己的数据目录与 SQLite（WAL）：
 - [x] 断言 CLI runner（`api-z run`，JSON/JUnit 报告、环境/单请求筛选、退出码、响应变量提取）。
 - [x] WebSocket 调试第一版：连接/文本收发/二进制摘要/心跳/snippets/标签筛选。
 - [ ] WebSocket 后置：二进制保存、自动重连、历史回看、CLI。
-- [ ] P8 对外 MCP Server（Read + Execute 第一版，设计见 `docs/mcp-server-design.md`）。
+- [x] P8 对外 MCP Server 第一版（Read + Execute；Streamable HTTP、Bearer、权限、工具/资源，见 `docs/mcp-server-design.md`）。
+- [ ] P8 后续：写工具、WS/MCP 发送、elicitation 审批、审计 UI。
 - 工作流/变量提取、压测。
 
 ## 7. 风险与对策
@@ -317,7 +318,7 @@ go run . -migrate -api-x-home ~/.local/share/api-x -data-dir /tmp/api-z-smoke
 - [x] UI 修复：主题切换每帧重设、URL 变量强调色高亮、编辑器 Tab 方法/名称间距
 - [x] WebSocket 第一版与全局 Snippets（见 `docs/websocket-design.md`）
 - [x] 请求刷新优化：保存/发送只更新树行，结构变化才全量 reload；干净标签按 updated_at 重载
-- [ ] MCP Server：对外暴露集合/请求/响应/发送能力（设计完成，待实现）
+- [x] MCP Server：对外暴露集合/请求/响应/发送能力（Read + Execute 第一版）
 
 ### 已实测
 

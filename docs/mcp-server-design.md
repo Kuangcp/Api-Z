@@ -1,6 +1,6 @@
 # 对外 MCP Server 设计（AI 操作 api-z）
 
-状态：设计稿；未实现。日期：2026-11-21。
+状态：第一版已实现（Read + Execute、Streamable HTTP、Bearer、工具/资源、设置页）；未实现写工具、WS/MCP 发送、审计 UI。日期：2026-11-21。
 
 目标：让 Claude Code / Cursor / 其他 MCP 客户端通过 Streamable HTTP 读取 api-z 的集合、请求、环境、响应，并触发发送/集合运行；后续再开放写操作。它不是“把 api-z 变成 API 网关”，而是把本机调试器变成一个可控的 MCP 工具提供方。
 

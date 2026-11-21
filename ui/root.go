@@ -1,9 +1,11 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -11,6 +13,7 @@ import (
 
 	"api-z/app"
 	"api-z/httpclient"
+	"api-z/mcpserver"
 )
 
 const (
@@ -138,6 +141,11 @@ type Root struct {
 	cookieDirty  bool
 
 	snippetDir         string
+	mcpServerPath      string
+	mcpCfg             mcpserver.Config
+	mcpServer          *mcpserver.Server
+	mcpServerMsg       string
+	mcpServerErr       string
 	snippets           []app.Snippet
 	snippetErr         string
 	snippetManagerOpen bool
@@ -223,6 +231,7 @@ func NewRoot(paths app.Paths, store *app.Store, tree app.Tree, env app.EnvState)
 		recentPath:       app.RecentPath(paths.ConfigDir),
 		cookiePath:       app.CookiePath(paths.ConfigDir),
 		snippetDir:       app.SnippetsDir(paths.ConfigDir),
+		mcpServerPath:    mcpserver.ConfigPath(paths.ConfigDir),
 		proxyPath:        app.ProxyPrefsPath(paths.ConfigDir),
 		syncPath:         app.SyncPrefsPath(paths.ConfigDir),
 		requestPrefsPath: app.RequestPrefsPath(paths.ConfigDir),
@@ -230,6 +239,11 @@ func NewRoot(paths app.Paths, store *app.Store, tree app.Tree, env app.EnvState)
 	}
 	r.client.RestoreCookies(app.LoadCookies(r.cookiePath))
 	r.reloadSnippets()
+	if cfg, err := mcpserver.LoadConfig(r.mcpServerPath); err != nil {
+		r.mcpServerErr = "读取 MCP Server 配置失败: " + err.Error()
+	} else {
+		r.mcpCfg = cfg
+	}
 	r.proxy = app.LoadProxyPrefs(r.proxyPath)
 	if err := r.client.SetProxyConfig(r.proxy); err != nil {
 		r.proxy = httpclient.ProxyConfig{Mode: httpclient.ProxyModeSystem}
@@ -262,6 +276,11 @@ func NewRoot(paths app.Paths, store *app.Store, tree app.Tree, env app.EnvState)
 
 func (r *Root) Attach(win *mygo.Window) {
 	r.win = win
+	if r.mcpCfg.Enabled {
+		if err := r.startMCPServer(); err != nil {
+			r.mcpServerErr = "启动 MCP Server 失败: " + err.Error()
+		}
+	}
 	win.OnClose(func(*mygo.CloseEvent) {
 		for _, ed := range r.tabs {
 			if ed.Dirty {
@@ -270,6 +289,11 @@ func (r *Root) Attach(win *mygo.Window) {
 			ed.closeWS()
 		}
 		r.mcpService.Close()
+		if r.mcpServer != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			_ = r.mcpServer.Stop(ctx)
+			cancel()
+		}
 		_ = app.SaveCookies(r.cookiePath, r.client.SnapshotCookies())
 	})
 }
