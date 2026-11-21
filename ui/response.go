@@ -405,6 +405,9 @@ func (ed *Editor) openJSON(sess *app.Session, snap app.SessionSnapshot) {
 	ed.jsonTreeSource = ""
 	ed.jsonTreeRoot = nil
 	ed.jsonTreeRows = nil
+	ed.jsonTreeLoading = false
+	ed.jsonTreeLoadingSource = ""
+	ed.jsonTreeError = ""
 	ed.jsonOpen = true
 }
 

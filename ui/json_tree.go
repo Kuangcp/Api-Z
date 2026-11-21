@@ -100,21 +100,63 @@ func strconvQuote(s string) string {
 }
 
 func (ed *Editor) ensureJSONTree() {
-	if ed.jsonTreeSource == ed.jsonSource && ed.jsonTreeRoot != nil {
+	source := ed.jsonSource
+	if ed.jsonTreeSource == source && (ed.jsonTreeRoot != nil || ed.jsonTreeError != "") {
 		return
 	}
 	if ed.jsonEd == nil {
 		return
 	}
-	root, truncated, err := buildJSONTree([]byte(ed.jsonEd.Buffer.String()))
-	if err != nil {
-		ed.jsonTreeRoot = nil
-		ed.jsonTreeRows = nil
-		ed.jsonTreeSource = ed.jsonSource
+	if ed.jsonTreeLoading && ed.jsonTreeLoadingSource == source {
 		return
 	}
+	text := ed.jsonEd.Buffer.String()
+	ed.jsonTreeLoading = true
+	ed.jsonTreeLoadingSource = source
+	ed.jsonTreeError = ""
+	if ed.root == nil || ed.root.win == nil {
+		ed.finishJSONTree(source, text)
+		return
+	}
+	win := ed.root.win
+	id := ed.ID
+	app.SafeGo("ui", func() {
+		root, truncated, err := buildJSONTree([]byte(text))
+		win.Update(func() {
+			if ed.root.editorByID(id) == nil || ed.jsonSource != source {
+				return
+			}
+			ed.jsonTreeLoading = false
+			ed.jsonTreeLoadingSource = ""
+			if err != nil {
+				ed.jsonTreeError = err.Error()
+				ed.jsonTreeRoot = nil
+				ed.jsonTreeRows = nil
+				ed.jsonTreeSource = source
+				return
+			}
+			ed.applyJSONTree(root, truncated, source)
+		})
+	})
+}
+
+func (ed *Editor) finishJSONTree(source, text string) {
+	root, truncated, err := buildJSONTree([]byte(text))
+	ed.jsonTreeLoading = false
+	ed.jsonTreeLoadingSource = ""
+	if err != nil {
+		ed.jsonTreeError = err.Error()
+		ed.jsonTreeRoot = nil
+		ed.jsonTreeRows = nil
+		ed.jsonTreeSource = source
+		return
+	}
+	ed.applyJSONTree(root, truncated, source)
+}
+
+func (ed *Editor) applyJSONTree(root *jsonTreeNode, truncated bool, source string) {
 	ed.jsonTreeRoot = root
-	ed.jsonTreeSource = ed.jsonSource
+	ed.jsonTreeSource = source
 	ed.jsonTreeTruncated = truncated
 	ed.jsonTreeExpanded = map[string]bool{"": true}
 	ed.rebuildJSONTreeRows()
@@ -145,6 +187,14 @@ func (ed *Editor) rebuildJSONTreeRows() {
 func (ed *Editor) jsonTreeView(c *ui.Context, sess *app.Session, snap app.SessionSnapshot) {
 	t := c.Theme()
 	ed.ensureJSONTree()
+	if ed.jsonTreeLoading {
+		ui.Text(c, "正在解析 JSON 树…").Padding(12).TextColor(t.TextMuted)
+		return
+	}
+	if ed.jsonTreeError != "" {
+		ui.Text(c, "JSON 解析失败: "+ed.jsonTreeError).Padding(12).TextColor(t.Danger)
+		return
+	}
 	if ed.jsonTreeRoot == nil {
 		ui.Text(c, "JSON 解析失败，无法显示树。").Padding(12).TextColor(t.Danger)
 		return
