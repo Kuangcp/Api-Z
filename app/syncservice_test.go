@@ -129,3 +129,72 @@ func TestSyncPushPullSharedRepo(t *testing.T) {
 		t.Fatalf("remote collection missing: %v", names)
 	}
 }
+
+func TestSyncMultipartAttachments(t *testing.T) {
+	root := t.TempDir()
+	remote := filepath.Join(root, "remote.git")
+	if out, err := exec.Command("git", "init", "--bare", remote).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v %s", err, out)
+	}
+	file := filepath.Join(root, "payload.txt")
+	if err := os.WriteFile(file, []byte("secret-bytes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	pathsA := testPaths(t)
+	storeA, err := OpenStore(pathsA.DBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer storeA.Close()
+	cid, _ := storeA.CreateCollection("Upload")
+	rid, _ := storeA.CreateRequest(cid, "", "Upload")
+	_ = storeA.SaveRequest(Request{ID: rid, Name: "Upload", Method: "POST", URL: "https://example.com/upload",
+		HeadersText: "Content-Type: multipart/form-data", BodyText: "file: @" + file})
+
+	prefsA := filepath.Join(t.TempDir(), "sync.json")
+	_ = SaveSyncPrefs(prefsA, SyncPrefs{RepoURL: remote, Branch: "main"})
+	svcA := NewSyncService(storeA, pathsA, prefsA)
+	keyText, _ := svcA.GenerateKey()
+	if out := svcA.Run(context.Background(), "push"); !out.OK {
+		t.Fatalf("push = %#v", out)
+	}
+	work := SyncWorkTree(prefsA)
+	entries, err := os.ReadDir(filepath.Join(work, "api-z", "attachments"))
+	if err != nil || len(entries) != 1 || !strings.HasSuffix(entries[0].Name(), ".enc") {
+		t.Fatalf("attachment entries = %v, %v", entries, err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(work, "api-z", "attachments", entries[0].Name()))
+	if strings.Contains(string(raw), "secret-bytes") {
+		t.Fatal("attachment stored in plaintext")
+	}
+
+	pathsB := testPaths(t)
+	storeB, err := OpenStore(pathsB.DBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer storeB.Close()
+	prefsB := filepath.Join(t.TempDir(), "sync.json")
+	_ = SaveSyncPrefs(prefsB, SyncPrefs{RepoURL: remote, Branch: "main"})
+	svcB := NewSyncService(storeB, pathsB, prefsB)
+	if err := svcB.ImportKey(keyText); err != nil {
+		t.Fatal(err)
+	}
+	if out := svcB.Run(context.Background(), "pull"); !out.OK {
+		t.Fatalf("pull = %#v", out)
+	}
+	tree, _ := storeB.LoadTree()
+	if len(tree.Requests) != 1 {
+		t.Fatalf("requests = %#v", tree.Requests)
+	}
+	body := tree.Requests[0].BodyText
+	if !strings.Contains(body, pathsB.Attachments) {
+		t.Fatalf("body not rewritten to local attachment: %q", body)
+	}
+	local := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(strings.SplitN(body, ":", 2)[1]), "@"))
+	data, err := os.ReadFile(local)
+	if err != nil || string(data) != "secret-bytes" {
+		t.Fatalf("local attachment = %q, %v", data, err)
+	}
+}

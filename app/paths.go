@@ -12,12 +12,13 @@ import (
 // %APPDATA% on Windows and Application Support on macOS, with env overrides
 // for tests and sandboxes.
 type Paths struct {
-	DataDir   string
-	ConfigDir string
-	DBPath    string
-	EnvPath   string
-	Artifacts string
-	LogDir    string
+	DataDir     string
+	ConfigDir   string
+	DBPath      string
+	EnvPath     string
+	Artifacts   string
+	Attachments string
+	LogDir      string
 }
 
 func DefaultPaths() (Paths, error) {
@@ -57,12 +58,13 @@ func DefaultPaths() (Paths, error) {
 
 func pathsFrom(dataDir, configDir string) Paths {
 	p := Paths{
-		DataDir:   dataDir,
-		ConfigDir: configDir,
-		DBPath:    filepath.Join(dataDir, "api-z.db"),
-		EnvPath:   filepath.Join(dataDir, "environments.json"),
-		Artifacts: filepath.Join(dataDir, "request"),
-		LogDir:    filepath.Join(dataDir, "logs"),
+		DataDir:     dataDir,
+		ConfigDir:   configDir,
+		DBPath:      filepath.Join(dataDir, "api-z.db"),
+		EnvPath:     filepath.Join(dataDir, "environments.json"),
+		Artifacts:   filepath.Join(dataDir, "request"),
+		Attachments: filepath.Join(dataDir, "attachments"),
+		LogDir:      filepath.Join(dataDir, "logs"),
 	}
 	return p
 }
@@ -73,7 +75,7 @@ func PathsAt(dataDir, configDir string) Paths {
 }
 
 func (p Paths) Ensure() error {
-	for _, dir := range []string{p.DataDir, p.ConfigDir, p.Artifacts, p.LogDir} {
+	for _, dir := range []string{p.DataDir, p.ConfigDir, p.Artifacts, p.Attachments, p.LogDir} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}

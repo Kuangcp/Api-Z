@@ -235,10 +235,17 @@ func (s *SyncService) buildFiles(eng *sync.Engine, key []byte) (map[string][]byt
 				continue
 			}
 			requests = append(requests, syncRequestRef{ID: r.ID, Name: r.Name, FolderID: r.FolderID, SortOrder: r.SortOrder})
+			bodyText := r.BodyText
+			if isMultipartRequest(r.HeadersText) {
+				bodyText, err = s.multipartForSync(eng, key, files, r.BodyText)
+				if err != nil {
+					return nil, 0, fmt.Errorf("请求 %s: %w", r.Name, err)
+				}
+			}
 			plain, err := json.MarshalIndent(syncRequestFile{
 				ID: r.ID, Name: r.Name, Method: r.Method, URL: r.URL,
 				HeadersText: r.HeadersText, ParamsText: r.ParamsText,
-				BodyText: r.BodyText, MetaJSON: r.MetaJSON,
+				BodyText: bodyText, MetaJSON: r.MetaJSON,
 			}, "", "  ")
 			if err != nil {
 				return nil, 0, err
@@ -352,8 +359,15 @@ func (s *SyncService) importFiles(eng *sync.Engine, key []byte) (int, error) {
 			if err := json.Unmarshal(reqPlain, &rf); err != nil {
 				return applied, fmt.Errorf("%s/requests/%s.enc: %w", dir, ref.ID, err)
 			}
+			bodyText := rf.BodyText
+			if isMultipartRequest(rf.HeadersText) {
+				bodyText, err = s.multipartFromSync(files, key, rf.ID, rf.BodyText)
+				if err != nil {
+					return applied, fmt.Errorf("请求 %s: %w", rf.Name, err)
+				}
+			}
 			pr := PortableRequest{ID: rf.ID, Name: rf.Name, Method: rf.Method, URL: rf.URL,
-				HeadersText: rf.HeadersText, ParamsText: rf.ParamsText, BodyText: rf.BodyText,
+				HeadersText: rf.HeadersText, ParamsText: rf.ParamsText, BodyText: bodyText,
 				MetaJSON: rf.MetaJSON, SortOrder: ref.SortOrder}
 			if ref.FolderID == "" {
 				portable.Requests = append(portable.Requests, pr)

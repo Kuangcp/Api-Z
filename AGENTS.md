@@ -72,6 +72,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
   api-z.db              # collections / folders / requests / exchanges / schema_meta
   environments.json     # 与 api-x 同构
   request/<id>/response/*.har
+  attachments/<requestID>/<file>  # 同步拉取落地的 Multipart 附件
   logs/YYYY-MM/...
 ```
 
@@ -111,7 +112,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - 原始行用等宽字体、`SingleLine`、`clipLine`；AGUI 文本用分块 markdown。
 - 历史回看只读 HAR；不要假装支持重放。历史 SSE 在 `openHistory` 时解析出 `histEvents/histLineEvent/histModelLines/histAguiRows`，交互与实时 Raw 一致（视图切换、事件高亮、可调高度 JSON 面板）。
 - 代码导出（cURL / Raw HTTP）走 `app/curl.go` 的 `FormatCurl` / `FormatHTTP`，输入必须是发送时的 `httpclient.Spec`（已替换环境、合并 Params、注入 Auth），不要拼编辑器原始文本。
-- Git 同步走 `app/syncservice.go` + `sync/`：共享仓库只写 `api-z/`，根 README 不生成/不修改。格式 v2：`collections/<id>/collection.json` 明文保存集合名/多级目录/Request ID+名称；`settings.enc` 加密集合/目录 meta（Auth、OpenAPI 等）；`requests/<id>.enc` 每请求一个加密文件；`env/environments.enc` 加密环境。未变化明文必须复用已有密文；不支持旧版单集合 `.enc`。
+- Git 同步走 `app/syncservice.go` + `sync/`：共享仓库只写 `api-z/`，根 README 不生成/不修改。格式 v2：`collections/<id>/collection.json` 明文保存集合名/多级目录/Request ID+名称；`settings.enc` 加密集合/目录 meta（Auth、OpenAPI 等）；`requests/<id>.enc` 每请求一个加密文件；Multipart 文件按内容哈希加密为 `attachments/<sha256>.enc`，请求体存 `@attachment:<sha>/<name>`，拉取时解密到本地 `attachments/<requestID>/` 并改写为本地路径；`env/environments.enc` 加密环境。未变化明文必须复用已有密文；不支持旧版单集合 `.enc`。
 - Postman 导入/导出走 `app/postman.go` 的 `PortableCollection`；不要直接改 JSON 或复制 api-x 字段逻辑。formdata 与 Multipart body 双向映射。导入生成新 id，导出保留 `_api_x_id` 供回导/合并；禁用 Header/query 用 `! ` 前缀；auth 为空/inherit 时导出省略。
 - 请求右键菜单只保留复制请求/复制 cURL/移动到文件夹/删除；打开用单击，重命名用双击请求行；复制 cURL 走 `app.BuildSpec` + `FormatCurl`，不要另写一套变量/Auth 解析。请求已打开时优先用 `Editor.buildSpec`，确保未保存的 URL/Header/Body/Auth 也进入命令；请求头工具栏的「复制 cURL」同理。
 - cURL 解析走 `app/curl.go`（sh tokenizer、ANSI-C 引号、常见 flags；`-F/--form` 生成 Multipart body）；UI 在 `ui/curl.go`。标题栏 cURL 图标与树右键「解析 cURL」都直接读取剪贴板最新内容，目标是显式 collection/folder/request 或当前选中的 collection/folder；Request 右键用 `curlTargetForNode` 返回 afterID 插到该请求下方；标题栏入口若选中 Request，则用 `nextSiblingID` + `MoveNodeBefore` 插到该请求下方；无选中时落到当前集合根。cURL 解析失败只用 `c.Toast` 浮动提示，不再写底栏 `r.err`，避免重复。`-F/--form` 已支持，导出时使用 `-F`。
@@ -186,7 +187,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 
 ## 当前已知限制（不要当成已实现）
 
-- 代理 UI、Cookie 持久化/清除入口、Multipart 大文件流式。
+- 代理 UI、Multipart 大文件同步（当前整文件读入内存）。
 - JSON 树：`TestJSONTreeResponseView`、`TestBuildJSONTreeTruncationLimit`。
 - 断言：`TestEvaluateAssertions`、`TestResponseAssertionsUI`。
 - CLI runner：`TestRunCollectionAssertions`；`api-z run` 输出 JSON/JUnit，失败返回非零退出码；MCP 请求暂跳过。
