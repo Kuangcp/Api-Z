@@ -665,9 +665,18 @@ type pmHeader struct {
 }
 
 type pmBody struct {
-	Mode    string     `json:"mode"`
-	Raw     string     `json:"raw,omitempty"`
-	Options *pmOptions `json:"options,omitempty"`
+	Mode     string       `json:"mode"`
+	Raw      string       `json:"raw,omitempty"`
+	Options  *pmOptions   `json:"options,omitempty"`
+	FormData []pmFormData `json:"formdata,omitempty"`
+}
+
+type pmFormData struct {
+	Key      string `json:"key"`
+	Value    string `json:"value"`
+	Type     string `json:"type"`
+	Src      string `json:"src,omitempty"`
+	Disabled bool   `json:"disabled,omitempty"`
 }
 
 type pmOptions struct {
@@ -745,10 +754,24 @@ func pmRequestFrom(r PortableRequest) *pmRequest {
 	}
 	body := pmBody{Mode: "none"}
 	if strings.TrimSpace(r.BodyText) != "" {
-		body = pmBody{
-			Mode:    "raw",
-			Raw:     r.BodyText,
-			Options: &pmOptions{Raw: pmRawOptions{Language: bodyLanguage(r.HeadersText)}},
+		ct := strings.ToLower(HeaderValue(ParseHeaders(r.HeadersText), "Content-Type"))
+		if strings.Contains(ct, "multipart/form-data") {
+			for _, part := range parseMultipartParts(r.BodyText) {
+				item := pmFormData{Key: part.key, Value: part.value, Type: "text"}
+				if part.filePath != "" {
+					item.Type = "file"
+					item.Src = part.filePath
+					item.Value = ""
+				}
+				body.FormData = append(body.FormData, item)
+			}
+			body.Mode = "formdata"
+		} else {
+			body = pmBody{
+				Mode:    "raw",
+				Raw:     r.BodyText,
+				Options: &pmOptions{Raw: pmRawOptions{Language: bodyLanguage(r.HeadersText)}},
+			}
 		}
 	}
 	return &pmRequest{

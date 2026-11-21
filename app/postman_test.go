@@ -197,3 +197,29 @@ func TestPostmanFormdataImport(t *testing.T) {
 		t.Fatalf("formdata = %#v", r)
 	}
 }
+
+func TestPostmanFormdataExport(t *testing.T) {
+	coll := PortableCollection{Name: "Form", Requests: []PortableRequest{{
+		ID: "r1", Name: "Upload", Method: "POST", URL: "https://example.com/upload",
+		HeadersText: "Content-Type: multipart/form-data",
+		BodyText:    "name: demo\nfile: @/tmp/demo.txt",
+	}}}
+	data, err := PostmanJSON(coll)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var root map[string]any
+	if err := json.Unmarshal(data, &root); err != nil {
+		t.Fatal(err)
+	}
+	item := root["item"].([]any)[0].(map[string]any)
+	body := item["request"].(map[string]any)["body"].(map[string]any)
+	if body["mode"] != "formdata" {
+		t.Fatalf("body = %#v", body)
+	}
+	list := body["formdata"].([]any)
+	if len(list) != 2 || list[1].(map[string]any)["type"] != "file" ||
+		list[1].(map[string]any)["src"] != "/tmp/demo.txt" {
+		t.Fatalf("formdata = %#v", list)
+	}
+}

@@ -99,7 +99,7 @@ func printRunReport(report app.RunReport) {
 		mark := "PASS"
 		if r.Skipped {
 			mark = "SKIP"
-		} else if r.Error != "" || !assertionsPassed(r.Assertions) {
+		} else if r.Error != "" || !checksPassed(r) {
 			mark = "FAIL"
 		}
 		fmt.Printf("[%s] %s %s  status=%d  %dms", mark, r.Method, r.Name, r.Status, r.DurationMS)
@@ -124,15 +124,30 @@ func printRunReport(report app.RunReport) {
 			if msg == "" {
 				msg = "expected " + a.Value + ", actual " + a.Actual
 			}
-			fmt.Printf("       - %s %s: %s\n", a.Source, a.Path, msg)
+			fmt.Printf("       - assertion %s %s: %s\n", a.Source, a.Path, msg)
+		}
+		for _, e := range r.Extractions {
+			if e.Found {
+				continue
+			}
+			msg := e.Error
+			if msg == "" {
+				msg = "未找到提取值"
+			}
+			fmt.Printf("       - extract %s %s: %s\n", e.Source, e.Path, msg)
 		}
 	}
 	fmt.Printf("Result: %d passed, %d failed, %d skipped\n", report.Passed, report.Failed, report.Skipped)
 }
 
-func assertionsPassed(results []app.AssertionResult) bool {
-	for _, a := range results {
+func checksPassed(r app.RunRequestResult) bool {
+	for _, a := range r.Assertions {
 		if !a.Pass || a.Error != "" {
+			return false
+		}
+	}
+	for _, e := range r.Extractions {
+		if !e.Found || e.Error != "" {
 			return false
 		}
 	}
@@ -173,6 +188,31 @@ type junitFailure struct {
 	Body    string `xml:",chardata"`
 }
 
+func runFailureDetail(r app.RunRequestResult) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "status=%d duration=%dms url=%s\n", r.Status, r.DurationMS, r.URL)
+	if r.Error != "" {
+		b.WriteString("error: " + r.Error + "\n")
+	}
+	for _, a := range r.Assertions {
+		if a.Pass && a.Error == "" {
+			continue
+		}
+		msg := a.Error
+		if msg == "" {
+			msg = "expected " + a.Value + ", actual " + a.Actual
+		}
+		fmt.Fprintf(&b, "assertion %s %s %s: %s\n", a.Source, a.Path, a.Op, msg)
+	}
+	for _, e := range r.Extractions {
+		if e.Found && e.Error == "" {
+			continue
+		}
+		fmt.Fprintf(&b, "extract %s %s -> %s: %s\n", e.Source, e.Path, e.Name, e.Error)
+	}
+	return strings.TrimSpace(b.String())
+}
+
 func writeJUnitReport(path string, report app.RunReport) error {
 	suite := junitTestsuite{
 		Name: report.Collection, Tests: len(report.Requests), Failures: report.Failed,
@@ -185,12 +225,12 @@ func writeJUnitReport(path string, report app.RunReport) error {
 		}
 		if r.Skipped {
 			tc.Skipped = &struct{}{}
-		} else if r.Error != "" || !assertionsPassed(r.Assertions) {
+		} else if r.Error != "" || !checksPassed(r) {
 			msg := r.Error
 			if msg == "" {
-				msg = "assertions failed"
+				msg = "assertions or extractions failed"
 			}
-			tc.Failure = &junitFailure{Message: msg, Body: fmt.Sprintf("status=%d url=%s", r.Status, r.URL)}
+			tc.Failure = &junitFailure{Message: msg, Body: runFailureDetail(r)}
 		}
 		suite.Cases = append(suite.Cases, tc)
 	}
