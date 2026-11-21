@@ -126,6 +126,7 @@ type Root struct {
 	themeKey          string
 	sessionPath       string
 	recentPath        string
+	cookiePath        string
 	syncPath          string
 	syncPrefs         app.SyncPrefs
 	requestPrefsPath  string
@@ -203,10 +204,12 @@ func NewRoot(paths app.Paths, store *app.Store, tree app.Tree, env app.EnvState)
 		keymapPath:       app.KeymapPath(paths.ConfigDir),
 		sessionPath:      app.SessionPath(paths.ConfigDir),
 		recentPath:       app.RecentPath(paths.ConfigDir),
+		cookiePath:       app.CookiePath(paths.ConfigDir),
 		syncPath:         app.SyncPrefsPath(paths.ConfigDir),
 		requestPrefsPath: app.RequestPrefsPath(paths.ConfigDir),
 		mcpService:       app.NewMCPService(),
 	}
+	r.client.RestoreCookies(app.LoadCookies(r.cookiePath))
 	for _, c := range tree.Collections {
 		r.expanded["c:"+c.ID] = true
 	}
@@ -240,6 +243,7 @@ func (r *Root) Attach(win *mygo.Window) {
 			}
 		}
 		r.mcpService.Close()
+		_ = app.SaveCookies(r.cookiePath, r.client.SnapshotCookies())
 	})
 }
 

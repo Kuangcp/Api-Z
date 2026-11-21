@@ -58,6 +58,20 @@ func (r *Root) requestSettings(c *ui.Context, t *ui.Theme) {
 				r.status = "请求超时已恢复默认"
 			}
 		})
+		ui.Box(c).Height(1).Margin(8, 0).Background(t.Border)
+		ui.Text(c, "Cookie jar").FontSize(13).Bold()
+		count := len(r.client.SnapshotCookies())
+		ui.Text(c, fmt.Sprintf("自动收发会话 Cookie；当前 %d 个，关闭应用时保存。", count)).
+			FontSize(11).TextColor(t.TextMuted)
+		if ui.Button(c, "清除 Cookie").Clicked() {
+			r.client.ClearCookies()
+			if err := app.SaveCookies(r.cookiePath, nil); err != nil {
+				r.settingsErr = "清除 Cookie 失败: " + err.Error()
+			} else {
+				r.settingsErr = ""
+				r.status = "已清除 Cookie"
+			}
+		}
 		if r.settingsErr != "" {
 			ui.Text(c, r.settingsErr).FontSize(11.5).TextColor(t.Danger)
 		}

@@ -55,4 +55,18 @@ func TestClientCookieJar(t *testing.T) {
 	if len(cookies) != 1 || cookies[0].Name != "sid" || cookies[0].Value != "abc" {
 		t.Fatalf("cookie jar = %#v", cookies)
 	}
+
+	snap := client.SnapshotCookies()
+	if len(snap) != 1 || snap[0].Name != "sid" || snap[0].Value != "abc" {
+		t.Fatalf("snapshot = %#v", snap)
+	}
+	restored := NewClient()
+	restored.RestoreCookies(snap)
+	if got := restored.hc.Jar.Cookies(u); len(got) != 1 || got[0].Value != "abc" {
+		t.Fatalf("restored cookies = %#v", got)
+	}
+	restored.ClearCookies()
+	if got := restored.SnapshotCookies(); len(got) != 0 {
+		t.Fatalf("clear left cookies = %#v", got)
+	}
 }
