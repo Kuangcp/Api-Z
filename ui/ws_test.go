@@ -57,6 +57,19 @@ func TestWSConnectSendAndSnippetsUI(t *testing.T) {
 	}
 	t.Fatal("echo not received")
 echoed:
+	ed.wsInput = "shortcut"
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	deadline = time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, f := range ed.wsSess.Frames() {
+			if f.Dir == "in" && f.Preview == "shortcut" {
+				goto shortcut
+			}
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("shortcut echo not received")
+shortcut:
 	tt.Frame()
 	if !tt.HasText("hello") {
 		t.Fatalf("ws view missing message: %v", tt.Texts())
@@ -113,7 +126,7 @@ func TestSnippetManagerUI(t *testing.T) {
 	if len(root.snippets) != 1 || root.snippets[0].Name != "Ping" {
 		t.Fatalf("snippets = %#v", root.snippets)
 	}
-	if got, err := app.LoadSnippets(root.snippetPath); err != nil || len(got) != 1 {
+	if got, err := app.LoadSnippets(root.snippetDir); err != nil || len(got) != 1 {
 		t.Fatalf("persisted = %#v, %v", got, err)
 	}
 }

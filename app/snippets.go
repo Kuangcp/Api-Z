@@ -2,6 +2,7 @@ package app
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"os"
@@ -19,40 +20,117 @@ type Snippet struct {
 	UpdatedAt int64    `json:"updatedAt"`
 }
 
-type SnippetFile struct {
-	Version  int       `json:"version"`
-	Snippets []Snippet `json:"snippets"`
+type SnippetIndexEntry struct {
+	ID   string `json:"id"`
+	File string `json:"file"`
 }
 
-func SnippetPath(configDir string) string {
-	return filepath.Join(configDir, "snippets.json")
+type SnippetIndex struct {
+	Version  int                 `json:"version"`
+	Snippets []SnippetIndexEntry `json:"snippets"`
 }
 
-// LoadSnippets returns a corrupt-file error instead of silently replacing
-// user snippets with an empty list.
-func LoadSnippets(path string) ([]Snippet, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
+func SnippetsDir(configDir string) string {
+	return filepath.Join(configDir, "snippets")
+}
+
+func snippetIndexPath(dir string) string { return filepath.Join(dir, "index.json") }
+
+// LoadSnippets reads the index first and then one file per snippet. It also
+// migrates the old single snippets.json without deleting it.
+func LoadSnippets(dir string) ([]Snippet, error) {
+	indexPath := snippetIndexPath(dir)
+	if _, err := os.Stat(indexPath); os.IsNotExist(err) {
+		legacy := filepath.Join(filepath.Dir(dir), "snippets.json")
+		if data, lerr := os.ReadFile(legacy); lerr == nil {
+			var f SnippetFile
+			if json.Unmarshal(data, &f) == nil && len(f.Snippets) > 0 {
+				if err := SaveSnippets(dir, f.Snippets); err != nil {
+					return nil, err
+				}
+				return f.Snippets, nil
+			}
 		}
+		return nil, nil
+	}
+	b, err := os.ReadFile(indexPath)
+	if err != nil {
 		return nil, err
 	}
-	var f SnippetFile
-	if err := json.Unmarshal(b, &f); err != nil {
+	var index SnippetIndex
+	if err := json.Unmarshal(b, &index); err != nil {
 		return nil, err
 	}
-	for i := range f.Snippets {
-		f.Snippets[i].Tags = NormalizeSnippetTags(f.Snippets[i].Tags)
+	out := make([]Snippet, 0, len(index.Snippets))
+	for _, entry := range index.Snippets {
+		if entry.ID == "" || entry.File == "" {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, filepath.Base(entry.File)))
+		if err != nil {
+			return nil, err
+		}
+		var s Snippet
+		if err := json.Unmarshal(data, &s); err != nil {
+			return nil, err
+		}
+		if s.ID == "" {
+			s.ID = entry.ID
+		}
+		s.Tags = NormalizeSnippetTags(s.Tags)
+		out = append(out, s)
 	}
-	return f.Snippets, nil
+	return out, nil
 }
 
-func SaveSnippets(path string, snippets []Snippet) error {
-	for i := range snippets {
-		snippets[i].Tags = NormalizeSnippetTags(snippets[i].Tags)
+// SaveSnippets rewrites one file per snippet and then index.json. Files that
+// are no longer indexed are removed; index.json is written last so a partial
+// write never points at missing files.
+func SaveSnippets(dir string, snippets []Snippet) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
 	}
-	return writeJSON(path, SnippetFile{Version: 1, Snippets: snippets})
+	index := SnippetIndex{Version: 1}
+	seen := map[string]bool{}
+	for i := range snippets {
+		s := &snippets[i]
+		s.Name = strings.TrimSpace(s.Name)
+		s.Tags = NormalizeSnippetTags(s.Tags)
+		if s.ID == "" {
+			s.ID = NewSnippetID()
+		}
+		file := snippetFileName(s.ID)
+		seen[file] = true
+		index.Snippets = append(index.Snippets, SnippetIndexEntry{ID: s.ID, File: file})
+		if err := writeJSON(filepath.Join(dir, file), s); err != nil {
+			return err
+		}
+	}
+	entries, _ := os.ReadDir(dir)
+	for _, entry := range entries {
+		if entry.IsDir() || entry.Name() == "index.json" || !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		if !seen[entry.Name()] {
+			_ = os.Remove(filepath.Join(dir, entry.Name()))
+		}
+	}
+	return writeJSON(snippetIndexPath(dir), index)
+}
+
+func snippetFileName(id string) string {
+	safe := true
+	for _, r := range id {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+			safe = false
+			break
+		}
+	}
+	if safe && id != "" {
+		return id + ".json"
+	}
+	sum := sha256.Sum256([]byte(id))
+	return hex.EncodeToString(sum[:8]) + ".json"
 }
 
 func NewSnippetID() string {
@@ -117,4 +195,10 @@ func SnippetTagCounts(snippets []Snippet) map[string]int {
 		}
 	}
 	return counts
+}
+
+// SnippetFile is retained for migrating the former single-file format.
+type SnippetFile struct {
+	Version  int       `json:"version"`
+	Snippets []Snippet `json:"snippets"`
 }

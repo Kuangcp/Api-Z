@@ -62,8 +62,8 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - 每个打开的标签独立连接；关闭标签/应用必须 `closeWS()`；切换标签不关闭其他连接。
 - 发送、心跳、关闭都串行走 writer 队列；`SendText` 只入队，不在 UI 线程写 socket。
 - 完整消息按 frame 索引读 spool，不在内存保留全量文本/二进制。
-- 全局 Snippets 存 `<config>/snippets.json`，标签自由文本；筛选为多标签交集 + 名称/payload 搜索；第一版不随 Git 同步。
-- WS 测试：`TestWebSocketEchoAndHeaders`、`TestWSSessionEchoAndHeartbeat`、`TestWSConnectSendAndSnippetsUI`、`TestSnippetManagerUI`。
+- 全局 Snippets 存 `<config>/snippets/index.json` + 一条一个 `<id>.json`；Git 同步写 `api-z/snippets/index.json` + `<id>.enc`，按 `UpdatedAt` 合并，本地为空时不删除远端。标签自由文本；筛选为多标签交集 + 名称/payload 搜索。
+- WS/Snippets 测试：`TestWebSocketEchoAndHeaders`、`TestWSSessionEchoAndHeartbeat`、`TestWSConnectSendAndSnippetsUI`、`TestSnippetManagerUI`、`TestSnippetsStoreAndFilter`、`TestSnippetsLegacyMigration`、`TestSyncSnippets`。
 
 ## 并发与 Session
 

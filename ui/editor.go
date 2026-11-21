@@ -606,7 +606,11 @@ func (ed *Editor) send() {
 		return
 	}
 	if ed.isWS() {
-		ed.connectWS()
+		if ed.wsSess != nil && ed.wsSess.Snapshot().State == app.WSStateOpen && strings.TrimSpace(ed.wsInput) != "" {
+			ed.sendWSText()
+		} else {
+			ed.connectWS()
+		}
 		return
 	}
 	if info, ok := ed.mcpInfo(); ok {

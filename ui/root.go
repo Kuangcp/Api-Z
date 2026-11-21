@@ -137,7 +137,7 @@ type Root struct {
 	cookieDraft  []httpclient.CookieRecord
 	cookieDirty  bool
 
-	snippetPath        string
+	snippetDir         string
 	snippets           []app.Snippet
 	snippetErr         string
 	snippetManagerOpen bool
@@ -222,18 +222,14 @@ func NewRoot(paths app.Paths, store *app.Store, tree app.Tree, env app.EnvState)
 		sessionPath:      app.SessionPath(paths.ConfigDir),
 		recentPath:       app.RecentPath(paths.ConfigDir),
 		cookiePath:       app.CookiePath(paths.ConfigDir),
-		snippetPath:      app.SnippetPath(paths.ConfigDir),
+		snippetDir:       app.SnippetsDir(paths.ConfigDir),
 		proxyPath:        app.ProxyPrefsPath(paths.ConfigDir),
 		syncPath:         app.SyncPrefsPath(paths.ConfigDir),
 		requestPrefsPath: app.RequestPrefsPath(paths.ConfigDir),
 		mcpService:       app.NewMCPService(),
 	}
 	r.client.RestoreCookies(app.LoadCookies(r.cookiePath))
-	if snippets, err := app.LoadSnippets(r.snippetPath); err != nil {
-		r.snippetErr = "读取 Snippets 失败: " + err.Error()
-	} else {
-		r.snippets = snippets
-	}
+	r.reloadSnippets()
 	r.proxy = app.LoadProxyPrefs(r.proxyPath)
 	if err := r.client.SetProxyConfig(r.proxy); err != nil {
 		r.proxy = httpclient.ProxyConfig{Mode: httpclient.ProxyModeSystem}

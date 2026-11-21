@@ -290,6 +290,9 @@ func (s *SyncService) buildFiles(eng *sync.Engine, key []byte) (map[string][]byt
 		return nil, 0, err
 	}
 	files[sync.AppDir+"/env/environments.enc"] = envEnc
+	if err := s.addSnippetFiles(eng, key, files); err != nil {
+		return nil, 0, err
+	}
 	files[sync.KCVFile] = []byte(sync.KCV(key) + "\n")
 	return files, len(tree.Collections), nil
 }
@@ -405,6 +408,9 @@ func (s *SyncService) importFiles(eng *sync.Engine, key []byte) (int, error) {
 			return applied, err
 		}
 		applied++
+	}
+	if err := s.importSnippetFiles(files, key); err != nil {
+		return applied, err
 	}
 	if raw, ok := files[sync.AppDir+"/env/environments.enc"]; ok {
 		plain, err := sync.Decrypt(key, strings.TrimSpace(string(raw)))

@@ -36,7 +36,7 @@
 | 会话 | 独立 `app.WSSession` | HTTP `Session` 是 request→response 单向流；WS 是长连接双向帧，强行复用会污染 SSE/HAR 逻辑 |
 | 写入 | 单 writer goroutine + 有界队列 | 用户发送、心跳、关闭全部串行化，避免并发写帧 |
 | 消息存储 | JSONL spool + 内存摘要 | 不在内存保留大 payload；UI 虚拟化只读摘要，点击按需读全文 |
-| Snippets | 全局 `<config>/snippets.json` + 标签 | 跨请求复用；标签区分 `ws`/`http`/`auth` 等场景；零 SQLite 迁移 |
+| Snippets | 全局 `<config>/snippets/` + 标签 | 一条一个文件、`index.json` 索引；跨请求复用与 Git 同步；标签区分场景 |
 
 ## 3. 数据模型
 
@@ -64,33 +64,23 @@
 
 ### 3.1 全局 Snippets
 
-Snippets 不属于单个请求，存 `<config>/snippets.json`：
+Snippets 不属于单个请求，存 `<config>/snippets/`，一条一个文件：
 
-```json
-{
-  "version": 1,
-  "snippets": [
-    {
-      "id": "s1",
-      "name": "WS auth",
-      "payload": "{\"type\":\"auth\",\"token\":\"{{token}}\"}",
-      "tags": ["ws", "auth"],
-      "createdAt": 1760000000000,
-      "updatedAt": 1760000000000
-    },
-    {
-      "id": "s2",
-      "name": "SQL explain",
-      "payload": "EXPLAIN QUERY PLAN SELECT ...",
-      "tags": ["sql"]
-    }
-  ]
-}
+```text
+<config>/snippets/
+  index.json                 # {"version":1,"snippets":[{"id":"s1","file":"s1.json"}]}
+  s1.json                    # {"id","name","payload","tags","createdAt","updatedAt"}
+  s2.json
 ```
+
+- `index.json` 只做目录与顺序索引；单个文件损坏时保留原文件并提示。
+- 旧版 `<config>/snippets.json` 首次加载自动迁移到目录，旧文件不删除。
+- Git 同步写 `api-z/snippets/index.json` 与 `<id>.enc`；每个 snippet 单独加密，索引只含 ID/文件名。
+- 拉取按 ID + `UpdatedAt` 合并；本地为空时不会删除远端。
 
 - 标签自由文本，保存时 trim、去重、转小写；中文标签原样保留。
 - 同一份库供 WS / HTTP / GraphQL / SQL 等场景共用，标签只用于筛选，不做强类型。
-- 第一版本地保存、不进 Git；后续如需跨机器同步，增加加密的 `api-z/snippets.enc`，不改变文件内结构。
+- 本地目录与 Git 同步共用同一份结构；Git 仓库只多一层 `.enc`。
 - snippet 只存文本；二进制后置。
 
 ## 4. 分层与流程
@@ -254,10 +244,12 @@ func (s *WSSession) FramePayload(i int) ([]byte, error)
 - `TestWSHeartbeat`：短间隔心跳计数/内容；关闭后停止；队列满丢弃。
 - `TestWSCloseOnce`：重复 Close、取消请求、reader/writer 退出。
 - `TestWSSpoolAndFrames`：JSONL 行数、摘要 preview 上限、按索引读全文。
-- `TestSnippetsStore`：全局文件 round-trip、损坏文件保护、标签规范化。
-- `TestSnippetFilter`：多标签交集、搜索、计数。
-- `TestWSSnippetPickerUI`：默认 ws 筛选、填入/追加、保存/删除。
-- `TestWSConnectionUI`（ui.Tester）：连接状态、消息列表、输入发送、snippet 填入、关闭。
+- `TestSnippetsStore`：目录/index round-trip、损坏文件保护、标签规范化、旧文件迁移。
+- `TestSyncSnippets`：push 加密、pull 还原、索引/单文件布局。
+- `TestSnippetsLegacyMigration`：旧 `snippets.json` 迁移到目录，旧文件保留。
+- `TestSyncSnippets`：每 snippet 加密、index 文件、跨设备 pull、UpdatedAt 合并。
+- `TestWSConnectSendAndSnippetsUI`（ui.Tester）：连接、消息、Ctrl+Enter、snippet 弹层。
+- `TestSnippetManagerUI`：全局 Snippets 管理弹窗保存/落盘。
 - 性能：1 万帧/10MB 文本，UI 只布局可见行；不重复解析全量。
 
 ## 10. 实施顺序

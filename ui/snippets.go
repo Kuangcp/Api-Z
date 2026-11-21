@@ -11,6 +11,16 @@ import (
 	"api-z/app"
 )
 
+func (r *Root) reloadSnippets() {
+	snippets, err := app.LoadSnippets(r.snippetDir)
+	if err != nil {
+		r.snippetErr = "读取 Snippets 失败: " + err.Error()
+		return
+	}
+	r.snippetErr = ""
+	r.snippets = snippets
+}
+
 func (r *Root) beginSnippetDraft(payload, tag string) {
 	tags := []string{}
 	if tag != "" {
@@ -58,7 +68,7 @@ func (r *Root) saveSnippetDraft() {
 	if !found {
 		r.snippets = append(r.snippets, s)
 	}
-	if err := app.SaveSnippets(r.snippetPath, r.snippets); err != nil {
+	if err := app.SaveSnippets(r.snippetDir, r.snippets); err != nil {
 		r.snippetMsg = "保存 Snippets 失败: " + err.Error()
 		return
 	}
@@ -78,7 +88,7 @@ func (r *Root) deleteSnippet(id string) {
 		}
 	}
 	r.snippets = kept
-	if err := app.SaveSnippets(r.snippetPath, r.snippets); err != nil {
+	if err := app.SaveSnippets(r.snippetDir, r.snippets); err != nil {
 		r.snippetMsg = "保存 Snippets 失败: " + err.Error()
 		return
 	}

@@ -251,6 +251,7 @@ func (ed *Editor) wsComposer(c *ui.Context, snap app.WSSnapshot) {
 			ed.wsSnippetPicker(c, snippetBtn)
 			if ui.TextInput(c, &ed.wsInput).Placeholder("文本消息，支持 {{变量}}").Font("monospace").Grow(1).Changed() {
 			}
+			ui.Text(c, "Ctrl+Enter").FontSize(9.5).TextColor(t.TextMuted)
 			if ui.PrimaryButton(c, "发送").Disabled(snap.State != app.WSStateOpen).Clicked() {
 				ed.sendWSText()
 			}

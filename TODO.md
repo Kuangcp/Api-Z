@@ -55,6 +55,6 @@
 
 设计：`docs/websocket-design.md`。第一版限定单连接、文本收发、心跳与 snippets。
 
-- snippets 跨机器同步后置（加密 `api-z/snippets.enc`），第一版本地；HTTP/GraphQL 输入框复用 `ui.SnippetPicker` 待接。
+- HTTP/GraphQL 输入框复用 `ui.SnippetPicker` 待接。
 - 二进制：已有摘要/base64 复制；保存 payload 文件与编辑器待补。
 - 后置：自动重连、Socket.IO/STOMP、历史回看、消息过滤/清空、CLI WS runner。

@@ -182,6 +182,7 @@ func (r *Root) applySyncOutcome(out app.SyncOutcome) {
 	if out.Applied {
 		r.reloadTree()
 		r.reloadEnv()
+		r.reloadSnippets()
 	}
 	r.syncPrefs, _ = app.LoadSyncPrefs(r.syncPath)
 }
