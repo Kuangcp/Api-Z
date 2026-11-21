@@ -30,6 +30,9 @@ func applySoftwareRender(software bool) {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "run" {
+		os.Exit(runCLI(os.Args[2:]))
+	}
 	var (
 		showVersion = flag.Bool("version", false, "打印版本后退出")
 		dataDir     = flag.String("data-dir", "", "api-z 数据目录（默认 XDG data）")
