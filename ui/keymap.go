@@ -22,6 +22,7 @@ var keyActions = []keyAction{
 	{"new_request", "新建请求", "Ctrl+N"},
 	{"close_tab", "关闭当前标签", "Ctrl+W"},
 	{"delete_request", "删除选中请求", "Ctrl+D"},
+	{"find", "响应搜索", "Ctrl+F"},
 	{"settings", "打开设置", "Ctrl+,"},
 }
 
@@ -223,6 +224,10 @@ func (r *Root) runAction(id string, mods ui.Modifiers, c *ui.Context) {
 		r.closeTabAt(r.active)
 	case "delete_request":
 		r.deleteFocusedRequest(c)
+	case "find":
+		if !c.FocusTakesText() {
+			r.openResponseFind()
+		}
 	case "settings":
 		r.settingsOpen = true
 	}

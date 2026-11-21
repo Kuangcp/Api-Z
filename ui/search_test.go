@@ -2,6 +2,8 @@ package ui
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -261,5 +263,41 @@ func TestGlobalSearchParamsAndBody(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("1 个结果") || !tt.HasText("BodyHit") {
 		t.Fatalf("body-only search = %v", tt.Texts())
+	}
+}
+
+func TestResponseSearch(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		fmt.Fprint(w, "line one\nneedle here\nline three")
+	}))
+	defer srv.Close()
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("Demo")
+	rid, _ := store.CreateRequest(cid, "", "Response")
+	_ = store.SaveRequest(app.Request{ID: rid, Name: "Response", Method: "GET", URL: srv.URL})
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.openRequest(rid)
+	ed := root.tabs[0]
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+	ed.send()
+	root.session(rid).Wait()
+	tt.Frame()
+	tt.Key(ui.Ctrl, ui.KeyF)
+	tt.Frame()
+	if !root.respFindOpen || !tt.HasText("搜索响应") {
+		t.Fatalf("response search not open: %v", tt.Texts())
+	}
+	root.respFindQuery = "needle"
+	tt.Frame()
+	if !tt.HasText("1 处匹配") || !tt.HasText("第 2 行") {
+		t.Fatalf("response search results = %v", tt.Texts())
+	}
+	root.jumpResponseLine(root.respFindHits[0])
+	tt.Frame()
+	if root.respFindOpen || ed.RespTab != 0 || ed.StreamMode != 0 {
+		t.Fatalf("jump = open:%v tab:%d mode:%d", root.respFindOpen, ed.RespTab, ed.StreamMode)
 	}
 }

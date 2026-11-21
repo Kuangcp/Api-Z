@@ -76,13 +76,13 @@ go run . -migrate \
 - 环境管理器：多环境、tag 分组、变量增删改、设为当前；保存后立即用于替换。
 - 变量补全：URL/Headers 输入 `{{` 弹出当前环境变量，Body 编辑器用 completion 菜单；插入 `{{key}}` 并保留光标。
 - 自动 Cookie jar（全局共享，重启清空）；发送 / 取消 / 120s 超时；状态码、耗时、大小、TTFT、TPOT、SSE 事件数；请求树显示运行中 Spinner；编辑不在输入时自动落盘；发送、切换 Request/Tab、关闭标签或应用时保存。
-- 响应：Body / Headers / Request 三页签（Headers 同时展示请求头与响应头，并随 HAR 历史保存）；Raw（虚拟化、自动跟随末尾；SSE 事件行显示小号 `HH:mm:ss.SSS` 时间戳与 payload（不显示 `data:` 协议前缀），事件间空行不占显示行；响应完成后保持跟随末尾，点击事件高亮并在底部弹出可拖动高度的格式化 JSON 详情）、Model（OpenAI/Responses delta 提取，Alt+Z 切换自动折行）、AG-UI（文本/工具调用/推理/中断卡片、interrupt 自定义 UI、MESSAGES_SNAPSHOT 完整还原）、JSON 美化（Content-Type 为 JSON 时默认自动打开，每个响应只自动展开一次，手动关闭后不再弹）；Request 展示实际发送快照并支持复制；二进制响应可推导文件名、保存到文件或用系统程序打开。
+- 响应：Body / Headers / Request 三页签（Headers 同时展示请求头与响应头，并随 HAR 历史保存）；Raw（虚拟化、自动跟随末尾；SSE 事件行显示小号 `HH:mm:ss.SSS` 时间戳与 payload（不显示 `data:` 协议前缀），事件间空行不占显示行；响应完成后保持跟随末尾，`Ctrl+F` 可搜索 Raw/历史响应正文，点击结果跳到对应行；点击事件高亮并在底部弹出可拖动高度的格式化 JSON 详情）、Model（OpenAI/Responses delta 提取，Alt+Z 切换自动折行）、AG-UI（文本/工具调用/推理/中断卡片、interrupt 自定义 UI、MESSAGES_SNAPSHOT 完整还原）、JSON 美化（Content-Type 为 JSON 时默认自动打开，每个响应只自动展开一次，手动关闭后不再弹）；Request 展示实际发送快照并支持复制；二进制响应可推导文件名、保存到文件或用系统程序打开。
 - 多标签，每个标签独立的编辑与流式响应状态；切换 Tab 时左侧树自动切到对应集合并定位 Request；`Ctrl+Tab` 打开最近请求浮窗（最多 20 个），按住 Ctrl 可连续 `Ctrl+Tab` / `Shift+Ctrl+Tab` 切换，松开 Ctrl、Enter 或点击打开；`Ctrl+K` 全局搜索请求名 / URL / 方法 / Params / Body（空查询默认展示最近使用的 50 个 Request）。
 - 启动恢复上次打开的 Request：自动展开所属集合/文件夹路径并在左侧树滚动定位；请求不存在则显示空白态。同时恢复主窗口位置/大小/最大化。
 - 无边框窗口 + 自绘标题栏（应用图标 + Api-Z、环境级联切换/设置、拖动/双击最大化/窗口控制），窗口底色随主题。
 - 设置：请求超时（首字节读超时 + 完整请求超时，支持长 AI SSE）、主题（跟随系统/浅色/深色 + 默认/海洋/森林/暖阳配色 + 圆角 + 强调色）、界面字体与 90–125% 缩放、左侧请求树独立字体/字号、请求与响应 Body 独立字体/字号、GPU/CPU 渲染切换（关闭 GPU 重启生效，规避部分 Linux/X11 驱动黑屏闪烁）、快捷键可改键（录制、冲突替换、恢复默认），落盘 `theme.json` / `keymap.json`。
 - 图标：设置/新建集合/导入/清空/环境管理等使用 Lucide 图标按钮；应用图标为 `assets/icon.svg` 生成的 Z 图标（256/512 PNG）。
-- 默认快捷键：`Ctrl+Enter` 发送、`Ctrl+S` 保存、`Ctrl+K` 搜索、`Ctrl+Tab` 最近切换、`Ctrl+N` 新建请求、`Ctrl+W` 关闭标签、`Ctrl+D` 删除树中选中的请求（需树行有焦点）、`Ctrl+,` 设置。
+- 默认快捷键：`Ctrl+Enter` 发送、`Ctrl+S` 保存、`Ctrl+F` 响应搜索、`Ctrl+K` 搜索、`Ctrl+Tab` 最近切换、`Ctrl+N` 新建请求、`Ctrl+W` 关闭标签、`Ctrl+D` 删除树中选中的请求（需树行有焦点）、`Ctrl+,` 设置。
 - 日志：每次请求记录方法、脱敏 URL、状态、耗时、字节数、SSE 事件数；协程/UI panic 带堆栈写入日志，UI 渲染异常显示兜底提示而非直接退出。
 - HAR 落盘与最近 10 次历史回看；已收到响应头后手动取消的请求也会保存部分响应与事件，HAR 标记 `cancelled`，历史 SSE 同样支持 Raw/Model/AGUI 切换、事件行高亮与可调高度 JSON 详情。
 - api-x 只读识别 + 一次性迁移（SQLite、environments.json、response artifacts）。
@@ -113,6 +113,6 @@ main.go -> ui -> app -> httpclient
 ## 已知限制
 
 - 原始超长行（>4096 字节）只显示截断，复制仍为全文。
-- 暂无：代理 UI、MCP stdio/旧 HTTP+SSE/OAuth、工作流/压测、JSON 折叠树、响应搜索、OpenAPI 请求体表单编辑；Multipart 大文件目前会读入内存，Cookie jar 仅内存。
+- 暂无：代理 UI、MCP stdio/旧 HTTP+SSE/OAuth、工作流/压测、JSON 折叠树、OpenAPI 请求体表单编辑；Multipart 大文件目前会读入内存，Cookie jar 仅内存。
 - AG-UI 的 `MESSAGES_SNAPSHOT` 只做基础还原；复杂 UI 组件（如自定义 interrupt UI）尚未渲染。
 - 历史回看只读 HAR，不支持重新执行。

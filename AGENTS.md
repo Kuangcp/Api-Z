@@ -102,7 +102,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - 主题跟随系统；不要自行 SetTheme 覆盖桌面偏好。
 - 请求/响应默认左右 `ui.SplitPercent`（`Root.requestPercent`）；请求区在左、响应区在右。
 - Body 用 mygo `ui/editor`；`Multipart` 用 `ui/kv_editor.go` 的 Key/Value 表格，Value 以 `@` 开头表示本地文件，发送走 `app.BuildSpecE` 生成 boundary，cURL 导出用 `Spec.CurlBody` 的 `-F`；`无 Body` 时编辑器只读并 `.Disabled(true)`，正文保留但 `buildSpec` 不发送 body（JSON 高亮、行号、查找）。顶部「类型」选择会 upsert/remove Content-Type；JSON 提供格式化按钮。`表单` 用 `ui/kv_editor.go` 的 Key/Value 表格（无启用开关），文本模式存 URL-encoded body，发送前由 `app.NormalizeFormBody` 统一编码，避免把未编码值直接发出。Params 表格直接解析/写回 `ed.URL` 的 query（`app.ParseURLQuery` / `app.SetURLQuery`），地址栏始终保留完整 URL；禁用行只写入 `params_text`，发送时忽略。Headers 仍用文本/表格双模式：表格行带启用开关、增删与 `! ` 禁用语义，文本仍是唯一持久化格式。
-- 响应区三段：Raw / Model / AGUI；非 SSE 且 JSON 时提供 JSON 美化（只读 editor）。焦点不在文本输入/编辑器时，`Alt+Z` 切换 `Editor.ResponseWrap`，Raw/Model/历史 Model 按该状态 Wrap；SSE 流结束后保留 `FollowEnd`，避免末尾行被挡住。TODO.md 的模块标题长期保留，完成事项只删对应条目行。
+- 响应区三段：Raw / Model / AGUI；非 SSE 且 JSON 时提供 JSON 美化（只读 editor）。焦点不在文本输入/编辑器时，`Alt+Z` 切换 `Editor.ResponseWrap`，Raw/Model/历史 Model 按该状态 Wrap；SSE 流结束后保留 `FollowEnd`，避免末尾行被挡住。`Ctrl+F` 搜索当前响应/历史的 Raw 行并跳转；TODO.md 的模块标题长期保留，完成事项只删对应条目行。
 - SSE 的 Raw 在 payload 前显示小一号的 `HH:mm:ss.SSS`，不显示 `data:` 协议前缀；事件分隔空行仍写入 spool/HAR，但不加入显示行或历史 Raw 列表；`Session` 维护 `lineEvent`/`sseEvents` 映射，点击事件行选中整组行，JSON 事件在底部用只读高亮编辑器展示，高度由 `SplitVerticalPercent`（`Editor.EventSplit`）可拖动。
 - 请求编辑顶部使用发送图标，不提供独立「保存」「代码」按钮；手动保存只保留快捷键，代码导出从请求右键菜单进入。**不要恢复输入防抖自动保存**：编辑只在发送、切换 Request/Tab、关闭标签、关闭应用、OpenAPI 刷新前显式保存；`Editor.Dirty` 只用于提示与这些边界保存。
 - JSON 响应（`app.IsJSONContentType`、非 SSE/二进制、已完成）在 `Editor.maybeAutoOpenJSON` 中每个 spool 自动打开一次；用户手动关闭后同响应不再自动打开。
@@ -183,7 +183,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 
 ## 当前已知限制（不要当成已实现）
 
-- JSON 折叠树、响应搜索。
+- JSON 折叠树。
 - 代理 UI、Cookie 持久化/清除入口、Multipart 大文件流式。
 - MCP：已支持 Streamable HTTP 的 mcp-go catalog（Tools/Resources/Prompts）与原始 JSON-RPC 调用；参数表单、协议日志、集合设置编辑、stdio、旧 HTTP+SSE、OAuth、MRTR 仍待补。
 - 工作流/断言/变量提取、压测。

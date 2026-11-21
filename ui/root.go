@@ -173,6 +173,16 @@ type Root struct {
 	mcpRetryState    string
 	mcpRetryErr      string
 
+	respFindOpen      bool
+	respFindQuery     string
+	respFindLines     []string
+	respFindHits      []int
+	respFindList      ui.ListState
+	respFindSel       int
+	respFindEditor    string
+	respFindHistory   bool
+	respFindLastQuery string
+
 	curlOpen bool
 	curlText string
 	curlErr  string
@@ -273,6 +283,7 @@ func (r *Root) View(c *ui.Context) {
 	r.mcpDialog(c)
 	r.mcpLogModal(c)
 	r.mcpRetryModal(c)
+	r.responseFind(c)
 	r.curlDialog(c)
 }
 

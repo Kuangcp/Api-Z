@@ -218,7 +218,7 @@ api-z 使用自己的数据目录与 SQLite（WAL）：
 - JSON 折叠树：层级路径折叠、默认展开策略、内联摘要、全部展开/收起、5 万行上限。
 - 响应搜索：`Ctrl+F`、计数、循环跳转、高亮、JSON 命中自动展开、搜索时暂停自动滚底。
 - [x] SSE data 行本地时间戳、事件行高亮、JSON 事件底部详情面板与复制。
-- 响应搜索与 JSON 折叠树仍在第二批。
+- [x] 响应搜索：`Ctrl+F` 搜索 Raw/历史正文，结果跳转；JSON 折叠树仍待补。
 
 第三批（请求语义与网络）：
 - [x] Body `表单` 使用 Key/Value 表格，发送时按 `application/x-www-form-urlencoded` 编码为 wire body。
