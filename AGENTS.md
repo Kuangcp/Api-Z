@@ -90,7 +90,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - 环境替换：`{{name}}`，最多 32 轮（支持值里再含变量）；未知变量保留原文。
 - 环境颜色：`Environment.Color` 持久化在 environments.json；空值由 `app.EnvironmentColorHint` 按名称/tag 推断（prod 红、test 绿、local/dev 蓝），UI 用 `envTextColor` 映射到主题色。环境管理器颜色只改 draft，按「保存环境」落盘。
 - Auth 继承：request → 父 folder → collection，第一个非 `inherit` 生效（`app.Tree.EffectiveAuth`）。
-- HTTP Client 使用共享 Cookie jar，关闭应用时持久化到 `<config>/cookies.json`，设置→请求可清除；不要自行拼接 Cookie 头，除非用户显式填写。传输层禁止 header：`Content-Length`/`Transfer-Encoding`/`Connection`/`Upgrade`/`Expect`；`Host` 单独设置。
+- HTTP Client 使用共享 Cookie jar，关闭应用时持久化到 `<config>/cookies.json`，设置→请求可查看/新增/编辑/删除/保存；不要自行拼接 Cookie 头，除非用户显式填写。传输层禁止 header：`Content-Length`/`Transfer-Encoding`/`Connection`/`Upgrade`/`Expect`；`Host` 单独设置。
 - 超时：`request.json` 配 `readTimeoutMs`（等待响应头/首字节）与 `totalTimeoutMs`（完整交换）；`Editor.buildSpec` 注入 `Spec.ReadTimeout/RequestTimeout`，Session 首字节计时器取消未响应请求。默认均 120s，范围 1s–24h。
 - SSE 检测：`Content-Type: text/event-stream`，或首个 `data:`/`event:` 行；不用整包 JSON 解析来判断。
 - 解压：gzip / deflate / br；Go 自动 gzip 时看 `resp.Uncompressed`。
@@ -118,7 +118,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - cURL 解析走 `app/curl.go`（sh tokenizer、ANSI-C 引号、常见 flags；`-F/--form` 生成 Multipart body）；UI 在 `ui/curl.go`。标题栏 cURL 图标与树右键「解析 cURL」都直接读取剪贴板最新内容，目标是显式 collection/folder/request 或当前选中的 collection/folder；Request 右键用 `curlTargetForNode` 返回 afterID 插到该请求下方；标题栏入口若选中 Request，则用 `nextSiblingID` + `MoveNodeBefore` 插到该请求下方；无选中时落到当前集合根。cURL 解析失败只用 `c.Toast` 浮动提示，不再写底栏 `r.err`，避免重复。`-F/--form` 已支持，导出时使用 `-F`。
 - 图标用 Lucide 描线，集中放在 `ui/icons.go`，通过 `iconButton` / `iconButtonPlain` / `iconMenuButton` 使用；图标按钮必须有 `Label`（读屏）和 `Tooltip`，禁止手写零散 SVG。
 - 应用图标源文件 `assets/icon.svg`，`tools/genicon.sh` 用 rsvg-convert 生成 `icon-128/256/512.png`；`main.go` 嵌入 256 图标。不要手改 PNG。
-- OpenAPI 解析/合并走 `app/openapi.go` + `app/openapi_store.go`：tag→folder、确定性 ID、`METHOD normalizePath` syncKey。刷新只 upsert，不删除；保留本地 URL/Headers/Params/Body/Auth，只更新 name/method/meta/folder/sort。文件夹 ID 不得跨集合复用。
+- OpenAPI 解析/合并/导出走 `app/openapi.go` + `app/openapi_store.go` + `app/openapi_export.go`：tag→folder、确定性 ID、`METHOD normalizePath` syncKey。刷新只 upsert，不删除；保留本地 URL/Headers/Params/Body/Auth，只更新 name/method/meta/folder/sort。导出生成 OpenAPI 3.1，保留方法/路径/query/header/body/auth，生成重复 path+method 时用后缀避免覆盖。文件夹 ID 不得跨集合复用。
 - MCP 固定使用 `github.com/mark3labs/mcp-go` v1.6.0（协议/版本协商/session/catalog/stdio 交给库）；`mcp/session.go` 是边界适配，mcp-go 类型不得进入 SQLite/UI。集合 meta 的 `mcp` 存 endpoint/transport/protocol/resolvedVersion；请求 meta 的 `mcp` 存 kind/syncKey/method/name/uri/schema。catalog 走 `app.MergeMCPCatalog`，保留本地 body/headers/auth；MCP 请求 `method=MCP`，body 是完整 JSON-RPC 模板，发送走 `app.BuildMCPRequestSpec` 注入协议/会话头与 `_meta`，不能走普通 `method=MCP` 的 HTTP 请求；除 MCP 目录生成请求外，也允许手动 Request 填 endpoint/Headers/Body 并设为 MCP，mcp 会话按 request id 缓存。原始调用复用 `Session`/HAR；协议日志由 mcp-go transport 包装器采集，原始调用另记 send 帧；集合设置可改 endpoint/协议并重建会话；tools/prompts 使用 inputSchema 参数表单并与 JSON body 双向同步；MCP 响应默认走 `ui/mcp_response.go` 消息时间线（SSE 增量事件/非 SSE 完成后解析；`input_required` 标为“输入”并可编辑 inputResponses/requestState 重试），可切 Raw；resource templates 与 resources 共用 Resources 文件夹；stdio 暂不启动进程。
 - 请求树滚轮在 `treeWheelScroll` 中按 4 行走（Precise 触控板保留原生像素滚动）；`visibleRows` 必须走 `rowsSignature` 缓存，禁止每帧全量扫描所有 Request/重新排序；修改内存中的请求字段（如方法）后调用 `invalidateTreeRows`。请求名方法列固定 4 字符宽。
 - 树/列表选中、hover、空态要有明确视觉；破坏性操作必须二次确认（`ui/tree_actions.go` 的删除弹窗）。
@@ -161,8 +161,9 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - URL 输入用 `ui/url_input.go` 在 `{{var}}` 下绘制主题强调色底纹并用强调色重绘变量文字；仅在文本未超出输入框时绘制，光标位于变量内时跳过该变量，避免横向滚动/光标遮挡。
 - 主题：MyGo 每帧都会把 Context 主题重置为桌面默认，`applyTheme` 必须每帧 `SetTheme`，不能用 themeKey 跳过；themeKey 只用于 SetZoom 与原生窗口底色。
 - 变量补全：`TestFindVarPrefixInsert`（前后缀/光标）、`TestVariableAutocompleteUI` / `TestVariableAutocompleteTextArea`（弹出/点击插入）、`TestVariableAutocompleteBodyEditor`（编辑器 completion）。
+- Cookie：`TestClientCookieJar`、`TestCookieManagerUI`。
 - 设置：`TestChordParseFormat`、`TestResolveTheme`、`TestSettingsThemeAndKeymap`、`TestThemeResetsToSystem`。
-- OpenAPI：`TestParseOpenAPI`、`TestNormalizeOpenAPIPath`、`TestMergeOpenAPIPreservesLocalEdits`、`TestRefreshOpenAPICollection`、`TestOpenAPIImportAndRefreshUI`、`TestOpenAPIImportDialog`。
+- OpenAPI：`TestParseOpenAPI`、`TestNormalizeOpenAPIPath`、`TestMergeOpenAPIPreservesLocalEdits`、`TestRefreshOpenAPICollection`、`TestOpenAPIExportBasic`、`TestOpenAPIImportAndRefreshUI`、`TestOpenAPIImportDialog`、`TestOpenAPIExportUI`。
 - cURL：`TestParseCurlBasic`、`TestParseCurlAnsiCAndContinuation`、`TestParseCurlAuthCookieGet`、`TestParseCurlJSONMode`、`TestParseCurlErrors`、`TestCurlImportUI`、`TestCurlDialog`。
 - JSON 树：`TestJSONTreeResponseView`、`TestBuildJSONTreeTruncationLimit`。
 - 断言：`TestEvaluateAssertions`、`TestResponseAssertionsUI`。

@@ -129,6 +129,8 @@ type Root struct {
 	cookiePath        string
 	syncPath          string
 	syncPrefs         app.SyncPrefs
+	cookieDraft       []httpclient.CookieRecord
+	cookieDirty       bool
 	requestPrefsPath  string
 	requestPrefs      app.RequestPrefs
 	readTimeoutInput  string

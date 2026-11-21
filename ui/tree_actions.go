@@ -24,6 +24,9 @@ func (r *Root) treeContextMenu(c *ui.Context, m *ui.Menu, row treeRow) {
 		if m.Item("导出 Postman…").Chosen() {
 			r.exportPostmanDialog(id, r.store.NodeName(app.NodeCollection, id))
 		}
+		if m.Item("导出 OpenAPI…").Chosen() {
+			r.exportOpenAPIDialog(id, r.store.NodeName(app.NodeCollection, id))
+		}
 		if m.Item("解析 cURL").Chosen() {
 			r.importCurlAt(c, app.NodeCollection, id)
 		}
@@ -555,6 +558,57 @@ func (r *Root) exportPostmanDialog(collectionID, name string) {
 		}
 		win.Update(func() {
 			r.status = "已导出: " + path
+			r.err = ""
+		})
+	})
+}
+
+func (r *Root) exportOpenAPIFile(collectionID, path string) error {
+	portable, err := r.store.ExportPortableCollection(collectionID)
+	if err != nil {
+		return err
+	}
+	data, err := app.OpenAPIJSON(portable)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o600)
+}
+
+func (r *Root) exportOpenAPIDialog(collectionID, name string) {
+	if r.win == nil {
+		return
+	}
+	win := r.win
+	app.SafeGo("ui", func() {
+		portable, err := r.store.ExportPortableCollection(collectionID)
+		if err != nil {
+			win.Update(func() { r.err = "导出失败: " + err.Error() })
+			return
+		}
+		data, err := app.OpenAPIJSON(portable)
+		if err != nil {
+			win.Update(func() { r.err = "导出失败: " + err.Error() })
+			return
+		}
+		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
+			Parent:      win,
+			Title:       "导出 OpenAPI 3.1",
+			DefaultPath: safeFileName(name) + ".openapi.json",
+			Filters:     []mygo.FileFilter{{Name: "OpenAPI JSON", Extensions: []string{"json"}}},
+		})
+		if err != nil || path == "" {
+			return
+		}
+		if !strings.HasSuffix(strings.ToLower(path), ".json") {
+			path += ".json"
+		}
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			win.Update(func() { r.err = "导出失败: " + err.Error() })
+			return
+		}
+		win.Update(func() {
+			r.status = "已导出 OpenAPI: " + path
 			r.err = ""
 		})
 	})

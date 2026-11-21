@@ -43,6 +43,9 @@ func (r *Root) settingsModal(c *ui.Context) {
 					if btn.Clicked() {
 						r.settingsTab = i
 						r.settingsErr = ""
+						if settingsSections[i] == "请求" {
+							r.reloadCookieDraft()
+						}
 					}
 				}
 			})

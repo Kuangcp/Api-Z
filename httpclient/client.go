@@ -216,6 +216,15 @@ func (c *Client) ClearCookies() {
 	}
 }
 
+// ReplaceCookies rebuilds the jar from an edited snapshot.
+func (c *Client) ReplaceCookies(records []CookieRecord) {
+	if c == nil || c.jar == nil {
+		return
+	}
+	c.jar.clear()
+	c.jar.restore(records)
+}
+
 func (c *Client) CloseIdleConnections() {
 	if c != nil && c.hc != nil {
 		if tr, ok := c.hc.Transport.(*http.Transport); ok {

@@ -200,3 +200,32 @@ func TestCtrlDRequiresTreeFocus(t *testing.T) {
 		t.Fatalf("Ctrl+D deleted without tree focus: dialog=%v requests=%d", root.dialogOpen, len(root.tree.Requests))
 	}
 }
+
+func TestOpenAPIExportUI(t *testing.T) {
+	paths := app.PathsAt(t.TempDir(), t.TempDir())
+	if err := paths.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	store, err := app.OpenStore(paths.DBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	cid, _ := store.CreateCollection("Export Demo")
+	rid, _ := store.CreateRequest(cid, "", "Ping")
+	_ = store.SaveRequest(app.Request{ID: rid, Name: "Ping", Method: "GET", URL: "https://example.com/ping?x=1"})
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	out := filepath.Join(t.TempDir(), "out.json")
+	if err := root.exportOpenAPIFile(cid, out); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := app.ParseOpenAPI(string(data), "", "Export Demo", cid, &app.OpenAPIRoot{Mode: app.OpenAPIRootBaseURL})
+	if err != nil || parsed.Requests != 1 {
+		t.Fatalf("parsed = %#v, %v", parsed, err)
+	}
+}

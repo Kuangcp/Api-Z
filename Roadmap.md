@@ -187,7 +187,7 @@ api-z 使用自己的数据目录与 SQLite（WAL）：
 
 ### P4 互操作
 
-- [x] OpenAPI 导入/刷新（`METHOD + normalized path` 合并，保留本地编辑，不删除已移除接口）。
+- [x] OpenAPI 导入/刷新/导出 3.1（`METHOD + normalized path` 合并，保留本地编辑，不删除已移除接口）。
 - [x] cURL 导入（常见 flags、ANSI-C 引号、续行、Basic/Cookie/UA/Referer、`-G`）。
 - [x] curl 导出 / Raw HTTP 代码片段。
 - [x] 常用按钮图标化 + Z 应用图标。

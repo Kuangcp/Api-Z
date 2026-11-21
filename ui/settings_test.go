@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"api-z/app"
+	"api-z/httpclient"
 )
 
 func TestSettingsThemeAndKeymap(t *testing.T) {
@@ -356,5 +357,54 @@ func TestRequestTimeoutSettings(t *testing.T) {
 	spec := ed.buildSpec()
 	if spec.ReadTimeout.Seconds() != 300 || spec.RequestTimeout.Seconds() != 900 {
 		t.Fatalf("spec timeouts = %v / %v", spec.ReadTimeout, spec.RequestTimeout)
+	}
+}
+
+func TestCookieManagerUI(t *testing.T) {
+	paths := app.PathsAt(t.TempDir(), t.TempDir())
+	if err := paths.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	store, err := app.OpenStore(paths.DBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.client.ReplaceCookies([]httpclient.CookieRecord{{URL: "https://example.com/", Name: "sid", Value: "abc", Path: "/"}})
+	root.settingsOpen = true
+	root.settingsTab = 2
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+	if !tt.HasText("Cookie 管理") || !tt.HasText("Cookie 名称") || !tt.HasText("保存 Cookie") {
+		t.Fatalf("cookie manager not shown: %v", tt.Texts())
+	}
+	if len(root.cookieDraft) != 1 || root.cookieDraft[0].Name != "sid" {
+		t.Fatalf("cookie draft = %#v", root.cookieDraft)
+	}
+	root.cookieDraft[0].Value = "new-value"
+	root.cookieDirty = true
+	tt.Frame()
+	if err := tt.Click("保存 Cookie"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := root.client.SnapshotCookies(); len(got) != 1 || got[0].Value != "new-value" {
+		t.Fatalf("edited cookie = %#v", got)
+	}
+	if err := tt.Click("删除"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("保存 Cookie"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := root.client.SnapshotCookies(); len(got) != 0 {
+		t.Fatalf("cookies after delete = %#v", got)
+	}
+	if got := app.LoadCookies(root.cookiePath); len(got) != 0 {
+		t.Fatalf("persisted cookies = %#v", got)
 	}
 }

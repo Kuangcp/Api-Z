@@ -22,10 +22,8 @@
 
 - OAuth2 / OIDC 授权码与客户端凭证、JWT 生成、Digest / NTLM、AWS SigV4、客户端证书。
 - 代理 UI：HTTP/HTTPS/SOCKS、bypass 规则、按环境启用；当前只有 `ProxyFromEnvironment`。
-- Cookie 管理 UI：按域名查看/编辑/删除，当前只有全局 jar 与清除入口。
 - 接口用例：同一 Request 保存多组 Params/Headers/Body/Auth/断言，调试与 CLI 可选用例。
 - 响应 schema 自动校验：用 OpenAPI schema 对照响应结构，标出缺失/多余/类型错误。
-- OpenAPI 反向导出：从本地请求生成 OpenAPI 3.1；当前只导入/刷新，导出仅 Postman。
 - OpenAPI 请求体表单编辑：schema → 表单，与 JSON 双向同步。
 - HAR 导入为集合/请求（当前 HAR 只用于历史回看）。
 - 断言失败详情：JSONPath 命中位置、响应片段、请求/响应对照。

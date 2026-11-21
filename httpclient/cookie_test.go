@@ -69,4 +69,12 @@ func TestClientCookieJar(t *testing.T) {
 	if got := restored.SnapshotCookies(); len(got) != 0 {
 		t.Fatalf("clear left cookies = %#v", got)
 	}
+	restored.ReplaceCookies([]CookieRecord{{URL: "https://example.com/", Name: "sid", Value: "xyz", Path: "/"}})
+	if got := restored.SnapshotCookies(); len(got) != 1 || got[0].Value != "xyz" {
+		t.Fatalf("replace cookies = %#v", got)
+	}
+	restored.ReplaceCookies(nil)
+	if got := restored.SnapshotCookies(); len(got) != 0 {
+		t.Fatalf("replace clear left cookies = %#v", got)
+	}
 }
