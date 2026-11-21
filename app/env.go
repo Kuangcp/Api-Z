@@ -238,14 +238,18 @@ func BuildSpecE(method, rawURL, headersText, paramsText, bodyText string, auth A
 	body := ApplyVariables(bodyText, vars)
 	contentType := HeaderValue(headers, "Content-Type")
 	var curlBody []string
+	var multipartFields []httpclient.MultipartField
+	var multipartBoundary string
 	if strings.Contains(strings.ToLower(contentType), "multipart/form-data") {
-		data, ct, args, err := buildMultipartBody(body)
+		fields, boundary, args, err := buildMultipartSpec(body)
 		if err != nil {
 			return httpclient.Spec{}, err
 		}
-		body = string(data)
-		headers = replaceHeader(headers, "Content-Type", ct)
+		multipartFields = fields
+		multipartBoundary = boundary
+		headers = replaceHeader(headers, "Content-Type", "multipart/form-data; boundary="+boundary)
 		curlBody = args
+		body = ""
 	} else if IsFormContentType(contentType) {
 		body = NormalizeFormBody(body)
 	}
@@ -254,11 +258,13 @@ func BuildSpecE(method, rawURL, headersText, paramsText, bodyText string, auth A
 		hdr = append(hdr, httpclient.Header{Name: h.Name, Value: h.Value})
 	}
 	return httpclient.Spec{
-		Method:         method,
-		URL:            url,
-		Headers:        hdr,
-		Body:           []byte(body),
-		CurlBody:       curlBody,
-		RequestTimeout: 120 * time.Second,
+		Method:            method,
+		URL:               url,
+		Headers:           hdr,
+		Body:              []byte(body),
+		CurlBody:          curlBody,
+		Multipart:         multipartFields,
+		MultipartBoundary: multipartBoundary,
+		RequestTimeout:    120 * time.Second,
 	}, nil
 }

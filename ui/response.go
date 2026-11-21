@@ -124,6 +124,10 @@ func (ed *Editor) responseToolbar(c *ui.Context, sess *app.Session, snap app.Ses
 		if snap.Bytes > 0 {
 			ui.Text(c, app.FormatBytes(snap.Bytes)).FontSize(11).TextColor(t.TextMuted)
 		}
+		if snap.UploadTotal > 0 {
+			ui.Text(c, fmt.Sprintf("↑ %s / %s", app.FormatBytes(snap.UploadBytes), app.FormatBytes(snap.UploadTotal))).
+				FontSize(11).TextColor(t.TextMuted)
+		}
 		if snap.Cancelled {
 			ui.Text(c, "已取消").FontSize(11).TextColor(t.Warning)
 		}

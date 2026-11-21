@@ -5,10 +5,14 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
+	"net/textproto"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -29,8 +33,10 @@ type Spec struct {
 	Body    []byte
 	// CurlBody is the list of -F arguments for a multipart request. It is
 	// used by cURL export; Body remains the actual wire body.
-	CurlBody       []string
-	RequestTimeout time.Duration
+	CurlBody          []string
+	Multipart         []MultipartField
+	MultipartBoundary string
+	RequestTimeout    time.Duration
 	// ReadTimeout bounds the wait for the response headers/first byte.
 	ReadTimeout time.Duration
 }
@@ -41,6 +47,21 @@ type Handler interface {
 	OnHeaders(status int, header http.Header, contentType string, isSSE bool)
 	OnChunk(p []byte)
 	OnDone(err error)
+}
+
+// UploadProgressHandler is implemented by handlers that want multipart upload
+// progress. The total is an estimate from part sizes, excluding boundaries.
+type UploadProgressHandler interface {
+	OnUploadProgress(written, total int64)
+}
+
+type MultipartField struct {
+	Name        string
+	Value       string
+	FilePath    string
+	FileName    string
+	ContentType string
+	Size        int64
 }
 
 type CookieRecord struct {
@@ -222,10 +243,36 @@ func (c *Client) execute(ctx context.Context, spec Spec, h Handler) error {
 		return fmt.Errorf("URL 为空")
 	}
 	var body io.Reader
-	if len(spec.Body) > 0 {
+	var multipartContentType string
+	var pipeWriter *io.PipeWriter
+	if len(spec.Multipart) > 0 {
+		pr, pw := io.Pipe()
+		pipeWriter = pw
+		body = pr
+		var total int64
+		for _, part := range spec.Multipart {
+			total += part.Size
+		}
+		counted := &uploadCounter{writer: pw, total: total}
+		if progress, ok := h.(UploadProgressHandler); ok {
+			counted.progress = progress
+		}
+		writer := multipart.NewWriter(counted)
+		if spec.MultipartBoundary != "" {
+			_ = writer.SetBoundary(spec.MultipartBoundary)
+		}
+		multipartContentType = writer.FormDataContentType()
+		go writeMultipartBody(writer, pw, spec.Multipart)
+	} else if len(spec.Body) > 0 {
 		body = bytes.NewReader(spec.Body)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, strings.TrimSpace(spec.URL), body)
+	if err != nil {
+		if pipeWriter != nil {
+			_ = pipeWriter.CloseWithError(err)
+		}
+		return err
+	}
 	if err != nil {
 		return err
 	}
@@ -246,6 +293,9 @@ func (c *Client) execute(ctx context.Context, spec Spec, h Handler) error {
 	}
 	if host != "" {
 		req.Host = host
+	}
+	if multipartContentType != "" {
+		req.Header.Set("Content-Type", multipartContentType)
 	}
 	resp, err := c.hc.Do(req)
 	if err != nil {
@@ -277,6 +327,76 @@ func (c *Client) execute(ctx context.Context, spec Spec, h Handler) error {
 			return ctx.Err()
 		}
 	}
+}
+
+type uploadCounter struct {
+	writer   io.Writer
+	total    int64
+	written  int64
+	progress UploadProgressHandler
+}
+
+func (w *uploadCounter) Write(p []byte) (int, error) {
+	n, err := w.writer.Write(p)
+	if n > 0 {
+		w.written += int64(n)
+		if w.progress != nil {
+			written := w.written
+			if w.total > 0 && written > w.total {
+				written = w.total
+			}
+			w.progress.OnUploadProgress(written, w.total)
+		}
+	}
+	return n, err
+}
+
+func writeMultipartBody(writer *multipart.Writer, pipe *io.PipeWriter, parts []MultipartField) {
+	var err error
+	for _, part := range parts {
+		if part.FilePath == "" {
+			if err = writer.WriteField(part.Name, part.Value); err != nil {
+				break
+			}
+			continue
+		}
+		header := make(textproto.MIMEHeader)
+		fileName := part.FileName
+		if fileName == "" {
+			fileName = filepath.Base(part.FilePath)
+		}
+		contentType := part.ContentType
+		if contentType == "" {
+			contentType = "application/octet-stream"
+		}
+		header.Set("Content-Disposition", fmt.Sprintf(`form-data; name=%q; filename=%q`, part.Name, fileName))
+		header.Set("Content-Type", contentType)
+		var w io.Writer
+		w, err = writer.CreatePart(header)
+		if err != nil {
+			break
+		}
+		f, openErr := os.Open(part.FilePath)
+		if openErr != nil {
+			err = openErr
+			break
+		}
+		_, err = io.Copy(w, f)
+		_ = f.Close()
+		if err != nil {
+			break
+		}
+	}
+	if err != nil {
+		_ = writer.Close()
+		_ = pipe.CloseWithError(err)
+		return
+	}
+	if err := writer.Close(); err != nil {
+		_ = pipe.CloseWithError(err)
+		return
+	}
+	_ = pipe.Close()
 }
 
 func decodedReader(resp *http.Response) (io.Reader, error) {

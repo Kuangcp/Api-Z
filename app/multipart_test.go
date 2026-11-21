@@ -1,9 +1,7 @@
 package app
 
 import (
-	"io"
 	"mime"
-	"mime/multipart"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,24 +30,12 @@ func TestBuildSpecMultipart(t *testing.T) {
 	if err != nil || mediaType != "multipart/form-data" || params["boundary"] == "" {
 		t.Fatalf("content type = %q", ct)
 	}
-	reader := multipart.NewReader(strings.NewReader(string(spec.Body)), params["boundary"])
-	fields := map[string]string{}
-	for {
-		part, err := reader.NextPart()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		data, _ := io.ReadAll(part)
-		fields[part.FormName()] = string(data)
-		if part.FileName() != "" && part.FileName() != "hello.txt" {
-			t.Fatalf("filename = %q", part.FileName())
-		}
+	if len(spec.Multipart) != 2 || len(spec.Body) != 0 {
+		t.Fatalf("multipart = %#v body=%q", spec.Multipart, spec.Body)
 	}
-	if fields["name"] != "demo" || fields["upload"] != "file-content" || fields["off"] != "" {
-		t.Fatalf("fields = %#v", fields)
+	if spec.Multipart[0].Name != "name" || spec.Multipart[0].Value != "demo" ||
+		spec.Multipart[1].FilePath != path || spec.Multipart[1].Size != int64(len("file-content")) {
+		t.Fatalf("parts = %#v", spec.Multipart)
 	}
 	curl := FormatCurl(spec)
 	if !strings.Contains(curl, "-F 'name=demo'") || !strings.Contains(curl, "-F 'upload=@"+path+"'") {

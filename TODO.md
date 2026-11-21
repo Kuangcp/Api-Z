@@ -7,7 +7,8 @@
 # 左侧Request树
 
 # 请求区域
-- Multipart 大文件流式发送与进度；跨机器同步时本地文件路径的处理。
+- Multipart 跨机器同步时本地文件路径的处理。
+- Multipart 请求快照/HAR 的 body 目前为空，需要展示 parts 摘要。
 
 # 性能问题
 

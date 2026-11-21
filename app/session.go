@@ -40,6 +40,8 @@ type SessionSnapshot struct {
 	TTFTMS      int64
 	TPOTMS      int64
 	Bytes       int64
+	UploadBytes int64
+	UploadTotal int64
 	Events      int
 	LineCount   int
 	Partial     string
@@ -85,6 +87,8 @@ type Session struct {
 	tpotSum       time.Duration
 	lastEvent     time.Time
 	bytes         int64
+	uploadBytes   int64
+	uploadTotal   int64
 	events        int
 	spool         *os.File
 	spoolPath     string
@@ -157,6 +161,8 @@ func (s *Session) Start(spec httpclient.Spec) {
 	s.tpotSum = 0
 	s.lastEvent = time.Time{}
 	s.bytes = 0
+	s.uploadBytes = 0
+	s.uploadTotal = 0
 	s.events = 0
 	s.lines = nil
 	s.lineEvent = nil
@@ -276,6 +282,8 @@ func (s *Session) Snapshot() SessionSnapshot {
 		TTFTMS:      s.ttft.Milliseconds(),
 		TPOTMS:      s.tpotMS(),
 		Bytes:       s.bytes,
+		UploadBytes: s.uploadBytes,
+		UploadTotal: s.uploadTotal,
 		Events:      s.events,
 		LineCount:   s.lineCount(),
 		Partial:     string(s.carry),
@@ -441,6 +449,15 @@ func (h *sessionHandler) OnHeaders(status int, header http.Header, contentType s
 	})
 	s.mu.Unlock()
 	s.notifyNow()
+}
+
+func (h *sessionHandler) OnUploadProgress(written, total int64) {
+	s := h.s
+	s.mu.Lock()
+	s.uploadBytes = written
+	s.uploadTotal = total
+	s.mu.Unlock()
+	s.maybeNotify()
 }
 
 func (h *sessionHandler) OnChunk(p []byte) {

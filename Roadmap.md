@@ -222,7 +222,7 @@ api-z 使用自己的数据目录与 SQLite（WAL）：
 
 第三批（请求语义与网络）：
 - [x] Body `表单` 使用 Key/Value 表格，发送时按 `application/x-www-form-urlencoded` 编码为 wire body。
-- [x] Multipart：文本/文件 part、文件选择器、MIME 猜测、cURL `-F` 导入/导出；大文件流式写待补。
+- [x] Multipart：文本/文件 part、文件选择器、MIME 猜测、cURL `-F` 导入/导出、大文件流式上传与进度。
 - 网络设置：读取首字节/完整请求超时、自动 Cookie jar（含持久化与清除入口，已完成）；连接超时、HTTP/1.1/2、HTTP/HTTPS 代理、bypass 正则待补。
 - 自定义 SSE 文本提取路径。
 - 集合/文件夹设置：Auth、OpenAPI 地址/根地址编辑（已完成）；颜色与继承待补。

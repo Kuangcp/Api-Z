@@ -1,14 +1,15 @@
 package app
 
 import (
-	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"mime"
-	"mime/multipart"
-	"net/textproto"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"api-z/httpclient"
 )
 
 type multipartPart struct {
@@ -39,43 +40,42 @@ func parseMultipartParts(body string) []multipartPart {
 	return parts
 }
 
-func buildMultipartBody(body string) ([]byte, string, []string, error) {
-	var buf bytes.Buffer
-	writer := multipart.NewWriter(&buf)
+func buildMultipartSpec(body string) ([]httpclient.MultipartField, string, []string, error) {
+	var fields []httpclient.MultipartField
 	var curlArgs []string
 	for _, part := range parseMultipartParts(body) {
 		if part.filePath != "" {
-			data, err := os.ReadFile(part.filePath)
+			info, err := os.Stat(part.filePath)
 			if err != nil {
 				return nil, "", nil, fmt.Errorf("读取 multipart 文件 %s: %w", part.filePath, err)
+			}
+			if info.IsDir() {
+				return nil, "", nil, fmt.Errorf("multipart 文件是目录: %s", part.filePath)
 			}
 			name := filepath.Base(part.filePath)
 			ct := mime.TypeByExtension(filepath.Ext(name))
 			if ct == "" {
 				ct = "application/octet-stream"
 			}
-			h := make(textproto.MIMEHeader)
-			h.Set("Content-Disposition", fmt.Sprintf(`form-data; name=%q; filename=%q`, part.key, name))
-			h.Set("Content-Type", ct)
-			w, err := writer.CreatePart(h)
-			if err != nil {
-				return nil, "", nil, err
-			}
-			if _, err := w.Write(data); err != nil {
-				return nil, "", nil, err
-			}
+			fields = append(fields, httpclient.MultipartField{
+				Name: part.key, FilePath: part.filePath, FileName: name,
+				ContentType: ct, Size: info.Size(),
+			})
 			curlArgs = append(curlArgs, part.key+"=@"+part.filePath)
 			continue
 		}
-		if err := writer.WriteField(part.key, part.value); err != nil {
-			return nil, "", nil, err
-		}
+		fields = append(fields, httpclient.MultipartField{Name: part.key, Value: part.value, Size: int64(len(part.value))})
 		curlArgs = append(curlArgs, part.key+"="+part.value)
 	}
-	if err := writer.Close(); err != nil {
-		return nil, "", nil, err
+	return fields, multipartBoundary(), curlArgs, nil
+}
+
+func multipartBoundary() string {
+	var b [18]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "----ApiZBoundary"
 	}
-	return buf.Bytes(), writer.FormDataContentType(), curlArgs, nil
+	return "----ApiZ" + hex.EncodeToString(b[:])
 }
 
 func replaceHeader(headers []Header, name, value string) []Header {
