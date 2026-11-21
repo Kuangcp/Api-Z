@@ -170,3 +170,68 @@ func TestOpenAPIRefreshKeepsEditorEditsAndMeta(t *testing.T) {
 		t.Fatalf("header edit lost: %q", got.HeadersText)
 	}
 }
+
+func TestOpenAPIRefreshUpdatesCleanEditorAndAddsEndpoint(t *testing.T) {
+	initial := uiOpenAPIFixture
+	updated := `{
+	  "openapi": "3.0.0",
+	  "info": {"title": "Demo"},
+	  "servers": [{"url": "http://api.test"}],
+	  "paths": {
+	    "/pets/{id}": {"get": {"tags": ["Pets"], "summary": "Get Pet v2"}},
+	    "/new": {"post": {"tags": ["New"], "summary": "New Endpoint"}}
+	  }
+	}`
+	current := initial
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, current)
+	}))
+	defer srv.Close()
+	paths := app.PathsAt(t.TempDir(), t.TempDir())
+	_ = paths.Ensure()
+	store, _ := app.OpenStore(paths.DBPath)
+	defer store.Close()
+	root := NewRoot(paths, store, app.Tree{}, app.EnvState{Version: 1})
+	id, _, err := root.importOpenAPIText(initial, srv.URL, "Demo", &app.OpenAPIRoot{Mode: app.OpenAPIRootBaseURL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root.reloadTree()
+	var req app.Request
+	for _, r := range root.tree.Requests {
+		if r.Name == "Get Pet" {
+			req = r
+		}
+	}
+	req.URL = "http://local/pets/42"
+	req.HeadersText = "X-Local: 1"
+	req.BodyText = `{"local":true}`
+	if err := store.SaveRequest(req); err != nil {
+		t.Fatal(err)
+	}
+	root.reloadTree()
+	root.openRequest(req.ID)
+	ed := root.tabs[0]
+	current = updated
+	root.refreshOpenAPIAsync(id)
+	tree, _ := store.LoadTree()
+	if len(tree.Requests) != 3 {
+		t.Fatalf("requests after add = %d, want 3", len(tree.Requests))
+	}
+	if ed.Name != "Get Pet v2" {
+		t.Fatalf("clean editor name = %q", ed.Name)
+	}
+	if ed.URL != "http://local/pets/42" || ed.Headers != "X-Local: 1" || ed.Body != `{"local":true}` {
+		t.Fatalf("local fields lost: %#v", ed)
+	}
+	foundNew := false
+	for _, r := range root.tree.Requests {
+		if r.Name == "New Endpoint" {
+			foundNew = true
+		}
+	}
+	if !foundNew {
+		t.Fatalf("new endpoint missing from tree: %#v", root.tree.Requests)
+	}
+}

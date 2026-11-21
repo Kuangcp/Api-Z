@@ -315,6 +315,7 @@ go run . -migrate -api-x-home ~/.local/share/api-x -data-dir /tmp/api-z-smoke
 - [x] P6 互操作：Git 同步（共享仓库 api-z/ 目录、明文集合结构 + 加密设置/每请求文件 + 加密环境、Multipart 附件加密同步、clone/pull/merge/push、密文复用）
 - [x] UI 修复：主题切换每帧重设、URL 变量强调色高亮、编辑器 Tab 方法/名称间距
 - [x] WebSocket 第一版与全局 Snippets（见 `docs/websocket-design.md`）
+- [x] 请求刷新优化：保存/发送只更新树行，结构变化才全量 reload；干净标签按 updated_at 重载
 
 ### 已实测
 
@@ -324,3 +325,6 @@ go run . -migrate -api-x-home ~/.local/share/api-x -data-dir /tmp/api-z-smoke
 | 600KB AGUI 单帧（headless） | p50 1.37ms / max 1.84ms |
 | 真实 api-x 数据迁移 | 3 集合 / 59 文件夹 / 536 请求 / 100 artifacts / 94 exchanges |
 | 请求闭环 | `ui.Tester` 打开 → 发送 → 200 → JSON → 历史 → 返回实时 |
+| 请求保存（SQLite，增量刷新） | 67µs/op |
+| 已有 Tab 切换（120 tabs） | 52µs/op |
+| 请求树行刷新（2000 requests） | 7ns/op |

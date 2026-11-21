@@ -169,7 +169,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - UI 测试不碰真实配置：`app.PathsAt(t.TempDir(), t.TempDir())`。
 - HTTP/SSE 测试用 `httptest`；AG-UI 断言消息、工具调用、中断、事件计数。
 - 性能回归：`TestRootAguiLargeStream`（600KB 单帧）与 `TestSessionManyEvents`（10k 事件）。
-- 树刷新：`TestSaveEditorRefreshesTreeRow`、`TestReloadTreeReconcilesCleanEditor`。
+- 树刷新/性能：`TestSaveEditorRefreshesTreeRow`、`TestReloadTreeReconcilesCleanEditor`、`TestRequestRefreshPerformance`、`TestRequestSavePerformance`、`TestExistingTabSwitchPerformance`、`TestOpenAPIRefreshUpdatesCleanEditorAndAddsEndpoint`。
 - 树 CRUD：`TestStoreTreeCRUD`（级联/复制/排序）与 `TestTreeCreateRenameDelete`（真实 UI 流程）。
 - HAR：`TestParseHARCollection`、`TestHARImportUI`。
 - Postman：`TestPostmanImportExport`（字段/auth/禁用项/回导）与 `TestPostmanImportExportUI`（文件导入/导出）。
