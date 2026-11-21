@@ -187,6 +187,21 @@ func (r *Root) requestResultRow(c *ui.Context, req app.Request, selected bool, o
 	}
 }
 
+func requestMatchesGlobalSearch(req app.Request, q string) bool {
+	if q == "" {
+		return false
+	}
+	if strings.Contains(strings.ToLower(req.Name), q) ||
+		strings.Contains(strings.ToLower(req.URL), q) ||
+		strings.Contains(strings.ToLower(req.Method), q) {
+		return true
+	}
+	// Params and Body are intentionally searched too, so debugging can find
+	// a request by a payload field or query value.
+	return strings.Contains(strings.ToLower(req.ParamsText), q) ||
+		strings.Contains(strings.ToLower(req.BodyText), q)
+}
+
 func (r *Root) globalSearch(c *ui.Context) {
 	if !r.searchOpen {
 		return
@@ -194,7 +209,7 @@ func (r *Root) globalSearch(c *ui.Context) {
 	ui.Modal(c, &r.searchOpen, func() {
 		t := c.Theme()
 		ui.Text(c, "全局搜索").FontSize(15).Bold()
-		input := ui.TextInput(c, &r.globalQuery).Placeholder("请求名 / URL / 方法").AutoFocus()
+		input := ui.TextInput(c, &r.globalQuery).Placeholder("请求名 / URL / 方法 / Params / Body").AutoFocus()
 		q := strings.ToLower(strings.TrimSpace(r.globalQuery))
 		matches := make([]app.Request, 0, 64)
 		if q == "" {
@@ -208,9 +223,7 @@ func (r *Root) globalSearch(c *ui.Context) {
 			}
 		} else {
 			for _, req := range r.tree.Requests {
-				if strings.Contains(strings.ToLower(req.Name), q) ||
-					strings.Contains(strings.ToLower(req.URL), q) ||
-					strings.Contains(strings.ToLower(req.Method), q) {
+				if requestMatchesGlobalSearch(req, q) {
 					matches = append(matches, req)
 				}
 				if len(matches) >= 100 {

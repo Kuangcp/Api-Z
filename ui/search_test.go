@@ -232,3 +232,34 @@ func TestRecentOverlayOpensOnModifierRelease(t *testing.T) {
 		t.Fatalf("Ctrl release active = %d, want R1", root.active)
 	}
 }
+
+func TestGlobalSearchParamsAndBody(t *testing.T) {
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("Demo")
+	paramID, _ := store.CreateRequest(cid, "", "ParamHit")
+	bodyID, _ := store.CreateRequest(cid, "", "BodyHit")
+	_ = store.SaveRequest(app.Request{
+		ID: paramID, Name: "ParamHit", Method: "GET", URL: "https://example.com/params",
+		ParamsText: "tenant: Acme-Search",
+	})
+	_ = store.SaveRequest(app.Request{
+		ID: bodyID, Name: "BodyHit", Method: "POST", URL: "https://example.com/body",
+		BodyText: `{"customer":"Acme-Search","note":"hello"}`,
+	})
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+	tt.Key(ui.Ctrl, ui.KeyK)
+	tt.Frame()
+	root.globalQuery = "acme-search"
+	tt.Frame()
+	if !tt.HasText("2 个结果") || !tt.HasText("ParamHit") || !tt.HasText("BodyHit") {
+		t.Fatalf("search results = %v", tt.Texts())
+	}
+	root.globalQuery = `"customer"`
+	tt.Frame()
+	if !tt.HasText("1 个结果") || !tt.HasText("BodyHit") {
+		t.Fatalf("body-only search = %v", tt.Texts())
+	}
+}
