@@ -58,3 +58,15 @@
 - HTTP/GraphQL 输入框复用 `ui.SnippetPicker` 待接。
 - 二进制：已有摘要/base64 复制；保存 payload 文件与编辑器待补。
 - 后置：自动重连、Socket.IO/STOMP、历史回看、消息过滤/清空、CLI WS runner。
+
+# MCP Server（对外）
+
+设计：`docs/mcp-server-design.md`。目标：AI 通过 Streamable HTTP 读取并操作 api-z，默认只读、回环绑定、Bearer token。
+
+- mcpserver 骨架：mcp-go/server、Streamable HTTP、token、审计日志、设置页开关。
+- 只读工具：get_context / list_collections / list_requests / get_request / list_exchanges / get_exchange / list_environments。
+- 资源：apiz://tree、requests/{id}、responses/{exchange}、environments、openapi/{collection}、snippets。
+- Execute：open_request、send_request（HTTP/SSE 摘要 + exchange）、run_collection（复用 RunReport）。
+- 权限：read/execute/secrets 分离；默认脱敏 Authorization/Cookie/环境值；响应上限与并发限制。
+- 不暴露：任意文件/SQL/命令、删除、Git push/pull、代理/证书/密钥。
+- 第二版：write 工具、WS/MCP 发送、UI 审批（elicitation）、审计查看页。
