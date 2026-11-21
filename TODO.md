@@ -60,8 +60,9 @@
 - spool：`request/<id>/ws/*.jsonl`，内存只留摘要，payload 按需读取。
 - 应用心跳：间隔/payload、仅 open 时发送、日志标记、队列满丢弃。
 - Ping/Pong：周期 Ping、RTT/计数、关闭原因展示。
-- snippets：`meta_json.ws.snippets`，保存/填入/编辑/删除。
+- 全局 snippets：`<config>/snippets.json`，标签（ws/http/...）、交集筛选、搜索、保存/填入/编辑/删除；`ui.SnippetPicker` 供后续场景复用。
+- snippets 跨机器同步后置（加密 `api-z/snippets.enc`），第一版本地。
 - UI：method=WS、WS 设置页、连接/断开、消息时间线、发送框。
 - 二进制：摘要+保存 payload，第一版不做编辑器。
-- 测试：echo、Header/Auth/Cookie、subprotocol、心跳、close once、spool、snippets、Tester。
+- 测试：echo、Header/Auth/Cookie、subprotocol、心跳、close once、spool、snippets store/filter、Tester。
 - 后置：自动重连、Socket.IO/STOMP、历史回看、CLI WS runner。

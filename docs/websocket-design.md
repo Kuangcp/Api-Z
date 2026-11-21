@@ -14,7 +14,7 @@
 - 消息列表：方向、类型、时间、大小、payload；虚拟化、自动跟随、清空、点击查看完整 payload。
 - 应用层心跳：可配置间隔与 payload，仅在连接 open 时定时发送，日志标记 `heartbeat`。
 - WebSocket 控制帧 Ping/Pong 统计；可选周期 Ping。
-- Snippets：每个请求保存多条预设文本，点击填入输入框；支持保存当前输入、编辑、删除。
+- 全局 Snippets：带标签的预设文本库，WS 输入框可筛选填入；同一库可复用到后续 HTTP/GraphQL 等场景。
 - 每个标签独立连接；切换 Tab / 集合不关闭其他连接；关闭标签或应用时关闭连接。
 - 完整的 headless/httptest 覆盖，包含并发写、心跳、关闭和二进制。
 
@@ -36,7 +36,7 @@
 | 会话 | 独立 `app.WSSession` | HTTP `Session` 是 request→response 单向流；WS 是长连接双向帧，强行复用会污染 SSE/HAR 逻辑 |
 | 写入 | 单 writer goroutine + 有界队列 | 用户发送、心跳、关闭全部串行化，避免并发写帧 |
 | 消息存储 | JSONL spool + 内存摘要 | 不在内存保留大 payload；UI 虚拟化只读摘要，点击按需读全文 |
-| Snippets | 请求 `meta_json.ws.snippets` | 随请求落盘/Git 同步，零迁移；第一版不做全局库 |
+| Snippets | 全局 `<config>/snippets.json` + 标签 | 跨请求复用；标签区分 `ws`/`http`/`auth` 等场景；零 SQLite 迁移 |
 
 ## 3. 数据模型
 
@@ -54,18 +54,44 @@
     "enabled": true,
     "intervalMs": 30000,
     "payload": "{\"type\":\"ping\"}"
-  },
-  "snippets": [
-    {"id": "s1", "name": "auth", "payload": "{\"type\":\"auth\",\"token\":\"{{token}}\"}"},
-    {"id": "s2", "name": "subscribe", "payload": "{\"type\":\"subscribe\",\"room\":\"dev\"}"}
-  ]
+  }
 }
 ```
 
 - 所有字段可缺省；缺省使用默认值。
 - `method="WS"` 时 Body 区只读/隐藏；URL 使用 `ws://` 或 `wss://`。
 - Headers 中 `Sec-WebSocket-*`、`Upgrade`、`Connection`、`Host`、`Content-Length` 由握手层接管；用户写了也不透传。
-- `snippet` 只存文本；二进制后置。
+
+### 3.1 全局 Snippets
+
+Snippets 不属于单个请求，存 `<config>/snippets.json`：
+
+```json
+{
+  "version": 1,
+  "snippets": [
+    {
+      "id": "s1",
+      "name": "WS auth",
+      "payload": "{\"type\":\"auth\",\"token\":\"{{token}}\"}",
+      "tags": ["ws", "auth"],
+      "createdAt": 1760000000000,
+      "updatedAt": 1760000000000
+    },
+    {
+      "id": "s2",
+      "name": "SQL explain",
+      "payload": "EXPLAIN QUERY PLAN SELECT ...",
+      "tags": ["sql"]
+    }
+  ]
+}
+```
+
+- 标签自由文本，保存时 trim、去重、转小写；中文标签原样保留。
+- 同一份库供 WS / HTTP / GraphQL / SQL 等场景共用，标签只用于筛选，不做强类型。
+- 第一版本地保存、不进 Git；后续如需跨机器同步，增加加密的 `api-z/snippets.enc`，不改变文件内结构。
+- snippet 只存文本；二进制后置。
 
 ## 4. 分层与流程
 
@@ -179,14 +205,19 @@ func (s *WSSession) FramePayload(i int) ([]byte, error)
 
 ## 7. Snippets
 
-- 存 `meta_json.ws.snippets`；每个请求独立，复制请求会带走。
-- 每条：`id`、`name`、`payload`（文本）。
+- 全局库；WS 输入框默认筛选 `ws` 标签，用户可清空筛选看到全部。
+- 筛选规则：
+  - 选中多个标签时取交集（必须同时包含）。
+  - 名称/payload 做大小写不敏感的子串搜索。
+  - 标签栏显示每个标签的条目数；「全部」清除标签筛选。
+- 每条：`id`、`name`、`payload`、`tags`、时间戳。
 - UI：
-  - 输入框上方下拉选择 snippet；点击填入（默认替换当前内容，`Shift` 点击追加）。
-  - 「保存当前为 snippet」弹出名称输入；名称默认取首行/时间。
-  - snippet 管理：重命名、编辑 payload、删除、复制。
-- 第一版不做变量预览/占位符高亮；发送时沿用现有 `{{var}}` 替换。
-- 后续可升级为全局 snippet 库（从其他请求引用），不改变当前存储格式。
+  - 输入框上方 snippets 下拉：搜索框、标签 chips、条目列表；点击填入（默认替换当前内容，`Shift` 点击追加）。
+  - 「保存当前为 snippet」弹窗：名称、标签（默认带入当前筛选标签）、payload 预览。
+  - 管理弹窗：新增/编辑/删除/复制、批量重命名标签。
+- 复用：`app.Snippets` 负责读写，`ui.SnippetPicker` 作为通用组件；WS 先接入，HTTP Body/URL/Headers 后接入。
+- 第一版不做变量预览/占位符高亮；填入后沿用现有 `{{var}}` 替换。
+- 写入使用临时文件 + rename；损坏 JSON 时保留原文件并提示，不静默清空。
 
 ## 8. UI
 
@@ -194,7 +225,8 @@ func (s *WSSession) FramePayload(i int) ([]byte, error)
 
 - 方法下拉增加 `WS`；URL 自动接受 `ws/wss`，也接受 `http/https` 并转换。
 - Body 页签对 WS 显示“WebSocket 不使用请求 Body”；Header/Params/Auth 照常。
-- 新增「WS 设置」页签：子协议、压缩、Origin、握手超时、协议 Ping 间隔、应用心跳、snippets 管理。
+- 新增「WS 设置」页签：子协议、压缩、Origin、握手超时、协议 Ping 间隔、应用心跳。
+- 全局 Snippets 管理入口：设置或 snippets 弹窗内打开，WS/其他场景共用。
 
 响应区：
 
@@ -222,7 +254,9 @@ func (s *WSSession) FramePayload(i int) ([]byte, error)
 - `TestWSHeartbeat`：短间隔心跳计数/内容；关闭后停止；队列满丢弃。
 - `TestWSCloseOnce`：重复 Close、取消请求、reader/writer 退出。
 - `TestWSSpoolAndFrames`：JSONL 行数、摘要 preview 上限、按索引读全文。
-- `TestWSSnippets`：meta round-trip、保存/应用/删除。
+- `TestSnippetsStore`：全局文件 round-trip、损坏文件保护、标签规范化。
+- `TestSnippetFilter`：多标签交集、搜索、计数。
+- `TestWSSnippetPickerUI`：默认 ws 筛选、填入/追加、保存/删除。
 - `TestWSConnectionUI`（ui.Tester）：连接状态、消息列表、输入发送、snippet 填入、关闭。
 - 性能：1 万帧/10MB 文本，UI 只布局可见行；不重复解析全量。
 
@@ -231,7 +265,7 @@ func (s *WSSession) FramePayload(i int) ([]byte, error)
 1. `httpclient/ws.go` + 依赖 + 协议测试。
 2. `app/ws_settings.go`、`app/ws_session.go` + spool/heartbeat 测试。
 3. `ui` 连接/断开/消息列表/发送框，`method=WS` 路由。
-4. WS 设置页与 snippets。
+4. WS 设置页 + 全局 snippets（store/filter/picker）。
 5. 二进制保存、压缩、子协议、历史/过滤增强。
 6. 自动重连、Socket.IO 等按需求另开设计。
 
@@ -244,4 +278,4 @@ func (s *WSSession) FramePayload(i int) ([]byte, error)
 | 心跳误发真实服务 | 默认关闭应用心跳；设置页明确提示；日志标记 |
 | 代理/Cookie/TLS 不一致 | WS 握手复用现有 `http.Client`，不另建 transport |
 | 大 frame 内存 | 默认 16MB read limit；超限断连并报告 |
-| SQLite/meta 膨胀 | snippets 只存文本；日志只进本地 artifacts |
+| snippets 文件膨胀 | 只存文本；编辑器限制单条大小；保存前校验 JSON |
