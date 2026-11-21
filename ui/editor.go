@@ -50,13 +50,14 @@ type Editor struct {
 	mcpMsgList    ui.ListState
 	mcpMsgSplit   float32
 
-	StreamMode  int
-	RespTab     int
-	RawList     ui.ListState
-	ModelList   ui.ListState
-	AguiList    ui.ListState
-	RequestList ui.ListState
-	md          markdown.Options
+	StreamMode   int
+	ResponseWrap bool
+	RespTab      int
+	RawList      ui.ListState
+	ModelList    ui.ListState
+	AguiList     ui.ListState
+	RequestList  ui.ListState
+	md           markdown.Options
 
 	SelectedEvent int
 	EventSplit    float32
@@ -502,6 +503,9 @@ func (ed *Editor) send() {
 	ed.eventIdx = -1
 	ed.eventEd = nil
 	ed.jsonAutoSource = ""
+	ed.RawList.FollowEnd = true
+	ed.ModelList.FollowEnd = true
+	ed.AguiList.FollowEnd = true
 	ed.root.touchMRU(ed.ID)
 	sess := ed.root.session(ed.ID)
 	sess.Start(spec)

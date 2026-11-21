@@ -178,6 +178,17 @@ func (r *Root) handleShortcuts(c *ui.Context) {
 	if r.settingsOpen || r.dialogOpen || r.searchOpen || r.moveOpen || r.envOpen || r.recording != "" {
 		return
 	}
+	if c.Shortcut(ui.Alt, ui.KeyZ) && !c.FocusTakesText() {
+		if ed := r.activeEditor(); ed != nil {
+			ed.ResponseWrap = !ed.ResponseWrap
+			if ed.ResponseWrap {
+				r.status = "响应自动折行：开"
+			} else {
+				r.status = "响应自动折行：关"
+			}
+		}
+		return
+	}
 	for _, a := range keyActions {
 		mods, key, ok := parseChord(r.keymap[a.ID])
 		if !ok {

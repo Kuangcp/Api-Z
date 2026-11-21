@@ -311,8 +311,13 @@ func (ed *Editor) historyPane(c *ui.Context) {
 				if line == "" {
 					line = " "
 				}
-				ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
-					FontSize(ed.root.bodyTextSize(12)).SingleLine()
+				text := ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
+					FontSize(ed.root.bodyTextSize(12))
+				if ed.ResponseWrap {
+					text = text.Wrap()
+				} else {
+					text = text.SingleLine()
+				}
 			}).Grow(1)
 		case 2:
 			ui.List(c, &ed.histAguiList, len(ed.histAguiRows), func(i int) {
@@ -351,8 +356,13 @@ func (ed *Editor) historyRawView(c *ui.Context, resp *app.HARResponse) {
 			if line == "" {
 				line = " "
 			}
-			ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
-				FontSize(ed.root.bodyTextSize(12)).SingleLine()
+			text := ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
+				FontSize(ed.root.bodyTextSize(12))
+			if ed.ResponseWrap {
+				text = text.Wrap()
+			} else {
+				text = text.SingleLine()
+			}
 		}).Grow(1)
 	}
 	if resp.IsSSE && ed.histSelectedEvent >= 0 {
@@ -416,7 +426,9 @@ func (ed *Editor) rawView(c *ui.Context, sess *app.Session, snap app.SessionSnap
 	if snap.IsSSE && ed.SelectedEvent >= 0 {
 		ed.ensureEventEditor(sess, ed.SelectedEvent)
 	}
-	ed.RawList.FollowEnd = snap.Running
+	if snap.Running {
+		ed.RawList.FollowEnd = true
+	}
 	ui.Column(c).Fill().Children(func() {
 		list := func() {
 			ui.List(c, &ed.RawList, n, func(i int) {
@@ -442,8 +454,13 @@ func (ed *Editor) rawView(c *ui.Context, sess *app.Session, snap app.SessionSnap
 					})
 					return
 				}
-				ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
-					FontSize(ed.root.bodyTextSize(12)).SingleLine()
+				text := ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
+					FontSize(ed.root.bodyTextSize(12))
+				if ed.ResponseWrap {
+					text = text.Wrap()
+				} else {
+					text = text.SingleLine()
+				}
 			}).Grow(1).Children(func() {
 				if n == 0 {
 					msg := "等待响应…"
@@ -481,9 +498,19 @@ func (ed *Editor) sseLine(c *ui.Context, line string) {
 	case strings.HasPrefix(rest, "data:"):
 		payload := strings.TrimPrefix(rest, "data:")
 		payload = strings.TrimPrefix(payload, " ")
-		ui.Text(c, clipLine(payload, 4096)).Font(family).FontSize(size).SingleLine()
+		text := ui.Text(c, clipLine(payload, 4096)).Font(family).FontSize(size)
+		if ed.ResponseWrap {
+			text.Wrap().Grow(1)
+		} else {
+			text.SingleLine()
+		}
 	default:
-		ui.Text(c, clipLine(rest, 4096)).Font(family).FontSize(size).SingleLine()
+		text := ui.Text(c, clipLine(rest, 4096)).Font(family).FontSize(size)
+		if ed.ResponseWrap {
+			text.Wrap().Grow(1)
+		} else {
+			text.SingleLine()
+		}
 	}
 }
 
@@ -572,14 +599,21 @@ func (ed *Editor) modelView(c *ui.Context, snap app.SessionSnapshot) {
 		ui.Text(c, "没有可提取的模型文本（SSE 的 JSON delta）").Padding(12).TextColor(t.TextMuted)
 		return
 	}
-	ed.ModelList.FollowEnd = snap.Running
+	if snap.Running {
+		ed.ModelList.FollowEnd = true
+	}
 	ui.List(c, &ed.ModelList, len(ed.modelLines), func(i int) {
 		line := ed.modelLines[i]
 		if line == "" {
 			line = " "
 		}
-		ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
-			FontSize(ed.root.bodyTextSize(12)).SingleLine()
+		text := ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
+			FontSize(ed.root.bodyTextSize(12))
+		if ed.ResponseWrap {
+			text = text.Wrap()
+		} else {
+			text = text.SingleLine()
+		}
 	}).Grow(1)
 }
 
@@ -589,7 +623,9 @@ func (ed *Editor) aguiView(c *ui.Context, snap app.SessionSnapshot) {
 		ui.Text(c, "没有 AG-UI 事件（SSE 的 data 行需含 AG-UI type）").Padding(12).TextColor(t.TextMuted)
 		return
 	}
-	ed.AguiList.FollowEnd = snap.Running
+	if snap.Running {
+		ed.AguiList.FollowEnd = true
+	}
 	ui.List(c, &ed.AguiList, len(ed.aguiRows), func(i int) {
 		ed.aguiRow(c, ed.aguiRows[i], snap.Running)
 	}).Grow(1).Padding(10, 12).Gap(10)

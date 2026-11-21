@@ -317,6 +317,9 @@ func (ed *Editor) startMCPWithInfo(info app.MCPRequestConfig, sess app.MCPSessio
 	spec.ReadTimeout = time.Duration(readMS) * time.Millisecond
 	spec.RequestTimeout = time.Duration(totalMS) * time.Millisecond
 	ed.resetMCPResponse()
+	ed.RawList.FollowEnd = true
+	ed.ModelList.FollowEnd = true
+	ed.AguiList.FollowEnd = true
 	ed.root.mcpService.LogRaw(key, spec.Body)
 	ed.root.err = ""
 	ed.SelectedEvent = -1

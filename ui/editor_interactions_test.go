@@ -332,3 +332,21 @@ func TestAuthTokenVisibilityCopyAndCurl(t *testing.T) {
 		}
 	}
 }
+
+func TestResponseWrapShortcut(t *testing.T) {
+	_, ed, tt := openEditorTest(t, "", "")
+	tt.Frame()
+	if ed.ResponseWrap {
+		t.Fatal("wrap should default off")
+	}
+	tt.Key(ui.Alt, ui.KeyZ)
+	tt.Frame()
+	if !ed.ResponseWrap {
+		t.Fatal("Alt+Z did not enable response wrap")
+	}
+	tt.Key(ui.Alt, ui.KeyZ)
+	tt.Frame()
+	if ed.ResponseWrap {
+		t.Fatal("Alt+Z did not disable response wrap")
+	}
+}
