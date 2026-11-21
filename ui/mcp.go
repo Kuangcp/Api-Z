@@ -319,6 +319,7 @@ func (ed *Editor) startMCPWithInfo(info app.MCPRequestConfig, sess app.MCPSessio
 	ed.resetMCPResponse()
 	ed.AssertionResults = nil
 	ed.ExtractionResults = nil
+	ed.SchemaResult = app.SchemaValidation{}
 	ed.assertionSource = ""
 	ed.RawList.FollowEnd = true
 	ed.ModelList.FollowEnd = true

@@ -105,7 +105,7 @@ func (r *Root) nodeSettingsModal(c *ui.Context) {
 
 func (r *Root) nodeAuthEditor(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).Gap(8).Children(func() {
-		types := []string{"inherit", "noauth", "bearer", "basic", "apikey"}
+		types := []string{"inherit", "noauth", "bearer", "basic", "apikey", "jwt"}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "认证类型").Width(nodeSettingsLabelWidth).TextColor(t.TextMuted)
 			if ui.Select(c, &r.nodeSettingsAuth.Type, types).Label("认证类型").Width(220).Changed() {
@@ -132,6 +132,15 @@ func (r *Root) nodeAuthEditor(c *ui.Context, t *ui.Theme) {
 			authFieldInput(c, "用户名", "username", &r.nodeSettingsAuth.Basic, false)
 			authFieldInput(c, "密码", "password", &r.nodeSettingsAuth.Basic, true)
 			ui.Text(c, "发送时附加 Authorization: Basic base64(username:password)。").
+				FontSize(11).TextColor(t.TextMuted)
+		case "jwt":
+			authFieldInput(c, "Secret", "secret", &r.nodeSettingsAuth.JWT, true)
+			authFieldInput(c, "Issuer", "iss", &r.nodeSettingsAuth.JWT, false)
+			authFieldInput(c, "Subject", "sub", &r.nodeSettingsAuth.JWT, false)
+			authFieldInput(c, "Audience", "aud", &r.nodeSettingsAuth.JWT, false)
+			authFieldInput(c, "有效期（秒）", "expires", &r.nodeSettingsAuth.JWT, false)
+			authFieldInput(c, "附加 Claims JSON", "claims", &r.nodeSettingsAuth.JWT, false)
+			ui.Text(c, "发送时生成 HS256 JWT 并附加 Authorization: Bearer <token>。").
 				FontSize(11).TextColor(t.TextMuted)
 		case "apikey":
 			authFieldInput(c, "Key", "key", &r.nodeSettingsAuth.APIKey, false)

@@ -180,7 +180,8 @@ func assertionPathPlaceholder(source string) string {
 }
 
 func (ed *Editor) updateAssertionResults(sess *app.Session, snap app.SessionSnapshot) {
-	if !snap.Done || (len(ed.Assertions) == 0 && len(ed.Extractions) == 0) {
+	_, responseSchema := app.OpenAPIResponseSchema(ed.MetaJSON)
+	if !snap.Done || (len(ed.Assertions) == 0 && len(ed.Extractions) == 0 && responseSchema == nil) {
 		return
 	}
 	if ed.assertionSource == snap.SpoolPath {
@@ -190,17 +191,27 @@ func (ed *Editor) updateAssertionResults(sess *app.Session, snap app.SessionSnap
 	body := sess.CopyText()
 	ed.AssertionResults = app.EvaluateAssertions(ed.Assertions, snap.Status, snap.Headers, body, snap.DurationMS)
 	ed.ExtractionResults = app.EvaluateExtractions(ed.Extractions, snap.Status, snap.Headers, body, snap.DurationMS)
+	if responseSchema != nil {
+		ed.SchemaResult = app.ValidateJSONSchema(responseSchema, body)
+	} else {
+		ed.SchemaResult = app.SchemaValidation{}
+	}
+}
+
+func (ed *Editor) hasResponseSchema() bool {
+	_, schema := app.OpenAPIResponseSchema(ed.MetaJSON)
+	return schema != nil
 }
 
 func (ed *Editor) assertionResultsView(c *ui.Context) {
 	t := c.Theme()
-	if len(ed.Assertions) == 0 && len(ed.Extractions) == 0 {
-		ui.Text(c, "当前请求还没有断言或变量提取，可在请求区「断言」页添加。").
+	if len(ed.Assertions) == 0 && len(ed.Extractions) == 0 && !ed.hasResponseSchema() {
+		ui.Text(c, "当前请求还没有断言、变量提取或 OpenAPI 响应 schema。").
 			Padding(12).TextColor(t.TextMuted)
 		return
 	}
-	if len(ed.AssertionResults) == 0 && len(ed.ExtractionResults) == 0 {
-		ui.Text(c, "等待响应后评估断言与变量提取…").Padding(12).TextColor(t.TextMuted)
+	if len(ed.AssertionResults) == 0 && len(ed.ExtractionResults) == 0 && !ed.SchemaResult.Checked {
+		ui.Text(c, "等待响应后评估断言、变量提取与 schema…").Padding(12).TextColor(t.TextMuted)
 		return
 	}
 	passed := 0
@@ -214,6 +225,15 @@ func (ed *Editor) assertionResultsView(c *ui.Context) {
 			ui.Text(c, fmt.Sprintf("断言 %d / %d 通过", passed, len(ed.AssertionResults))).
 				FontSize(12).Bold().TextColor(assertionResultColor(t, passed == len(ed.AssertionResults)))
 		}
+		if ed.SchemaResult.Checked {
+			label := "Schema ✓"
+			color := t.Success
+			if !ed.SchemaResult.Pass {
+				label = fmt.Sprintf("Schema ✗ %d 项", len(ed.SchemaResult.Issues))
+				color = t.Danger
+			}
+			ui.Text(c, label).FontSize(11).TextColor(color)
+		}
 		if len(ed.ExtractionResults) > 0 {
 			failed := 0
 			for _, r := range ed.ExtractionResults {
@@ -226,6 +246,15 @@ func (ed *Editor) assertionResultsView(c *ui.Context) {
 		}
 	})
 	ui.Scroll(c).Grow(1).Children(func() {
+		if ed.SchemaResult.Checked && !ed.SchemaResult.Pass {
+			for _, issue := range ed.SchemaResult.Issues {
+				ui.Row(c).Gap(8).Padding(2, 4).Children(func() {
+					ui.Text(c, "✗").Font("monospace").FontSize(12).Bold().TextColor(t.Danger)
+					ui.Text(c, issue.Path).Font("monospace").FontSize(11).Width(180)
+					ui.Text(c, issue.Message).FontSize(11).TextColor(t.TextMuted).Grow(1)
+				})
+			}
+		}
 		for _, r := range ed.AssertionResults {
 			ui.Column(c).Gap(1).Padding(2, 4).Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -292,6 +321,9 @@ func assertionResultColor(t *ui.Theme, pass bool) ui.Color {
 }
 
 func (ed *Editor) assertionsAllPass() bool {
+	if ed.SchemaResult.Checked && !ed.SchemaResult.Pass {
+		return false
+	}
 	for _, r := range ed.AssertionResults {
 		if !r.Pass || r.Error != "" {
 			return false
@@ -301,16 +333,24 @@ func (ed *Editor) assertionsAllPass() bool {
 }
 
 func (ed *Editor) assertionSummary() string {
-	if len(ed.AssertionResults) == 0 {
-		return ""
+	var parts []string
+	if len(ed.AssertionResults) > 0 {
+		passed := 0
+		for _, r := range ed.AssertionResults {
+			if r.Pass {
+				passed++
+			}
+		}
+		parts = append(parts, fmt.Sprintf("断言 %d/%d", passed, len(ed.AssertionResults)))
 	}
-	passed := 0
-	for _, r := range ed.AssertionResults {
-		if r.Pass {
-			passed++
+	if ed.SchemaResult.Checked {
+		if ed.SchemaResult.Pass {
+			parts = append(parts, "Schema ✓")
+		} else {
+			parts = append(parts, fmt.Sprintf("Schema ✗ %d", len(ed.SchemaResult.Issues)))
 		}
 	}
-	return fmt.Sprintf("断言 %d/%d", passed, len(ed.AssertionResults))
+	return strings.Join(parts, " · ")
 }
 
 var _ = strings.TrimSpace

@@ -59,6 +59,8 @@ func (r *Root) requestSettings(c *ui.Context, t *ui.Theme) {
 			}
 		})
 		ui.Box(c).Height(1).Margin(8, 0).Background(t.Border)
+		r.proxySettings(c, t)
+		ui.Box(c).Height(1).Margin(8, 0).Background(t.Border)
 		r.cookieSettings(c, t)
 		if r.settingsErr != "" {
 			ui.Text(c, r.settingsErr).FontSize(11.5).TextColor(t.Danger)

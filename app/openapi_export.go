@@ -332,7 +332,7 @@ func openAPIExportSchema(v any) any {
 
 func openAPISecurityScheme(auth *Auth) (string, map[string]any) {
 	switch strings.ToLower(strings.TrimSpace(auth.Type)) {
-	case "bearer":
+	case "bearer", "jwt":
 		return "bearerAuth", map[string]any{"type": "http", "scheme": "bearer"}
 	case "basic":
 		return "basicAuth", map[string]any{"type": "http", "scheme": "basic"}

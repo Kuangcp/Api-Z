@@ -80,7 +80,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - **api-x 迁移只读**：`app.MigrateFromApiX` 先把 `collections.db`（及 `-wal`）复制到临时目录，再以 `mode=ro` 打开。**禁止直接打开源库**——SQLite 会创建 `-shm/-wal`，破坏“原目录不动”的承诺。
 - 迁移幂等：`schema_meta.migrated_from` 存在则跳过；目标库非空返回 `ErrDestinationNotEmpty`。
 - 源数据永不删除、永不修改；测试必须断言源库 hash 不变且无 sidecar。
-- 请求 `meta_json` 的 `auth` 语义与 api-x 一致（`inherit`/`noauth`/`bearer`/`basic`/`apikey`）。
+- 请求 `meta_json` 的 `auth` 语义与 api-x 一致（`inherit`/`noauth`/`bearer`/`basic`/`apikey`），并扩展 `jwt`（HS256，本地生成，不获取 OIDC 元数据）。
 - 新增持久化字段：先判断“删实体是否一起消失、是否按它查询”；结构化字段进 SQLite，瞬态进内存。
 
 ## HTTP 语义
@@ -90,7 +90,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - 环境替换：`{{name}}`，最多 32 轮（支持值里再含变量）；未知变量保留原文。
 - 环境颜色：`Environment.Color` 持久化在 environments.json；空值由 `app.EnvironmentColorHint` 按名称/tag 推断（prod 红、test 绿、local/dev 蓝），UI 用 `envTextColor` 映射到主题色。环境管理器颜色只改 draft，按「保存环境」落盘。
 - Auth 继承：request → 父 folder → collection，第一个非 `inherit` 生效（`app.Tree.EffectiveAuth`）。
-- HTTP Client 使用共享 Cookie jar，关闭应用时持久化到 `<config>/cookies.json`，设置→请求可查看/新增/编辑/删除/保存；不要自行拼接 Cookie 头，除非用户显式填写。传输层禁止 header：`Content-Length`/`Transfer-Encoding`/`Connection`/`Upgrade`/`Expect`；`Host` 单独设置。
+- HTTP Client 使用共享 Cookie jar，关闭应用时持久化到 `<config>/cookies.json`，设置→请求可查看/新增/编辑/删除/保存；代理配置持久化到 `<config>/proxy.json`，`httpclient.Client.SetProxyConfig` 用 atomic 状态，设置后对后续请求生效，支持 system/off/manual HTTP(S) 与简单 no_proxy，不支持 SOCKS；不要自行拼接 Cookie 头，除非用户显式填写。传输层禁止 header：`Content-Length`/`Transfer-Encoding`/`Connection`/`Upgrade`/`Expect`；`Host` 单独设置。
 - 超时：`request.json` 配 `readTimeoutMs`（等待响应头/首字节）与 `totalTimeoutMs`（完整交换）；`Editor.buildSpec` 注入 `Spec.ReadTimeout/RequestTimeout`，Session 首字节计时器取消未响应请求。默认均 120s，范围 1s–24h。
 - SSE 检测：`Content-Type: text/event-stream`，或首个 `data:`/`event:` 行；不用整包 JSON 解析来判断。
 - 解压：gzip / deflate / br；Go 自动 gzip 时看 `resp.Uncompressed`。
@@ -103,7 +103,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - 主题跟随系统；不要自行 SetTheme 覆盖桌面偏好。
 - 请求/响应默认左右 `ui.SplitPercent`（`Root.requestPercent`）；请求区在左、响应区在右。
 - Body 用 mygo `ui/editor`；`Multipart` 用 `ui/kv_editor.go` 的 Key/Value 表格，Value 以 `@` 开头表示本地文件，发送走 `app.BuildSpecE` 生成 `Spec.Multipart` 与 boundary，`httpclient` 通过 io.Pipe 流式上传并用 `UploadProgressHandler` 上报进度；cURL 导出用 `Spec.CurlBody` 的 `-F`；Request/HAR 用 `app.MultipartSummary` 展示 part 摘要，不读取文件内容；`无 Body` 时编辑器只读并 `.Disabled(true)`，正文保留但 `buildSpec` 不发送 body（JSON 高亮、行号、查找）。顶部「类型」选择会 upsert/remove Content-Type；JSON 提供格式化按钮。`表单` 用 `ui/kv_editor.go` 的 Key/Value 表格（无启用开关），文本模式存 URL-encoded body，发送前由 `app.NormalizeFormBody` 统一编码，避免把未编码值直接发出。Params 表格直接解析/写回 `ed.URL` 的 query（`app.ParseURLQuery` / `app.SetURLQuery`），地址栏始终保留完整 URL；禁用行只写入 `params_text`，发送时忽略。Headers 仍用文本/表格双模式：表格行带启用开关、增删与 `! ` 禁用语义，文本仍是唯一持久化格式。
-- 响应区三段：Raw / Model / AGUI；非 SSE 且 JSON 时提供 JSON 美化（只读 editor）。焦点不在文本输入/编辑器时，`Alt+Z` 切换 `Editor.ResponseWrap`，Raw/Model/历史 Model 按该状态 Wrap；SSE 流结束后保留 `FollowEnd`，避免末尾行被挡住。`Ctrl+F` 搜索当前响应/历史的 Raw 行并跳转；响应断言存 `meta_json.assertions`，变量提取存 `meta_json.extractions`；响应完成后自动评估并在工具栏/「断言」页展示，JSONPath 只用 `app` 内的小型 subset，不引入新依赖；JSON 响应提供文本/折叠树切换，树用 `ui.List` 虚拟化并按 5 万节点截断；树解析在后台 goroutine 完成，UI 只接收结果；TODO.md 的模块标题长期保留，完成事项只删对应条目行。
+- 响应区三段：Raw / Model / AGUI；非 SSE 且 JSON 时提供 JSON 美化（只读 editor）。焦点不在文本输入/编辑器时，`Alt+Z` 切换 `Editor.ResponseWrap`，Raw/Model/历史 Model 按该状态 Wrap；SSE 流结束后保留 `FollowEnd`，避免末尾行被挡住。`Ctrl+F` 搜索当前响应/历史的 Raw 行并跳转；请求用例存 `meta_json.cases`（方法/URL/Header/Params/Body/Auth），UI 在请求区「用例」页；响应断言存 `meta_json.assertions`，变量提取存 `meta_json.extractions`；响应完成后自动评估并在工具栏/「断言」页展示，JSONPath 只用 `app` 内的小型 subset，不引入新依赖；JSON 响应提供文本/折叠树切换，树用 `ui.List` 虚拟化并按 5 万节点截断；树解析在后台 goroutine 完成，UI 只接收结果；TODO.md 的模块标题长期保留，完成事项只删对应条目行。
 - SSE 的 Raw 在 payload 前显示小一号的 `HH:mm:ss.SSS`，不显示 `data:` 协议前缀；事件分隔空行仍写入 spool/HAR，但不加入显示行或历史 Raw 列表；`Session` 维护 `lineEvent`/`sseEvents` 映射，点击事件行选中整组行，JSON 事件在底部用只读高亮编辑器展示，高度由 `SplitVerticalPercent`（`Editor.EventSplit`）可拖动。
 - 请求编辑顶部使用发送图标，不提供独立「保存」「代码」按钮；手动保存只保留快捷键，代码导出从请求右键菜单进入。**不要恢复输入防抖自动保存**：编辑只在发送、切换 Request/Tab、关闭标签、关闭应用、OpenAPI 刷新前显式保存；`Editor.Dirty` 只用于提示与这些边界保存。
 - JSON 响应（`app.IsJSONContentType`、非 SSE/二进制、已完成）在 `Editor.maybeAutoOpenJSON` 中每个 spool 自动打开一次；用户手动关闭后同响应不再自动打开。
@@ -119,7 +119,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - cURL 解析走 `app/curl.go`（sh tokenizer、ANSI-C 引号、常见 flags；`-F/--form` 生成 Multipart body）；UI 在 `ui/curl.go`。标题栏 cURL 图标与树右键「解析 cURL」都直接读取剪贴板最新内容，目标是显式 collection/folder/request 或当前选中的 collection/folder；Request 右键用 `curlTargetForNode` 返回 afterID 插到该请求下方；标题栏入口若选中 Request，则用 `nextSiblingID` + `MoveNodeBefore` 插到该请求下方；无选中时落到当前集合根。cURL 解析失败只用 `c.Toast` 浮动提示，不再写底栏 `r.err`，避免重复。`-F/--form` 已支持，导出时使用 `-F`。
 - 图标用 Lucide 描线，集中放在 `ui/icons.go`，通过 `iconButton` / `iconButtonPlain` / `iconMenuButton` 使用；图标按钮必须有 `Label`（读屏）和 `Tooltip`，禁止手写零散 SVG。
 - 应用图标源文件 `assets/icon.svg`，`tools/genicon.sh` 用 rsvg-convert 生成 `icon-128/256/512.png`；`main.go` 嵌入 256 图标。不要手改 PNG。
-- OpenAPI 解析/合并/导出走 `app/openapi.go` + `app/openapi_store.go` + `app/openapi_export.go`：tag→folder、确定性 ID、`METHOD normalizePath` syncKey。刷新只 upsert，不删除；保留本地 URL/Headers/Params/Body/Auth，只更新 name/method/meta/folder/sort。导出生成 OpenAPI 3.1，保留方法/路径/query/header/body/auth，生成重复 path+method 时用后缀避免覆盖。文件夹 ID 不得跨集合复用。
+- OpenAPI 解析/合并/导出走 `app/openapi.go` + `app/openapi_store.go` + `app/openapi_export.go`：tag→folder、确定性 ID、`METHOD normalizePath` syncKey。刷新只 upsert，不删除；保留本地 URL/Headers/Params/Body/Auth，只更新 name/method/meta/folder/sort。导出生成 OpenAPI 3.1，保留方法/路径/query/header/body/auth，生成重复 path+method 时用后缀避免覆盖。导入时把 JSON requestBody schema 解析进 `meta_json.openapi.bodySchema/bodyContentType`，Body 区可切换 schema 表单；表单字段修改后写回正文。响应 schema 存 `openapi.responseSchema/responseContentType`，响应完成后由 `app.ValidateJSONSchema` 校验类型/必填/数组项/额外字段，结果进入断言页、CLI 与 JUnit。文件夹 ID 不得跨集合复用。
 - MCP 固定使用 `github.com/mark3labs/mcp-go` v1.6.0（协议/版本协商/session/catalog/stdio 交给库）；`mcp/session.go` 是边界适配，mcp-go 类型不得进入 SQLite/UI。集合 meta 的 `mcp` 存 endpoint/transport/protocol/resolvedVersion；请求 meta 的 `mcp` 存 kind/syncKey/method/name/uri/schema。catalog 走 `app.MergeMCPCatalog`，保留本地 body/headers/auth；MCP 请求 `method=MCP`，body 是完整 JSON-RPC 模板，发送走 `app.BuildMCPRequestSpec` 注入协议/会话头与 `_meta`，不能走普通 `method=MCP` 的 HTTP 请求；除 MCP 目录生成请求外，也允许手动 Request 填 endpoint/Headers/Body 并设为 MCP，mcp 会话按 request id 缓存。原始调用复用 `Session`/HAR；协议日志由 mcp-go transport 包装器采集，原始调用另记 send 帧；集合设置可改 endpoint/协议并重建会话；tools/prompts 使用 inputSchema 参数表单并与 JSON body 双向同步；MCP 响应默认走 `ui/mcp_response.go` 消息时间线（SSE 增量事件/非 SSE 完成后解析；`input_required` 标为“输入”并可编辑 inputResponses/requestState 重试），可切 Raw；resource templates 与 resources 共用 Resources 文件夹；stdio 暂不启动进程。
 - 请求树滚轮在 `treeWheelScroll` 中按 4 行走（Precise 触控板保留原生像素滚动）；`visibleRows` 必须走 `rowsSignature` 缓存，禁止每帧全量扫描所有 Request/重新排序；修改内存中的请求字段（如方法）后调用 `invalidateTreeRows`。请求名方法列固定 4 字符宽。
 - 树/列表选中、hover、空态要有明确视觉；破坏性操作必须二次确认（`ui/tree_actions.go` 的删除弹窗）。
@@ -163,9 +163,12 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - URL 输入用 `ui/url_input.go` 在 `{{var}}` 下绘制主题强调色底纹并用强调色重绘变量文字；仅在文本未超出输入框时绘制，光标位于变量内时跳过该变量，避免横向滚动/光标遮挡。
 - 主题：MyGo 每帧都会把 Context 主题重置为桌面默认，`applyTheme` 必须每帧 `SetTheme`，不能用 themeKey 跳过；themeKey 只用于 SetZoom 与原生窗口底色。
 - 变量补全：`TestFindVarPrefixInsert`（前后缀/光标）、`TestVariableAutocompleteUI` / `TestVariableAutocompleteTextArea`（弹出/点击插入）、`TestVariableAutocompleteBodyEditor`（编辑器 completion）。
+- 请求用例：`TestRequestCasesRoundTrip`、`TestEditorCasesSaveAndApply`、`TestRequestCasesUI`。
 - Cookie：`TestClientCookieJar`、`TestCookieManagerUI`。
+- 代理：`TestManualProxyRoutesRequest`、`TestProxyNoProxyBypass`、`TestSetProxyConfigValidation`、`TestProxySettingsUI`、`TestProxyPrefsRoundTrip`。
 - 设置：`TestChordParseFormat`、`TestResolveTheme`、`TestSettingsThemeAndKeymap`、`TestThemeResetsToSystem`。
-- OpenAPI：`TestParseOpenAPI`、`TestNormalizeOpenAPIPath`、`TestMergeOpenAPIPreservesLocalEdits`、`TestRefreshOpenAPICollection`、`TestOpenAPIExportBasic`、`TestOpenAPIImportAndRefreshUI`、`TestOpenAPIImportDialog`、`TestOpenAPIExportUI`。
+- OpenAPI：`TestParseOpenAPI`、`TestNormalizeOpenAPIPath`、`TestMergeOpenAPIPreservesLocalEdits`、`TestRefreshOpenAPICollection`、`TestOpenAPIExportBasic`、`TestOpenAPIImportAndRefreshUI`、`TestOpenAPIImportDialog`、`TestOpenAPIExportUI`、`TestOpenAPIRequestBodySchemaStored`、`TestOpenAPIBodySchemaFormUI`。
+- Schema：`TestValidateJSONSchema`、`TestRunCollectionResponseSchema`。
 - cURL：`TestParseCurlBasic`、`TestParseCurlAnsiCAndContinuation`、`TestParseCurlAuthCookieGet`、`TestParseCurlJSONMode`、`TestParseCurlErrors`、`TestCurlImportUI`、`TestCurlDialog`。
 - JSON 树：`TestJSONTreeResponseView`、`TestBuildJSONTreeTruncationLimit`。
 - 断言：`TestEvaluateAssertions`、`TestResponseAssertionsUI`。

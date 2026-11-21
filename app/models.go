@@ -110,6 +110,7 @@ type Auth struct {
 	APIKey []AuthProperty `json:"apikey,omitempty"`
 	Basic  []AuthProperty `json:"basic,omitempty"`
 	Bearer []AuthProperty `json:"bearer,omitempty"`
+	JWT    []AuthProperty `json:"jwt,omitempty"`
 }
 
 type AuthProperty struct {

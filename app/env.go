@@ -130,6 +130,12 @@ func ResolveAuth(auth Auth, vars map[string]string) []Header {
 	case "bearer":
 		token := ApplyVariables(auth.Property(auth.Bearer, "token"), vars)
 		return []Header{{Name: "Authorization", Value: "Bearer " + token}}
+	case "jwt":
+		token := jwtHS256(auth, vars)
+		if token == "" {
+			return nil
+		}
+		return []Header{{Name: "Authorization", Value: "Bearer " + token}}
 	case "apikey":
 		key := ApplyVariables(auth.Property(auth.APIKey, "key"), vars)
 		value := ApplyVariables(auth.Property(auth.APIKey, "value"), vars)

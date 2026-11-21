@@ -127,6 +127,11 @@ type Root struct {
 	sessionPath       string
 	recentPath        string
 	cookiePath        string
+	proxyPath         string
+	proxy             httpclient.ProxyConfig
+	proxyMode         int
+	proxyURL          string
+	proxyNoProxy      string
 	syncPath          string
 	syncPrefs         app.SyncPrefs
 	cookieDraft       []httpclient.CookieRecord
@@ -207,11 +212,18 @@ func NewRoot(paths app.Paths, store *app.Store, tree app.Tree, env app.EnvState)
 		sessionPath:      app.SessionPath(paths.ConfigDir),
 		recentPath:       app.RecentPath(paths.ConfigDir),
 		cookiePath:       app.CookiePath(paths.ConfigDir),
+		proxyPath:        app.ProxyPrefsPath(paths.ConfigDir),
 		syncPath:         app.SyncPrefsPath(paths.ConfigDir),
 		requestPrefsPath: app.RequestPrefsPath(paths.ConfigDir),
 		mcpService:       app.NewMCPService(),
 	}
 	r.client.RestoreCookies(app.LoadCookies(r.cookiePath))
+	r.proxy = app.LoadProxyPrefs(r.proxyPath)
+	if err := r.client.SetProxyConfig(r.proxy); err != nil {
+		r.proxy = httpclient.ProxyConfig{Mode: httpclient.ProxyModeSystem}
+		_ = r.client.SetProxyConfig(r.proxy)
+	}
+	r.applyProxyFields()
 	for _, c := range tree.Collections {
 		r.expanded["c:"+c.ID] = true
 	}

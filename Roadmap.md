@@ -220,12 +220,16 @@ api-z 使用自己的数据目录与 SQLite（WAL）：
 - 响应搜索：`Ctrl+F`、计数、循环跳转、高亮、JSON 命中自动展开、搜索时暂停自动滚底。
 - [x] SSE data 行本地时间戳、事件行高亮、JSON 事件底部详情面板与复制。
 - [x] 断言失败片段：JSONPath 命中值附近响应片段、Header 片段，CLI/JUnit 同步输出。
+- [x] 请求用例：同一 Request 保存多组方法/URL/Header/Params/Body/Auth。
+- [x] OpenAPI JSON requestBody schema 表单编辑（导入时保留 schema）。
+- [x] OpenAPI JSON 响应 schema 自动校验：类型/必填/数组项/额外字段，接入断言、CLI、JUnit。
+- [x] Auth：Bearer/Basic/API Key/HS256 JWT 生成。
 - [x] 响应搜索（`Ctrl+F` Raw/历史正文跳转）与 JSON 折叠树（文本/树切换、全部展开/收起、5 万节点上限）。
 
 第三批（请求语义与网络）：
 - [x] Body `表单` 使用 Key/Value 表格，发送时按 `application/x-www-form-urlencoded` 编码为 wire body。
 - [x] Multipart：文本/文件 part、文件选择器、MIME 猜测、cURL `-F` 导入/导出、大文件流式上传与进度、Postman formdata 双向。
-- 网络设置：读取首字节/完整请求超时、自动 Cookie jar（含持久化与清除入口，已完成）；连接超时、HTTP/1.1/2、HTTP/HTTPS 代理、bypass 正则待补。
+- 网络设置：读取首字节/完整请求超时、自动 Cookie jar（含持久化与清除入口，已完成）；连接超时、HTTP/1.1/2、SOCKS 代理、bypass CIDR 待补；HTTP/HTTPS 代理与简单 no_proxy 已完成。
 - 自定义 SSE 文本提取路径。
 - 集合/文件夹设置：Auth、OpenAPI 地址/根地址编辑（已完成）；颜色与继承待补。
 

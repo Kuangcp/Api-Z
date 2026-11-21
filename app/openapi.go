@@ -176,6 +176,12 @@ func openAPIOperationRequest(doc map[string]any, root *OpenAPIRoot, collectionID
 	headers = append(headers, headerLines...)
 	url := buildOpenAPIURL(baseURL, path, root)
 	meta := openAPIRequestMetaJSON(sourceURL, tag, method, path, operationID)
+	if ct, schema := openAPIJSONBodySchema(doc, op); schema != nil {
+		meta = attachOpenAPIBodySchema(meta, ct, schema)
+	}
+	if ct, schema := openAPIJSONResponseSchema(doc, op); schema != nil {
+		meta = attachOpenAPIResponseSchema(meta, ct, schema)
+	}
 	return PortableRequest{
 		ID:          openAPIDeterministicID("openapi:" + collectionID + ":request:" + openAPISyncKey(method, path)),
 		Name:        name,
@@ -220,6 +226,137 @@ func collectOpenAPIParameters(doc map[string]any, op map[string]any) []openAPIPa
 		out = append(out, openAPIParameter{Name: name, Location: loc, Example: example})
 	}
 	return out
+}
+
+// openAPIJSONBodySchema returns the first JSON request body schema with
+// nested $refs resolved, so the editor can build a form without the source
+// document.
+func openAPIJSONBodySchema(doc map[string]any, op map[string]any) (string, map[string]any) {
+	rawBody, _ := resolveOpenAPIRef(doc, op["requestBody"]).(map[string]any)
+	content, _ := rawBody["content"].(map[string]any)
+	for ct, raw := range content {
+		if !strings.Contains(strings.ToLower(ct), "json") {
+			continue
+		}
+		media, _ := raw.(map[string]any)
+		schema, _ := resolveOpenAPIRef(doc, media["schema"]).(map[string]any)
+		if schema == nil {
+			return ct, nil
+		}
+		resolved, _ := resolveOpenAPISchemaRefs(doc, schema, 0).(map[string]any)
+		return ct, resolved
+	}
+	return "", nil
+}
+
+func resolveOpenAPISchemaRefs(doc map[string]any, raw any, depth int) any {
+	if depth > 32 {
+		return raw
+	}
+	switch v := raw.(type) {
+	case map[string]any:
+		resolved, _ := resolveOpenAPIRef(doc, v).(map[string]any)
+		if resolved == nil {
+			resolved = v
+		}
+		out := make(map[string]any, len(resolved))
+		for k, child := range resolved {
+			out[k] = resolveOpenAPISchemaRefs(doc, child, depth+1)
+		}
+		return out
+	case []any:
+		out := make([]any, len(v))
+		for i, child := range v {
+			out[i] = resolveOpenAPISchemaRefs(doc, child, depth+1)
+		}
+		return out
+	default:
+		return raw
+	}
+}
+
+func attachOpenAPIBodySchema(metaJSON, contentType string, schema map[string]any) string {
+	var meta map[string]any
+	if json.Unmarshal([]byte(strings.TrimSpace(metaJSON)), &meta) != nil || meta == nil {
+		return metaJSON
+	}
+	openapi, _ := meta["openapi"].(map[string]any)
+	if openapi == nil {
+		openapi = map[string]any{}
+		meta["openapi"] = openapi
+	}
+	openapi["bodyContentType"] = contentType
+	openapi["bodySchema"] = schema
+	out, err := json.Marshal(meta)
+	if err != nil {
+		return metaJSON
+	}
+	return string(out)
+}
+
+func openAPIJSONResponseSchema(doc map[string]any, op map[string]any) (string, map[string]any) {
+	responses, _ := op["responses"].(map[string]any)
+	if len(responses) == 0 {
+		return "", nil
+	}
+	keys := make([]string, 0, len(responses))
+	for k := range responses {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		rank := func(k string) int {
+			switch strings.ToLower(k) {
+			case "200", "201", "202":
+				return 0
+			case "2xx":
+				return 1
+			case "default":
+				return 3
+			default:
+				return 2
+			}
+		}
+		if rank(keys[i]) != rank(keys[j]) {
+			return rank(keys[i]) < rank(keys[j])
+		}
+		return keys[i] < keys[j]
+	})
+	for _, code := range keys {
+		response, _ := resolveOpenAPIRef(doc, responses[code]).(map[string]any)
+		content, _ := response["content"].(map[string]any)
+		for ct, raw := range content {
+			if !strings.Contains(strings.ToLower(ct), "json") {
+				continue
+			}
+			media, _ := raw.(map[string]any)
+			schema, _ := resolveOpenAPIRef(doc, media["schema"]).(map[string]any)
+			if schema == nil {
+				return ct, nil
+			}
+			resolved, _ := resolveOpenAPISchemaRefs(doc, schema, 0).(map[string]any)
+			return ct, resolved
+		}
+	}
+	return "", nil
+}
+
+func attachOpenAPIResponseSchema(metaJSON, contentType string, schema map[string]any) string {
+	var meta map[string]any
+	if json.Unmarshal([]byte(strings.TrimSpace(metaJSON)), &meta) != nil || meta == nil {
+		return metaJSON
+	}
+	openapi, _ := meta["openapi"].(map[string]any)
+	if openapi == nil {
+		openapi = map[string]any{}
+		meta["openapi"] = openapi
+	}
+	openapi["responseContentType"] = contentType
+	openapi["responseSchema"] = schema
+	out, err := json.Marshal(meta)
+	if err != nil {
+		return metaJSON
+	}
+	return string(out)
 }
 
 func openAPIRequestBodyContentType(op map[string]any) string {

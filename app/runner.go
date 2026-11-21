@@ -18,6 +18,7 @@ type RunOptions struct {
 	EnvName    string
 	Timeout    time.Duration
 	MaxBody    int64
+	Proxy      httpclient.ProxyConfig
 }
 
 type RunReport struct {
@@ -43,6 +44,7 @@ type RunRequestResult struct {
 	Error       string             `json:"error,omitempty"`
 	Assertions  []AssertionResult  `json:"assertions,omitempty"`
 	Extractions []ExtractionResult `json:"extractions,omitempty"`
+	Schema      *SchemaValidation  `json:"schema,omitempty"`
 }
 
 func (r RunReport) OK() bool {
@@ -75,6 +77,9 @@ func RunCollection(ctx context.Context, store *Store, tree Tree, env EnvState, o
 		return report, errors.New("没有匹配的请求")
 	}
 	client := httpclient.NewClient()
+	if err := client.SetProxyConfig(opts.Proxy); err != nil {
+		return report, err
+	}
 	start := time.Now()
 	for _, req := range requests {
 		result := RunRequestResult{ID: req.ID, Name: req.Name, Method: req.Method, URL: req.URL}
@@ -116,6 +121,12 @@ func RunCollection(ctx context.Context, store *Store, tree Tree, env EnvState, o
 				extractionFailed = true
 			}
 		}
+		schemaFailed := false
+		if _, schema := OpenAPIResponseSchema(req.MetaJSON); schema != nil {
+			v := ValidateJSONSchema(schema, collector.body)
+			result.Schema = &v
+			schemaFailed = !v.Pass
+		}
 		failedAssertion := false
 		for _, a := range result.Assertions {
 			if !a.Pass || a.Error != "" {
@@ -123,7 +134,7 @@ func RunCollection(ctx context.Context, store *Store, tree Tree, env EnvState, o
 				break
 			}
 		}
-		if result.Error != "" || failedAssertion || extractionFailed {
+		if result.Error != "" || failedAssertion || extractionFailed || schemaFailed {
 			report.Failed++
 		} else {
 			report.Passed++

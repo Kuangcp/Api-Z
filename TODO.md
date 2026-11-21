@@ -19,11 +19,7 @@
 
 ## A. 近期可复用现有架构
 
-- OAuth2 / OIDC 授权码与客户端凭证、JWT 生成、Digest / NTLM、AWS SigV4、客户端证书。
-- 代理 UI：HTTP/HTTPS/SOCKS、bypass 规则、按环境启用；当前只有 `ProxyFromEnvironment`。
-- 接口用例：同一 Request 保存多组 Params/Headers/Body/Auth/断言，调试与 CLI 可选用例。
-- 响应 schema 自动校验：用 OpenAPI schema 对照响应结构，标出缺失/多余/类型错误。
-- OpenAPI 请求体表单编辑：schema → 表单，与 JSON 双向同步。
+- OAuth2 / OIDC 授权码与客户端凭证、Digest / NTLM、AWS SigV4、客户端证书。
 
 ## B. 中期自动化与协议
 

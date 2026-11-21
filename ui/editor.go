@@ -36,7 +36,13 @@ type Editor struct {
 	AssertionResults  []app.AssertionResult
 	Extractions       []app.Extraction
 	ExtractionResults []app.ExtractionResult
+	SchemaResult      app.SchemaValidation
 	assertionSource   string
+	Cases             []app.RequestCase
+	bodySchemaMode    bool
+	bodySchemaFields  []bodySchemaField
+	bodySchemaSource  string
+	bodySchemaErr     string
 
 	bodyEd   *editor.State
 	bodyVer  uint64
@@ -140,6 +146,7 @@ func NewEditor(root *Root, req app.Request) *Editor {
 		Auth:              app.ParseAuth(req.MetaJSON),
 		Assertions:        app.ParseAssertions(req.MetaJSON),
 		Extractions:       app.ParseExtractions(req.MetaJSON),
+		Cases:             app.ParseCases(req.MetaJSON),
 		authVisible:       map[string]bool{},
 		md:                markdown.Options{},
 		SelectedEvent:     -1,
@@ -179,6 +186,9 @@ func (ed *Editor) bodyState() *editor.State {
 }
 
 func (ed *Editor) syncBody() {
+	if ed.bodySchemaMode {
+		return
+	}
 	kind := inferBodyKind(ed.Headers)
 	if ed.bodyEd != nil && kind != bodyForm && kind != bodyMultipart {
 		ed.Body = ed.bodyEd.Buffer.String()
@@ -207,6 +217,7 @@ func (ed *Editor) snapshotRequest() (app.Request, uint64) {
 	meta := app.MergeAuth(ed.MetaJSON, ed.Auth)
 	meta = app.MergeAssertions(meta, ed.Assertions)
 	meta = app.MergeExtractions(meta, ed.Extractions)
+	meta = app.MergeCases(meta, ed.Cases)
 	req := app.Request{
 		ID:          ed.ID,
 		Name:        ed.Name,
@@ -262,7 +273,7 @@ func (ed *Editor) saveNow() error {
 func (ed *Editor) requestPane(c *ui.Context) {
 	ui.Column(c).Fill().Children(func() {
 		ed.requestHeader(c)
-		ui.Tabs(c, &ed.ReqTab, "Body", "Params", "Headers", "Auth", "断言")
+		ui.Tabs(c, &ed.ReqTab, "Body", "Params", "Headers", "Auth", "断言", "用例")
 		switch ed.ReqTab {
 		case 0:
 			if _, ok := app.MCPRequestInfo(ed.MetaJSON); ok {
@@ -272,6 +283,12 @@ func (ed *Editor) requestPane(c *ui.Context) {
 			ed.bodyToolbar(c)
 			kind := inferBodyKind(ed.Headers)
 			ed.ensureBodyKind(kind)
+			if kind == bodyJSON {
+				if _, schema := ed.openAPIBodySchema(); schema != nil && ed.bodySchemaMode {
+					ed.bodySchemaForm(c, schema)
+					break
+				}
+			}
 			if kind == bodyForm {
 				ed.root.kvEditor(c, ed, "body",
 					"每行 Key / Value；发送时按 application/x-www-form-urlencoded 编码。",
@@ -302,6 +319,8 @@ func (ed *Editor) requestPane(c *ui.Context) {
 			ed.authPane(c)
 		case 4:
 			ed.assertionsPane(c)
+		case 5:
+			ed.casesPane(c)
 		}
 	})
 }
@@ -367,7 +386,7 @@ func (ed *Editor) requestHeader(c *ui.Context) {
 
 func (ed *Editor) authPane(c *ui.Context) {
 	t := c.Theme()
-	types := []string{"inherit", "noauth", "bearer", "basic", "apikey"}
+	types := []string{"inherit", "noauth", "bearer", "basic", "apikey", "jwt"}
 	ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "认证类型").Width(140).TextColor(t.TextMuted)
@@ -397,6 +416,15 @@ func (ed *Editor) authPane(c *ui.Context) {
 			ed.authField(c, "用户名", "username", &ed.Auth.Basic, false)
 			ed.authField(c, "密码", "password", &ed.Auth.Basic, true)
 			ui.Text(c, "发送时附加 Authorization: Basic base64(username:password)。").
+				FontSize(11).TextColor(t.TextMuted)
+		case "jwt":
+			ed.authField(c, "Secret", "secret", &ed.Auth.JWT, true)
+			ed.authField(c, "Issuer", "iss", &ed.Auth.JWT, false)
+			ed.authField(c, "Subject", "sub", &ed.Auth.JWT, false)
+			ed.authField(c, "Audience", "aud", &ed.Auth.JWT, false)
+			ed.authField(c, "有效期（秒）", "expires", &ed.Auth.JWT, false)
+			ed.authField(c, "附加 Claims JSON", "claims", &ed.Auth.JWT, false)
+			ui.Text(c, "发送时生成 HS256 JWT 并附加 Authorization: Bearer <token>。").
 				FontSize(11).TextColor(t.TextMuted)
 		case "apikey":
 			ed.authField(c, "Key", "key", &ed.Auth.APIKey, false)
@@ -459,6 +487,8 @@ func authTypeLabel(typ string) string {
 		return "Basic Auth"
 	case "apikey":
 		return "API Key"
+	case "jwt":
+		return "JWT"
 	case "noauth":
 		return "无认证"
 	default:
@@ -558,6 +588,7 @@ func (ed *Editor) send() {
 	ed.AguiList.FollowEnd = true
 	ed.AssertionResults = nil
 	ed.ExtractionResults = nil
+	ed.SchemaResult = app.SchemaValidation{}
 	ed.assertionSource = ""
 	ed.root.touchMRU(ed.ID)
 	sess := ed.root.session(ed.ID)
@@ -599,6 +630,17 @@ func (ed *Editor) bodyToolbar(c *ui.Context) {
 			ed.Dirty = true
 		}
 		ui.Spacer(c)
+		if kind == bodyJSON {
+			if _, schema := ed.openAPIBodySchema(); schema != nil {
+				label := "Schema 表单"
+				if ed.bodySchemaMode {
+					label = "JSON 文本"
+				}
+				if ui.Button(c, label).Clicked() {
+					ed.toggleBodySchemaForm()
+				}
+			}
+		}
 		if kind == 1 {
 			if iconButtonPlain(c, iconFormat, "格式化 JSON").
 				Disabled(strings.TrimSpace(ed.bodyState().Buffer.String()) == "").Clicked() {

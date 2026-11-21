@@ -85,3 +85,28 @@ func TestOpenAPIExportBasic(t *testing.T) {
 		t.Fatalf("operation id missing: %s", data)
 	}
 }
+
+func TestOpenAPIRequestBodySchemaStored(t *testing.T) {
+	doc := `{"openapi":"3.1.0","info":{"title":"x","version":"1"},"paths":{"/users":{"post":{
+	  "requestBody":{"content":{"application/json":{"schema":{
+	    "type":"object","properties":{"name":{"type":"string"},"age":{"type":"integer"}}
+	  }}}},
+	  "responses":{"200":{"description":"ok","content":{"application/json":{"schema":{
+	    "type":"object","required":["id"],"properties":{"id":{"type":"integer"}}
+	  }}}}}
+	}}}}`
+	p, err := ParseOpenAPI(doc, "https://api.example.com/openapi.json", "Users", "c1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := p.Portable.Folders[0].Requests[0]
+	if !strings.Contains(req.MetaJSON, `"bodySchema"`) || !strings.Contains(req.MetaJSON, `"bodyContentType":"application/json"`) {
+		t.Fatalf("meta = %s", req.MetaJSON)
+	}
+	if !strings.Contains(req.MetaJSON, `"name":{"type":"string"}`) {
+		t.Fatalf("schema missing = %s", req.MetaJSON)
+	}
+	if !strings.Contains(req.MetaJSON, `"responseSchema"`) || !strings.Contains(req.MetaJSON, `"required":["id"]`) {
+		t.Fatalf("response schema missing = %s", req.MetaJSON)
+	}
+}

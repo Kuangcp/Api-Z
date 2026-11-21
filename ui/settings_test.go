@@ -408,3 +408,35 @@ func TestCookieManagerUI(t *testing.T) {
 		t.Fatalf("persisted cookies = %#v", got)
 	}
 }
+
+func TestProxySettingsUI(t *testing.T) {
+	paths := app.PathsAt(t.TempDir(), t.TempDir())
+	if err := paths.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	store, err := app.OpenStore(paths.DBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.settingsOpen = true
+	root.settingsTab = 2
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+	if !tt.HasText("网络代理") || !tt.HasText("保存代理") {
+		t.Fatalf("proxy settings not shown: %v", tt.Texts())
+	}
+	root.proxyMode = 2
+	root.proxyURL = "127.0.0.1:7890"
+	root.proxyNoProxy = "localhost"
+	root.saveProxySettings()
+	if root.settingsErr != "" {
+		t.Fatal(root.settingsErr)
+	}
+	got := app.LoadProxyPrefs(root.proxyPath)
+	if got.Mode != "manual" || got.URL != "127.0.0.1:7890" || got.NoProxy != "localhost" {
+		t.Fatalf("saved proxy = %#v", got)
+	}
+}

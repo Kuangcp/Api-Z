@@ -77,3 +77,34 @@ func TestRunCollectionExtractionVariables(t *testing.T) {
 		t.Fatalf("extractions = %#v", report.Requests[0].Extractions)
 	}
 }
+
+func TestRunCollectionResponseSchema(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"bad"}`))
+	}))
+	defer srv.Close()
+	paths := testPaths(t)
+	store, err := OpenStore(paths.DBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	cid, err := store.ImportPortableCollection(PortableCollection{Name: "Schema", Requests: []PortableRequest{{
+		Name: "Bad", Method: "GET", URL: srv.URL,
+		MetaJSON: `{"openapi":{"responseContentType":"application/json","responseSchema":{"type":"object","required":["id"],"properties":{"id":{"type":"integer"}}}}}`,
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree, _ := store.LoadTree()
+	env, _ := store.LoadEnvironments()
+	report, err := RunCollection(context.Background(), store, tree, env, RunOptions{Collection: cid})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Failed != 1 || len(report.Requests) != 1 || report.Requests[0].Schema == nil ||
+		report.Requests[0].Schema.Pass || len(report.Requests[0].Schema.Issues) == 0 {
+		t.Fatalf("report = %#v", report)
+	}
+}

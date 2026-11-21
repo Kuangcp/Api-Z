@@ -65,6 +65,7 @@ func runCLI(args []string) int {
 	env, _ := store.LoadEnvironments()
 	report, err := app.RunCollection(context.Background(), store, tree, env, app.RunOptions{
 		Collection: *collection, Request: *request, EnvName: *envName, Timeout: *timeout,
+		Proxy: app.LoadProxyPrefs(app.ProxyPrefsPath(paths.ConfigDir)),
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "run:", err)
@@ -141,6 +142,9 @@ func printRunReport(report app.RunReport) {
 }
 
 func checksPassed(r app.RunRequestResult) bool {
+	if r.Schema != nil && !r.Schema.Pass {
+		return false
+	}
 	for _, a := range r.Assertions {
 		if !a.Pass || a.Error != "" {
 			return false
@@ -212,6 +216,11 @@ func runFailureDetail(r app.RunRequestResult) string {
 			continue
 		}
 		fmt.Fprintf(&b, "extract %s %s -> %s: %s\n", e.Source, e.Path, e.Name, e.Error)
+	}
+	if r.Schema != nil && !r.Schema.Pass {
+		for _, issue := range r.Schema.Issues {
+			fmt.Fprintf(&b, "schema %s: %s\n", issue.Path, issue.Message)
+		}
 	}
 	return strings.TrimSpace(b.String())
 }

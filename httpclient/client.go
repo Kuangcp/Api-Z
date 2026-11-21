@@ -3,6 +3,7 @@ package httpclient
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/andybalholm/brotli"
@@ -161,15 +163,114 @@ func (j *persistentJar) clear() {
 	j.urls = map[string]*url.URL{}
 }
 
+// ProxyConfig controls the transport proxy. Mode is system, off or manual.
+type ProxyConfig struct {
+	Mode    string `json:"mode"`
+	URL     string `json:"url,omitempty"`
+	NoProxy string `json:"noProxy,omitempty"`
+}
+
+const (
+	ProxyModeSystem = "system"
+	ProxyModeOff    = "off"
+	ProxyModeManual = "manual"
+)
+
+type proxyState struct {
+	cfg ProxyConfig
+	url *url.URL
+}
+
 type Client struct {
-	hc  *http.Client
-	jar *persistentJar
+	hc    *http.Client
+	jar   *persistentJar
+	proxy atomic.Value // proxyState
+}
+
+func NormalizeProxyConfig(cfg ProxyConfig) ProxyConfig {
+	cfg.Mode = strings.ToLower(strings.TrimSpace(cfg.Mode))
+	if cfg.Mode == "" {
+		cfg.Mode = ProxyModeSystem
+	}
+	cfg.URL = strings.TrimSpace(cfg.URL)
+	cfg.NoProxy = strings.TrimSpace(cfg.NoProxy)
+	return cfg
+}
+
+// SetProxyConfig updates the proxy used by subsequent requests. Existing
+// in-flight requests keep the proxy they already selected.
+func (c *Client) SetProxyConfig(cfg ProxyConfig) error {
+	if c == nil {
+		return nil
+	}
+	cfg = NormalizeProxyConfig(cfg)
+	state := proxyState{cfg: cfg}
+	if cfg.Mode == ProxyModeManual {
+		raw := cfg.URL
+		if raw == "" {
+			return errors.New("手动代理地址不能为空")
+		}
+		if !strings.Contains(raw, "://") {
+			raw = "http://" + raw
+		}
+		u, err := url.Parse(raw)
+		if err != nil || u.Host == "" {
+			return errors.New("代理地址无效")
+		}
+		scheme := strings.ToLower(u.Scheme)
+		if scheme != "http" && scheme != "https" {
+			return errors.New("代理仅支持 http:// 或 https://")
+		}
+		cfg.URL = raw
+		state.cfg = cfg
+		state.url = u
+	}
+	c.proxy.Store(state)
+	return nil
+}
+
+func (c *Client) proxyForRequest(req *http.Request) (*url.URL, error) {
+	state, _ := c.proxy.Load().(proxyState)
+	switch state.cfg.Mode {
+	case ProxyModeOff:
+		return nil, nil
+	case ProxyModeManual:
+		if state.url == nil || bypassProxy(req.URL.Hostname(), state.cfg.NoProxy) {
+			return nil, nil
+		}
+		return state.url, nil
+	default:
+		return http.ProxyFromEnvironment(req)
+	}
+}
+
+func bypassProxy(host, noProxy string) bool {
+	host = strings.ToLower(strings.TrimSpace(host))
+	if host == "" {
+		return false
+	}
+	for _, raw := range strings.FieldsFunc(noProxy, func(r rune) bool { return r == ',' || r == ' ' || r == ';' }) {
+		rule := strings.ToLower(strings.TrimSpace(raw))
+		if rule == "" {
+			continue
+		}
+		if rule == "*" {
+			return true
+		}
+		rule = strings.TrimPrefix(rule, ".")
+		if host == rule || strings.HasSuffix(host, "."+rule) {
+			return true
+		}
+	}
+	return false
 }
 
 func NewClient() *Client {
 	jar := newPersistentJar()
+	c := &Client{jar: jar}
+	_ = c.SetProxyConfig(ProxyConfig{Mode: ProxyModeSystem})
 	transport := &http.Transport{
-		Proxy: http.ProxyFromEnvironment,
+		Proxy: c.proxyForRequest,
 		DialContext: (&net.Dialer{
 			Timeout:   10 * time.Second,
 			KeepAlive: 30 * time.Second,
@@ -194,7 +295,8 @@ func NewClient() *Client {
 			return nil
 		},
 	}
-	return &Client{hc: hc, jar: jar}
+	c.hc = hc
+	return c
 }
 
 func (c *Client) SnapshotCookies() []CookieRecord {

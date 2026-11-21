@@ -69,3 +69,31 @@ func TestSaveWhenSwitchingRequest(t *testing.T) {
 		t.Fatalf("saved previous request = %#v, %v, %v", got, ok, err)
 	}
 }
+
+func TestEditorCasesSaveAndApply(t *testing.T) {
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("Demo")
+	rid, _ := store.CreateRequest(cid, "", "Echo")
+	_ = store.SaveRequest(app.Request{ID: rid, Name: "Echo", Method: "GET", URL: "https://example.com/a"})
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.openRequest(rid)
+	ed := root.tabs[0]
+	ed.URL = "https://example.com/b"
+	ed.Headers = "X-Test: 1"
+	ed.Cases = append(ed.Cases, ed.captureCase("alt"))
+	ed.Dirty = true
+	if err := ed.saveNow(); err != nil {
+		t.Fatal(err)
+	}
+	got, _, _ := store.GetRequest(rid)
+	cases := app.ParseCases(got.MetaJSON)
+	if len(cases) != 1 || cases[0].Name != "alt" || cases[0].URL != "https://example.com/b" {
+		t.Fatalf("cases = %#v", cases)
+	}
+	ed.URL = "https://example.com/c"
+	ed.applyCase(cases[0])
+	if ed.URL != "https://example.com/b" || ed.Headers != "X-Test: 1" || !ed.Dirty {
+		t.Fatalf("applied editor = %#v", ed)
+	}
+}
