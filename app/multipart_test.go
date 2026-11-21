@@ -44,6 +44,14 @@ func TestBuildSpecMultipart(t *testing.T) {
 	if strings.Contains(curl, "multipart/form-data; boundary=") {
 		t.Fatalf("curl leaked generated boundary: %s", curl)
 	}
+	summary := MultipartSummary(spec)
+	if !strings.Contains(summary, `name="name"`) || !strings.Contains(summary, `filename="hello.txt"`) ||
+		!strings.Contains(summary, "[file: "+path+", 12 B]") {
+		t.Fatalf("summary = %s", summary)
+	}
+	if raw := FormatHTTP(spec); !strings.Contains(raw, "boundary=") || !strings.Contains(raw, "hello.txt") {
+		t.Fatalf("raw = %s", raw)
+	}
 }
 
 func TestBuildSpecMultipartMissingFile(t *testing.T) {

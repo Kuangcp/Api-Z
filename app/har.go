@@ -124,6 +124,10 @@ func WriteHAR(path string, in HARInput) error {
 			}
 		}
 	}
+	requestBody := string(in.Spec.Body)
+	if len(in.Spec.Multipart) > 0 {
+		requestBody = MultipartSummary(in.Spec)
+	}
 	reqHeaders := make([]harNameValue, 0, len(in.Spec.Headers))
 	fullHeaders := make([]string, 0, len(in.Spec.Headers))
 	for _, h := range in.Spec.Headers {
@@ -158,7 +162,7 @@ func WriteHAR(path string, in HARInput) error {
 			Cancelled:              in.Cancelled,
 			ResponseSSEEventCount:  eventText(in.EventCount),
 			RequestHeadersFullText: strings.Join(fullHeaders, "\n"),
-			RequestBodyText:        string(in.Spec.Body),
+			RequestBodyText:        requestBody,
 			TTFTText:               formatOptionalMS(in.TTFTMS),
 			TPOTText:               formatOptionalMS(in.TPOTMS),
 		},
@@ -207,7 +211,11 @@ func WriteHAR(path string, in HARInput) error {
 }
 
 func postData(spec httpclient.Spec) *harPostData {
-	if len(spec.Body) == 0 {
+	body := string(spec.Body)
+	if len(spec.Multipart) > 0 {
+		body = MultipartSummary(spec)
+	}
+	if body == "" {
 		return nil
 	}
 	ct := ""
@@ -217,7 +225,7 @@ func postData(spec httpclient.Spec) *harPostData {
 			break
 		}
 	}
-	return &harPostData{MimeType: ct, Text: string(spec.Body)}
+	return &harPostData{MimeType: ct, Text: body}
 }
 
 func formatDurationMS(ms int64) string {

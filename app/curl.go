@@ -452,7 +452,11 @@ func FormatHTTP(spec httpclient.Spec) string {
 		b.WriteByte('\n')
 	}
 	b.WriteByte('\n')
-	b.Write(spec.Body)
+	if len(spec.Multipart) > 0 {
+		b.WriteString(MultipartSummary(spec))
+	} else {
+		b.Write(spec.Body)
+	}
 	return b.String()
 }
 

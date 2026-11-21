@@ -113,6 +113,6 @@ main.go -> ui -> app -> httpclient
 ## 已知限制
 
 - 原始超长行（>4096 字节）只显示截断，复制仍为全文。
-- 暂无：代理 UI、MCP stdio/旧 HTTP+SSE/OAuth、工作流/压测、OpenAPI 请求体表单编辑；Multipart 文件通过流式 part 上传；跨机器同步不会携带本地文件。
+- 暂无：代理 UI、MCP stdio/旧 HTTP+SSE/OAuth、工作流/压测、OpenAPI 请求体表单编辑；Multipart 文件通过流式 part 上传；Request/HAR 显示 parts 摘要而不是二进制；跨机器同步不会携带本地文件。
 - AG-UI 的 `MESSAGES_SNAPSHOT` 只做基础还原；复杂 UI 组件（如自定义 interrupt UI）尚未渲染。
 - 历史回看只读 HAR，不支持重新执行。

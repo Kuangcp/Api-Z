@@ -78,6 +78,41 @@ func multipartBoundary() string {
 	return "----ApiZ" + hex.EncodeToString(b[:])
 }
 
+// MultipartSummary renders a readable, non-binary snapshot of multipart
+// parts for the Request tab and HAR history. File contents stay on disk.
+func MultipartSummary(spec httpclient.Spec) string {
+	boundary := spec.MultipartBoundary
+	if boundary == "" {
+		boundary = "----ApiZMultipart"
+	}
+	var b strings.Builder
+	for _, part := range spec.Multipart {
+		b.WriteString("--")
+		b.WriteString(boundary)
+		b.WriteByte('\n')
+		if part.FilePath == "" {
+			fmt.Fprintf(&b, "Content-Disposition: form-data; name=%q\n\n", part.Name)
+			b.WriteString(part.Value)
+			b.WriteString("\n")
+			continue
+		}
+		name := part.FileName
+		if name == "" {
+			name = filepath.Base(part.FilePath)
+		}
+		fmt.Fprintf(&b, "Content-Disposition: form-data; name=%q; filename=%q\n", part.Name, name)
+		ct := part.ContentType
+		if ct == "" {
+			ct = "application/octet-stream"
+		}
+		fmt.Fprintf(&b, "Content-Type: %s\n\n[file: %s, %s]\n", ct, part.FilePath, FormatBytes(part.Size))
+	}
+	b.WriteString("--")
+	b.WriteString(boundary)
+	b.WriteString("--\n")
+	return b.String()
+}
+
 func replaceHeader(headers []Header, name, value string) []Header {
 	out := headers[:0]
 	replaced := false
