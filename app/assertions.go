@@ -17,9 +17,10 @@ type Assertion struct {
 
 type AssertionResult struct {
 	Assertion
-	Pass   bool
-	Actual string
-	Error  string
+	Pass    bool
+	Actual  string
+	Error   string
+	Snippet string
 }
 
 func ParseAssertions(metaJSON string) []Assertion {
@@ -58,9 +59,14 @@ func EvaluateAssertions(assertions []Assertion, status int, headers []string, bo
 		}
 		result := AssertionResult{Assertion: a}
 		actual, found := assertionActual(a, status, headerText, body, durationMS)
+		snippetSource := body
+		if strings.EqualFold(a.Source, "header") {
+			snippetSource = headerText
+		}
 		result.Actual = actual
 		if !found && a.Op != "exists" {
 			result.Error = "目标不存在"
+			result.Snippet = assertionFailureSnippet(a, snippetSource, "")
 			out = append(out, result)
 			continue
 		}
@@ -69,6 +75,9 @@ func EvaluateAssertions(assertions []Assertion, status int, headers []string, bo
 			result.Error = err.Error()
 		} else {
 			result.Pass = pass
+		}
+		if result.Error != "" || !result.Pass {
+			result.Snippet = assertionFailureSnippet(a, snippetSource, actual)
 		}
 		out = append(out, result)
 	}
@@ -97,6 +106,69 @@ func assertionActual(a Assertion, status int, headers, body string, durationMS i
 	default:
 		return "", false
 	}
+}
+
+// assertionFailureSnippet returns a bounded response fragment around the
+// matched value. JSONPath/body values are located by their serialized form;
+// escaped strings or missing targets fall back to the body prefix.
+func assertionFailureSnippet(a Assertion, body, actual string) string {
+	const radius = 90
+	source := strings.ToLower(strings.TrimSpace(a.Source))
+	if source == "header" {
+		for _, line := range strings.Split(body, "\n") {
+			if strings.Contains(strings.ToLower(line), strings.ToLower(strings.TrimSpace(a.Path))) {
+				return truncateUTF8(strings.TrimSpace(line), 240)
+			}
+		}
+		return ""
+	}
+	if source != "body" && source != "jsonpath" {
+		return ""
+	}
+	body = strings.TrimSpace(body)
+	if body == "" {
+		return ""
+	}
+	idx := 0
+	if actual != "" {
+		if found := strings.Index(body, actual); found >= 0 {
+			idx = found
+		}
+	}
+	start := idx - radius
+	if start < 0 {
+		start = 0
+	}
+	end := idx + len(actual) + radius
+	if end > len(body) {
+		end = len(body)
+	}
+	for start > 0 && start < len(body) && body[start]&0xc0 == 0x80 {
+		start--
+	}
+	for end < len(body) && body[end]&0xc0 == 0x80 {
+		end--
+	}
+	snippet := body[start:end]
+	snippet = strings.ToValidUTF8(snippet, "\uFFFD")
+	if start > 0 {
+		snippet = "…" + snippet
+	}
+	if end < len(body) {
+		snippet += "…"
+	}
+	return truncateUTF8(snippet, 280)
+}
+
+func truncateUTF8(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	cut := max
+	for cut > 0 && s[cut]&0xc0 == 0x80 {
+		cut--
+	}
+	return s[:cut] + "…"
 }
 
 func compareAssertion(a Assertion, actual string, found bool) (bool, error) {

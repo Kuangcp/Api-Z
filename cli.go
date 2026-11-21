@@ -203,6 +203,9 @@ func runFailureDetail(r app.RunRequestResult) string {
 			msg = "expected " + a.Value + ", actual " + a.Actual
 		}
 		fmt.Fprintf(&b, "assertion %s %s %s: %s\n", a.Source, a.Path, a.Op, msg)
+		if a.Snippet != "" {
+			fmt.Fprintf(&b, "  snippet: %s\n", a.Snippet)
+		}
 	}
 	for _, e := range r.Extractions {
 		if e.Found && e.Error == "" {

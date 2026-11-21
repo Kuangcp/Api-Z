@@ -244,6 +244,10 @@ func (ed *Editor) assertionResultsView(c *ui.Context) {
 					ui.Text(c, "实际: "+clipLine(r.Actual, 300)).Font("monospace").FontSize(10.5).
 						TextColor(t.TextMuted).PaddingStart(20).SingleLine()
 				}
+				if r.Snippet != "" && (r.Error != "" || !r.Pass) {
+					ui.Text(c, "片段: "+r.Snippet).Font("monospace").FontSize(10.5).
+						TextColor(t.TextMuted).PaddingStart(20)
+				}
 			})
 		}
 		if len(ed.ExtractionResults) > 0 {
