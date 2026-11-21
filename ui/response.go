@@ -45,6 +45,7 @@ func (ed *Editor) responsePane(c *ui.Context) {
 		ed.jsonSource = ""
 	}
 	isMCP := mcpRequestIsMCP(ed)
+	ed.updateAssertionResults(sess, snap)
 	if !isMCP {
 		ed.maybeAutoOpenJSON(sess, snap)
 	}
@@ -63,6 +64,9 @@ func (ed *Editor) responsePane(c *ui.Context) {
 			return
 		case 2:
 			ed.responseRequest(c, sess)
+			return
+		case 3:
+			ed.assertionResultsView(c)
 			return
 		}
 		if isMCP {
@@ -128,6 +132,9 @@ func (ed *Editor) responseToolbar(c *ui.Context, sess *app.Session, snap app.Ses
 			ui.Text(c, fmt.Sprintf("↑ %s / %s", app.FormatBytes(snap.UploadBytes), app.FormatBytes(snap.UploadTotal))).
 				FontSize(11).TextColor(t.TextMuted)
 		}
+		if summary := ed.assertionSummary(); summary != "" {
+			ui.Text(c, summary).FontSize(11).Bold().TextColor(assertionResultColor(t, ed.assertionsAllPass()))
+		}
 		if snap.Cancelled {
 			ui.Text(c, "已取消").FontSize(11).TextColor(t.Warning)
 		}
@@ -176,7 +183,7 @@ func (ed *Editor) responseToolbar(c *ui.Context, sess *app.Session, snap app.Ses
 
 func (ed *Editor) responseTabs(c *ui.Context, sess *app.Session, snap app.SessionSnapshot) {
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Tabs(c, &ed.RespTab, "Body", "Headers", "Request")
+		ui.Tabs(c, &ed.RespTab, "Body", "Headers", "Request", "断言")
 		ui.Spacer(c)
 		if ed.RespTab == 0 {
 			if mcpRequestIsMCP(ed) {
@@ -216,6 +223,9 @@ func (ed *Editor) openHistory(path string) {
 		return
 	}
 	ed.hist = &resp
+	if ed.RespTab > 2 {
+		ed.RespTab = 0
+	}
 	body := strings.TrimSuffix(resp.Body, "\n")
 	if body == "" {
 		ed.histLines = []string{"（正文未保存，或超过 64MiB）"}
@@ -286,7 +296,7 @@ func (ed *Editor) historyPane(c *ui.Context) {
 			}
 		})
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Tabs(c, &ed.RespTab, "Body", "Headers", "Request")
+			ui.Tabs(c, &ed.RespTab, "Body", "Headers", "Request", "断言")
 			ui.Spacer(c)
 			if ed.RespTab == 0 && ed.histStreamMode == 0 && iconButton(c, iconFormat, "JSON").Clicked() {
 				if ed.histJSONEd == nil {

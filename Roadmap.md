@@ -244,7 +244,7 @@ api-z 使用自己的数据目录与 SQLite（WAL）：
 
 ### P7 按需
 
-- 工作流/断言/变量提取、压测。
+- 工作流/变量提取、断言 CLI runner、压测。
 
 ## 7. 风险与对策
 
@@ -302,6 +302,7 @@ go run . -migrate -api-x-home ~/.local/share/api-x -data-dir /tmp/api-z-smoke
 - [x] P6 第四批（部分）：环境选择器语义色与手动颜色配置
 - [x] P6 第五批（部分）：请求日志、goroutine/UI panic 兜底与堆栈记录
 - [x] P6 第五批（部分）：请求树与请求/响应 Body 独立字体/字号
+- [x] 响应断言：状态码/Header/Body/JSONPath/耗时，eq/ne/contains/regex/gt/lt/exists
 - [x] P6 互操作：Git 同步（共享仓库 api-z/ 目录、明文集合结构 + 加密设置/每请求文件 + 加密环境、clone/pull/merge/push、密文复用）
 - [x] UI 修复：主题切换每帧重设、URL 变量强调色高亮、编辑器 Tab 方法/名称间距
 

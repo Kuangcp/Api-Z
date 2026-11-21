@@ -32,6 +32,10 @@ type Editor struct {
 	Dirty  bool
 	ReqTab int
 
+	Assertions       []app.Assertion
+	AssertionResults []app.AssertionResult
+	assertionSource  string
+
 	bodyEd   *editor.State
 	bodyVer  uint64
 	bodyKind int
@@ -132,6 +136,7 @@ func NewEditor(root *Root, req app.Request) *Editor {
 		Body:              req.BodyText,
 		MetaJSON:          req.MetaJSON,
 		Auth:              app.ParseAuth(req.MetaJSON),
+		Assertions:        app.ParseAssertions(req.MetaJSON),
 		authVisible:       map[string]bool{},
 		md:                markdown.Options{},
 		SelectedEvent:     -1,
@@ -197,6 +202,7 @@ func (ed *Editor) ensureBodyKind(kind int) {
 func (ed *Editor) snapshotRequest() (app.Request, uint64) {
 	ed.syncBody()
 	meta := app.MergeAuth(ed.MetaJSON, ed.Auth)
+	meta = app.MergeAssertions(meta, ed.Assertions)
 	req := app.Request{
 		ID:          ed.ID,
 		Name:        ed.Name,
@@ -252,7 +258,7 @@ func (ed *Editor) saveNow() error {
 func (ed *Editor) requestPane(c *ui.Context) {
 	ui.Column(c).Fill().Children(func() {
 		ed.requestHeader(c)
-		ui.Tabs(c, &ed.ReqTab, "Body", "Params", "Headers", "Auth")
+		ui.Tabs(c, &ed.ReqTab, "Body", "Params", "Headers", "Auth", "断言")
 		switch ed.ReqTab {
 		case 0:
 			if _, ok := app.MCPRequestInfo(ed.MetaJSON); ok {
@@ -290,6 +296,8 @@ func (ed *Editor) requestPane(c *ui.Context) {
 			ed.root.kvEditor(c, ed, "headers", "每行 Name: Value；`! ` 前缀只编辑不发送。", &ed.Headers, &ed.headersKV)
 		case 3:
 			ed.authPane(c)
+		case 4:
+			ed.assertionsPane(c)
 		}
 	})
 }
@@ -544,6 +552,8 @@ func (ed *Editor) send() {
 	ed.RawList.FollowEnd = true
 	ed.ModelList.FollowEnd = true
 	ed.AguiList.FollowEnd = true
+	ed.AssertionResults = nil
+	ed.assertionSource = ""
 	ed.root.touchMRU(ed.ID)
 	sess := ed.root.session(ed.ID)
 	sess.Start(spec)
