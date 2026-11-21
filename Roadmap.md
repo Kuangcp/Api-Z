@@ -35,7 +35,7 @@ Go + mygo 的价值不是“语言更快”，而是让正确的数据通路更�
 | mygo 版本 | 固定 **v0.8.3**；需要时向上游提 PR |
 | 界面语言 | 中文；不做 i18n |
 | 打包 | `go build` 单文件；安装器按需，不进 MVP |
-| 数据源 | HTTP / SSE；MCP 在其后；WebSocket 暂不做 |
+| 数据源 | HTTP / SSE / MCP；WebSocket 设计完成（`docs/websocket-design.md`），待实现 |
 
 ## 3. 非目标（本 Roadmap 内）
 
@@ -251,6 +251,7 @@ api-z 使用自己的数据目录与 SQLite（WAL）：
 ### P7 按需
 
 - [x] 断言 CLI runner（`api-z run`，JSON/JUnit 报告、环境/单请求筛选、退出码、响应变量提取）。
+- [ ] WebSocket 调试（连接/文本收发/心跳/snippets，见 `docs/websocket-design.md`）。
 - 工作流/变量提取、压测。
 
 ## 7. 风险与对策
