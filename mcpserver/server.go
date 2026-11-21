@@ -22,6 +22,7 @@ type Options struct {
 	Paths       app.Paths
 	Config      Config
 	OpenRequest func(context.Context, string) error
+	SendRequest app.MCPSendFunc
 }
 
 type Server struct {
@@ -31,6 +32,7 @@ type Server struct {
 	mcp         *mcpgo.MCPServer
 	stream      *mcpgo.StreamableHTTPServer
 	openRequest func(context.Context, string) error
+	sendViaUI   app.MCPSendFunc
 	sendSem     chan struct{}
 
 	mu       sync.Mutex
@@ -42,7 +44,7 @@ type Server struct {
 
 func New(opts Options) *Server {
 	cfg := NormalizeConfig(opts.Config)
-	s := &Server{store: opts.Store, paths: opts.Paths, cfg: cfg, openRequest: opts.OpenRequest}
+	s := &Server{store: opts.Store, paths: opts.Paths, cfg: cfg, openRequest: opts.OpenRequest, sendViaUI: opts.SendRequest}
 	if cfg.Limits.MaxConcurrentSends > 0 {
 		s.sendSem = make(chan struct{}, cfg.Limits.MaxConcurrentSends)
 	}

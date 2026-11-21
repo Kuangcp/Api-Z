@@ -64,5 +64,4 @@
 设计：`docs/mcp-server-design.md`。目标：AI 通过 Streamable HTTP 读取并操作 api-z，默认只读、回环绑定、Bearer token。
 
 - 第二版：write 工具（create/update request/collection/environment）、WS/MCP 发送、UI 审批（elicitation）、审计查看页。
-- 第一版 send_request 为 headless，未把结果自动展示在当前 UI 响应区；如需 AI 操作可见，接 Control 接口。
 - 增加开放非回环监听时的显式风险确认；当前只允许 127.0.0.1/localhost/::1。

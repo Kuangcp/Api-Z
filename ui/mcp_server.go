@@ -3,10 +3,12 @@ package ui
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
+	"api-z/app"
 	"api-z/mcpserver"
 )
 
@@ -110,7 +112,8 @@ func (r *Root) startMCPServer() error {
 		return err
 	}
 	cfg := mcpserver.NormalizeConfig(r.mcpCfg)
-	srv := mcpserver.New(mcpserver.Options{Store: r.store, Paths: r.paths, Config: cfg, OpenRequest: r.mcpOpenRequest})
+	srv := mcpserver.New(mcpserver.Options{Store: r.store, Paths: r.paths, Config: cfg,
+		OpenRequest: r.mcpOpenRequest, SendRequest: r.mcpSendRequest})
 	if err := srv.Start(context.Background()); err != nil {
 		return err
 	}
@@ -128,6 +131,119 @@ func (r *Root) stopMCPServer() error {
 	err := r.mcpServer.Stop(ctx)
 	r.mcpServer = nil
 	return err
+}
+
+func (r *Root) mcpOnUI(ctx context.Context, fn func()) error {
+	if r.win == nil {
+		fn()
+		return nil
+	}
+	done := make(chan struct{})
+	r.win.Update(func() {
+		fn()
+		close(done)
+	})
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (r *Root) mcpSendRequest(ctx context.Context, id string, opts app.MCPSendOptions) (app.RunOneResult, error) {
+	var sess *app.Session
+	var req app.Request
+	var setupErr error
+	if err := r.mcpOnUI(ctx, func() {
+		r.openRequest(id)
+		var ed *Editor
+		for _, candidate := range r.tabs {
+			if candidate.ID == id {
+				ed = candidate
+				break
+			}
+		}
+		if ed == nil {
+			setupErr = fmt.Errorf("请求未打开")
+			return
+		}
+		if ed.isWS() {
+			setupErr = fmt.Errorf("WebSocket 请求暂不支持 MCP send")
+			return
+		}
+		if _, ok := app.MCPRequestInfo(ed.MetaJSON); ok || strings.EqualFold(ed.Method, "MCP") {
+			setupErr = fmt.Errorf("MCP 请求暂不支持 MCP send")
+			return
+		}
+		if existing := r.sessions[id]; existing != nil && existing.Running() {
+			setupErr = fmt.Errorf("请求正在运行，稍后重试")
+			return
+		}
+		if opts.Environment != "" {
+			found := false
+			for _, e := range r.env.Environments {
+				if e.Name == opts.Environment {
+					found = true
+					break
+				}
+			}
+			if !found {
+				setupErr = fmt.Errorf("环境不存在")
+				return
+			}
+		}
+		ed.syncBody()
+		vars := r.env.MapNamed(opts.Environment)
+		spec, err := app.BuildSpecE(ed.Method, ed.URL, ed.Headers, ed.Params, ed.Body,
+			r.tree.EffectiveAuth(ed.ID), vars)
+		if err != nil {
+			setupErr = err
+			return
+		}
+		if opts.Timeout <= 0 {
+			opts.Timeout = 120 * time.Second
+		}
+		spec.RequestTimeout = opts.Timeout
+		spec.ReadTimeout = opts.Timeout
+		sess = r.session(id)
+		req = app.Request{}
+		if meta, ok := r.tree.Request(id); ok {
+			req = meta
+		}
+		ed.AssertionResults = nil
+		ed.ExtractionResults = nil
+		ed.SchemaResult = app.SchemaValidation{}
+		ed.assertionSource = ""
+		ed.RawList.FollowEnd = true
+		ed.ModelList.FollowEnd = true
+		ed.AguiList.FollowEnd = true
+		sess.Start(spec)
+		r.status = "MCP 发送: " + ed.Method + " " + app.RedactURL(spec.URL)
+	}); err != nil {
+		return app.RunOneResult{}, err
+	}
+	if setupErr != nil {
+		return app.RunOneResult{}, setupErr
+	}
+	if sess == nil {
+		return app.RunOneResult{}, fmt.Errorf("Session 未启动")
+	}
+	done := make(chan struct{})
+	go func() { sess.Wait(); close(done) }()
+	select {
+	case <-ctx.Done():
+		sess.Cancel()
+		<-done
+		result := app.SessionResult(sess, req, opts.MaxBody)
+		return result, fmt.Errorf("请求被取消或超时: %w", ctx.Err())
+	case <-done:
+	}
+	result := app.SessionResult(sess, req, opts.MaxBody)
+	if result.Error != "" {
+		return result, fmt.Errorf("%s", result.Error)
+	}
+	return result, nil
 }
 
 func (r *Root) mcpOpenRequest(ctx context.Context, id string) error {

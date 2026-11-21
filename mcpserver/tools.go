@@ -485,12 +485,22 @@ func (s *Server) sendRequest(ctx context.Context, req mcpsdk.CallToolRequest) (*
 	proxy := app.LoadProxyPrefs(app.ProxyPrefsPath(s.paths.ConfigDir))
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Millisecond+5*time.Second)
 	defer cancel()
-	out, runErr := app.RunOne(ctx, s.store, tree, env, s.paths, id, app.RunOneOptions{
-		Environment: req.GetString("environment", ""),
-		Timeout:     time.Duration(timeout) * time.Millisecond,
-		MaxBody:     int64(maxBody),
-		Proxy:       proxy,
-	})
+	var out app.RunOneResult
+	var runErr error
+	if s.sendViaUI != nil {
+		out, runErr = s.sendViaUI(ctx, id, app.MCPSendOptions{
+			Environment: req.GetString("environment", ""),
+			Timeout:     time.Duration(timeout) * time.Millisecond,
+			MaxBody:     int64(maxBody),
+		})
+	} else {
+		out, runErr = app.RunOne(ctx, s.store, tree, env, s.paths, id, app.RunOneOptions{
+			Environment: req.GetString("environment", ""),
+			Timeout:     time.Duration(timeout) * time.Millisecond,
+			MaxBody:     int64(maxBody),
+			Proxy:       proxy,
+		})
+	}
 	mode := strings.ToLower(strings.TrimSpace(req.GetString("response_mode", "summary")))
 	if !s.secretsAllowed() {
 		mode = "none"
