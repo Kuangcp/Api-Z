@@ -6,7 +6,7 @@ import (
 	"api-z/app"
 )
 
-func TestEditorAutoSave(t *testing.T) {
+func TestEditorSaveNow(t *testing.T) {
 	store, paths := collectionTestStore(t)
 	cid, _ := store.CreateCollection("Demo")
 	rid, _ := store.CreateRequest(cid, "", "Echo")
@@ -18,7 +18,7 @@ func TestEditorAutoSave(t *testing.T) {
 
 	ed.URL = "https://example.com/b"
 	ed.Dirty = true
-	if err := ed.autoSaveNow(); err != nil {
+	if err := ed.saveNow(); err != nil {
 		t.Fatal(err)
 	}
 	if ed.Dirty {
@@ -43,5 +43,29 @@ func TestEditorAutoSave(t *testing.T) {
 	got, _, _ = store.GetRequest(rid)
 	if got.URL != "https://example.com/d" {
 		t.Fatalf("stale save won: %q", got.URL)
+	}
+}
+
+func TestSaveWhenSwitchingRequest(t *testing.T) {
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("Demo")
+	a, _ := store.CreateRequest(cid, "", "Alpha")
+	b, _ := store.CreateRequest(cid, "", "Beta")
+	_ = store.SaveRequest(app.Request{ID: a, Name: "Alpha", Method: "GET", URL: "https://example.com/a"})
+	_ = store.SaveRequest(app.Request{ID: b, Name: "Beta", Method: "GET", URL: "https://example.com/b"})
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.openRequest(a)
+	ed := root.tabs[0]
+	ed.URL = "https://example.com/a-edited"
+	ed.Name = "Alpha Edited"
+	ed.Dirty = true
+	root.openRequest(b)
+	if ed.Dirty {
+		t.Fatal("previous editor still dirty after switching")
+	}
+	got, ok, err := store.GetRequest(a)
+	if err != nil || !ok || got.URL != "https://example.com/a-edited" || got.Name != "Alpha Edited" {
+		t.Fatalf("saved previous request = %#v, %v, %v", got, ok, err)
 	}
 }

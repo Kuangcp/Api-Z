@@ -156,7 +156,7 @@ func TestOpenAPIRefreshKeepsEditorEditsAndMeta(t *testing.T) {
 	ed.MetaJSON = staleMeta
 	ed.Headers = "X-Local: 1"
 	ed.Dirty = true
-	if err := ed.autoSaveNow(); err != nil {
+	if err := ed.saveNow(); err != nil {
 		t.Fatal(err)
 	}
 	got, ok, err := store.GetRequest(req.ID)

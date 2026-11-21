@@ -104,7 +104,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - Body 用 mygo `ui/editor`；`无 Body` 时编辑器只读并 `.Disabled(true)`，正文保留但 `buildSpec` 不发送 body（JSON 高亮、行号、查找）。顶部「类型」选择会 upsert/remove Content-Type；JSON 提供格式化按钮。`表单` 用 `ui/kv_editor.go` 的 Key/Value 表格（无启用开关），文本模式存 URL-encoded body，发送前由 `app.NormalizeFormBody` 统一编码，避免把未编码值直接发出。Params 表格直接解析/写回 `ed.URL` 的 query（`app.ParseURLQuery` / `app.SetURLQuery`），地址栏始终保留完整 URL；禁用行只写入 `params_text`，发送时忽略。Headers 仍用文本/表格双模式：表格行带启用开关、增删与 `! ` 禁用语义，文本仍是唯一持久化格式。
 - 响应区三段：Raw / Model / AGUI；非 SSE 且 JSON 时提供 JSON 美化（只读 editor）。
 - SSE 的 Raw 在 payload 前显示小一号的 `HH:mm:ss.SSS`，不显示 `data:` 协议前缀；事件分隔空行仍写入 spool/HAR，但不加入显示行或历史 Raw 列表；`Session` 维护 `lineEvent`/`sseEvents` 映射，点击事件行选中整组行，JSON 事件在底部用只读高亮编辑器展示，高度由 `SplitVerticalPercent`（`Editor.EventSplit`）可拖动。
-- 请求编辑顶部使用发送图标，不提供独立「保存」「代码」按钮；手动保存只保留快捷键，代码导出从请求右键菜单进入。
+- 请求编辑顶部使用发送图标，不提供独立「保存」「代码」按钮；手动保存只保留快捷键，代码导出从请求右键菜单进入。**不要恢复输入防抖自动保存**：编辑只在发送、切换 Request/Tab、关闭标签、关闭应用、OpenAPI 刷新前显式保存；`Editor.Dirty` 只用于提示与这些边界保存。
 - JSON 响应（`app.IsJSONContentType`、非 SSE/二进制、已完成）在 `Editor.maybeAutoOpenJSON` 中每个 spool 自动打开一次；用户手动关闭后同响应不再自动打开。
 - 响应区固定 Body / Headers / Request 三页签；Headers 同时渲染请求头与响应头，HAR `entry.request.headers`/`_apiX.requestHeadersFullText` 必须保存实际发送头。Request 读取 `Session.Spec()` 并用 `app.FormatHTTP` 展示实际发送内容，HAR 历史读取 request 快照，不要重新拼编辑器原文。
 - 二进制响应用 `Snap.FileName`（Content-Disposition/URL/Content-Type 推导），保存/打开走 `ui/binary.go`，复制文件用 `app.CopyFile`。
@@ -128,7 +128,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - 树 CRUD 走 `app/store_crud.go`；UI 动作/弹窗在 `ui/tree_actions.go`，不要直接拼 SQL。
 - 集合/文件夹设置走 `ui/node_settings.go` + `Store.UpdateNodeMeta`：Auth 用 `app.MergeAuth`，OpenAPI 绑定用 `app.SetCollectionOpenAPI`（保留 auth/color 等其它 meta）；设置弹窗不要直接改数据库。
 - 左侧集合 Tab 由 `ui/collection_tabs.go` 管理：`Root.activeCollection` / `colMRU`，树只渲染当前集合；Tab 放不下时保留最近使用项，其余进「更多集合」下拉。新增集合/导入/OpenAPI 刷新/打开其他集合的请求后必须调用 `activateCollection`。
-- 切换编辑器 Tab（点击/Ctrl+Tab/关闭后激活相邻 Tab）必须调用 `Root.focusRequest`：切集合、选中 Request、展开并滚动树。
+- 切换编辑器 Tab（点击/Ctrl+Tab/关闭后激活相邻 Tab）前先保存当前 Editor，并调用 `Root.focusRequest`：切集合、选中 Request、展开并滚动树。
 - 多标签最近切换用 `Root.mru`：`Ctrl+Tab` 打开最近请求浮窗（最多 20 个），连续 Ctrl+Tab/Shift+Ctrl+Tab 移动选择，松开 Ctrl、Enter/点击打开；`recentOverlay` 与全局搜索复用 `requestResultRow`；全局搜索用 `Ctrl+K`，匹配请求名/URL/方法/Params/Body；空查询显示 `Root.mru` 中的最近请求，队列上限 50、持久化到 `<config>/recent.json`，打开/发送请求都会 `touchMRU`；从搜索结果打开请求后必须调用 `revealRequestInTree`。
 - URL 输入用 `ui/url_input.go` 在 `{{var}}` 下绘制主题强调色底纹并用强调色重绘变量文字；仅在文本未超出输入框时绘制，光标位于变量内时跳过该变量，避免横向滚动/光标遮挡。
 - 主题：MyGo 每帧都会把 Context 主题重置为桌面默认，`applyTheme` 必须每帧 `SetTheme`，不能用 themeKey 跳过；themeKey 只用于 SetZoom 与原生窗口底色。

@@ -649,6 +649,9 @@ func (r *Root) reloadTree() {
 }
 
 func (r *Root) openRequest(id string) {
+	if cur := r.activeEditor(); cur != nil && cur.ID != id {
+		r.saveEditor(cur)
+	}
 	for i, ed := range r.tabs {
 		if ed.ID == id {
 			// Selecting a request in the tree must not scroll the tree; only
@@ -828,6 +831,9 @@ func (r *Root) tabBar(c *ui.Context) {
 				ui.Text(c, ed.Name).FontSize(12).SingleLine().MaxWidth(180)
 			})
 			if btn.Clicked() {
+				if i != r.active {
+					r.saveEditor(r.tabs[r.active])
+				}
 				r.active = i
 				r.focusRequest(ed.ID)
 				r.touchMRU(ed.ID)

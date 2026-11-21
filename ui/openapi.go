@@ -168,7 +168,7 @@ func (r *Root) saveDirtyEditors() error {
 		if !ed.Dirty {
 			continue
 		}
-		if err := ed.autoSaveNow(); err != nil {
+		if err := ed.saveNow(); err != nil {
 			return fmt.Errorf("%s: %w", ed.Name, err)
 		}
 	}

@@ -78,9 +78,8 @@ type Editor struct {
 	autoStart int
 	autoEnd   int
 
-	saveMu          sync.Mutex
-	saveGen         uint64
-	autoSavePending bool
+	saveMu  sync.Mutex
+	saveGen uint64
 
 	hist              *app.HARResponse
 	histLines         []string
@@ -220,8 +219,8 @@ func (ed *Editor) Save() error {
 	return nil
 }
 
-// autoSaveNow saves pending edits synchronously (tests and close paths).
-func (ed *Editor) autoSaveNow() error {
+// saveNow writes pending edits synchronously for explicit save points.
+func (ed *Editor) saveNow() error {
 	if !ed.Dirty {
 		return nil
 	}
@@ -234,37 +233,7 @@ func (ed *Editor) autoSaveNow() error {
 	return nil
 }
 
-// scheduleAutoSave writes edits 450ms after the last change, off the UI
-// thread. The snapshot is taken on the UI thread; stale saves are skipped.
-func (ed *Editor) scheduleAutoSave() {
-	if !ed.Dirty || ed.autoSavePending || ed.root == nil || ed.root.win == nil {
-		return
-	}
-	ed.autoSavePending = true
-	win := ed.root.win
-	time.AfterFunc(450*time.Millisecond, func() {
-		win.Update(func() {
-			ed.autoSavePending = false
-			if !ed.Dirty {
-				return
-			}
-			req, gen := ed.snapshotRequest()
-			ed.MetaJSON = req.MetaJSON
-			ed.Dirty = false
-			app.SafeGo("ui", func() {
-				if err := ed.writeSnapshot(req, gen); err != nil {
-					win.Update(func() {
-						ed.Dirty = true
-						ed.root.err = "自动保存失败: " + err.Error()
-					})
-				}
-			})
-		})
-	})
-}
-
 func (ed *Editor) requestPane(c *ui.Context) {
-	defer ed.scheduleAutoSave()
 	ui.Column(c).Fill().Children(func() {
 		ed.requestHeader(c)
 		ui.Tabs(c, &ed.ReqTab, "Body", "Params", "Headers", "Auth")
