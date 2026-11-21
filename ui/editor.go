@@ -70,10 +70,17 @@ type Editor struct {
 	modelVer      uint64
 	modelLines    []string
 
-	jsonOpen       bool
-	jsonSource     string
-	jsonAutoSource string
-	jsonEd         *editor.State
+	jsonOpen          bool
+	jsonSource        string
+	jsonAutoSource    string
+	jsonEd            *editor.State
+	jsonTreeMode      int
+	jsonTreeSource    string
+	jsonTreeRoot      *jsonTreeNode
+	jsonTreeRows      []jsonTreeRow
+	jsonTreeList      ui.ListState
+	jsonTreeExpanded  map[string]bool
+	jsonTreeTruncated bool
 
 	autoOpen  bool
 	autoField string

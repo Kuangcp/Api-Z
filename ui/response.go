@@ -74,7 +74,11 @@ func (ed *Editor) responsePane(c *ui.Context) {
 			return
 		}
 		if ed.StreamMode == 0 && ed.jsonOpen && ed.jsonEd != nil {
-			editor.View(c, ed.jsonEd).Grow(1).FillWidth()
+			if ed.jsonTreeMode == 1 {
+				ed.jsonTreeView(c, sess, snap)
+			} else {
+				editor.View(c, ed.jsonEd).Grow(1).FillWidth()
+			}
 			return
 		}
 		mode := ed.StreamMode
@@ -177,6 +181,9 @@ func (ed *Editor) responseTabs(c *ui.Context, sess *app.Session, snap app.Sessio
 				canJSON := snap.Done && !snap.IsSSE && app.IsJSONContentType(snap.ContentType)
 				if iconButton(c, iconFormat, "JSON").Disabled(!canJSON).Clicked() {
 					ed.toggleJSON(sess, snap)
+				}
+				if ed.jsonOpen && canJSON {
+					ui.Segmented(c, &ed.jsonTreeMode, "文本", "树").Label("JSON 视图")
 				}
 				if app.IsSSEContentType(snap.ContentType) {
 					modes := []string{"Raw", "Model", "AGUI"}
@@ -395,6 +402,9 @@ func (ed *Editor) openJSON(sess *app.Session, snap app.SessionSnapshot) {
 	b.SetLanguage(editor.LanguageFor("response.json"))
 	ed.jsonEd = &editor.State{Buffer: b, ReadOnly: true, Font: ed.root.bodyEditorFont()}
 	ed.jsonSource = snap.SpoolPath
+	ed.jsonTreeSource = ""
+	ed.jsonTreeRoot = nil
+	ed.jsonTreeRows = nil
 	ed.jsonOpen = true
 }
 
