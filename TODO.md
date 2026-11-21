@@ -13,3 +13,50 @@
 # 性能问题
 
 # 搜索
+
+# Apifox 对标（概念清单，不代表已排期）
+
+定位差异：Apifox 是云端一体化协作平台（Postman + Swagger + Mock + JMeter）；api-z 是本地优先、Git 同步、重 SSE/AGUI/MCP 调试的桌面端。这里只记录能力差距，是否进入 Roadmap 需单独决策。
+
+## A. 近期可复用现有架构
+
+- OAuth2 / OIDC 授权码与客户端凭证、JWT 生成、Digest / NTLM、AWS SigV4、客户端证书。
+- 代理 UI：HTTP/HTTPS/SOCKS、bypass 规则、按环境启用；当前只有 `ProxyFromEnvironment`。
+- Cookie 管理 UI：按域名查看/编辑/删除，当前只有全局 jar 与清除入口。
+- 接口用例：同一 Request 保存多组 Params/Headers/Body/Auth/断言，调试与 CLI 可选用例。
+- 响应 schema 自动校验：用 OpenAPI schema 对照响应结构，标出缺失/多余/类型错误。
+- OpenAPI 反向导出：从本地请求生成 OpenAPI 3.1；当前只导入/刷新，导出仅 Postman。
+- OpenAPI 请求体表单编辑：schema → 表单，与 JSON 双向同步。
+- HAR 导入为集合/请求（当前 HAR 只用于历史回看）。
+- 断言失败详情：JSONPath 命中位置、响应片段、请求/响应对照。
+
+## B. 中期自动化与协议
+
+- 测试场景：可视化步骤编排（串行/并行、等待、重试、条件、循环），不再只靠集合顺序。
+- 数据驱动：CSV/JSON 数据集、每行变量、迭代报告与失败行定位。
+- 测试报告：历史趋势、环境对比、失败分类；现有 JSON/JUnit 只覆盖单次运行。
+- 测试步骤失败重试、超时、跳过、前置/后置清理。
+- 请求前/后脚本：JS 沙箱兼容 Postman `pm.*` 子集（设置变量、签名、断言、提取、日志），需要评估运行时依赖与安全边界。
+- WebSocket / Socket.IO 调试：连帧、发送、订阅、断线重连、消息时间线。
+- GraphQL：schema introspection、查询编辑器、变量、响应错误定位。
+- gRPC：proto/反射导入、unary/streaming、metadata；TCP/MQTT/Dubbo 按需求评估。
+- 本地 Mock Server：按集合/环境启动、路径/方法匹配、状态码/延迟/模板响应。
+- Mock 数据引擎：字段名/类型智能填充、faker 规则、Mock.js 兼容子集、自定义脚本。
+- 网络时间线：DNS/TCP/TLS/TTFB、重定向链、HTTP/2/3 控制与连接复用信息。
+- 代码生成：按语言/框架生成请求代码与模型代码，模板可配置（先 Go/JS/Python/curl）。
+- 数据库节点：SQL 查询作为变量/断言数据源；驱动与 CGO 成本需评估。
+
+## C. 生态与平台能力（需产品决策）
+
+- 本地文档站：从集合生成 Markdown/HTML、目录搜索、只读分享；不做云端托管。
+- 版本历史：接口/集合快照、diff、回滚；与 Git 同步互补而不是重复。
+- 更多导入导出：Apifox、Insomnia、YApi、JMeter、RAP2 等；当前有 Postman/OpenAPI/cURL。
+- AI 辅助：自然语言生成请求/断言/用例、契约完整性检查；需明确隐私与本地模型边界。
+- MCP Server：把本地集合/文档暴露给 AI 工具；当前只有 MCP Client 调试。
+
+## D. 明确不追（除非重开 Roadmap）
+
+- 云端账号、团队权限、实时协作、评论、公开文档托管、云 Mock、云测试 runner。
+- JMeter 式大规模压测；最多做轻量并发/耗时统计。
+- 图形化数据库表设计器、完整低代码平台。
+- 与 Apifox 格式逐字段对齐；优先 OpenAPI/Postman 等通用标准。
