@@ -32,9 +32,11 @@ type Editor struct {
 	Dirty  bool
 	ReqTab int
 
-	Assertions       []app.Assertion
-	AssertionResults []app.AssertionResult
-	assertionSource  string
+	Assertions        []app.Assertion
+	AssertionResults  []app.AssertionResult
+	Extractions       []app.Extraction
+	ExtractionResults []app.ExtractionResult
+	assertionSource   string
 
 	bodyEd   *editor.State
 	bodyVer  uint64
@@ -137,6 +139,7 @@ func NewEditor(root *Root, req app.Request) *Editor {
 		MetaJSON:          req.MetaJSON,
 		Auth:              app.ParseAuth(req.MetaJSON),
 		Assertions:        app.ParseAssertions(req.MetaJSON),
+		Extractions:       app.ParseExtractions(req.MetaJSON),
 		authVisible:       map[string]bool{},
 		md:                markdown.Options{},
 		SelectedEvent:     -1,
@@ -203,6 +206,7 @@ func (ed *Editor) snapshotRequest() (app.Request, uint64) {
 	ed.syncBody()
 	meta := app.MergeAuth(ed.MetaJSON, ed.Auth)
 	meta = app.MergeAssertions(meta, ed.Assertions)
+	meta = app.MergeExtractions(meta, ed.Extractions)
 	req := app.Request{
 		ID:          ed.ID,
 		Name:        ed.Name,
@@ -553,6 +557,7 @@ func (ed *Editor) send() {
 	ed.ModelList.FollowEnd = true
 	ed.AguiList.FollowEnd = true
 	ed.AssertionResults = nil
+	ed.ExtractionResults = nil
 	ed.assertionSource = ""
 	ed.root.touchMRU(ed.ID)
 	sess := ed.root.session(ed.ID)

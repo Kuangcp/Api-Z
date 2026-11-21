@@ -318,6 +318,7 @@ func (ed *Editor) startMCPWithInfo(info app.MCPRequestConfig, sess app.MCPSessio
 	spec.RequestTimeout = time.Duration(totalMS) * time.Millisecond
 	ed.resetMCPResponse()
 	ed.AssertionResults = nil
+	ed.ExtractionResults = nil
 	ed.assertionSource = ""
 	ed.RawList.FollowEnd = true
 	ed.ModelList.FollowEnd = true

@@ -244,7 +244,7 @@ api-z 使用自己的数据目录与 SQLite（WAL）：
 
 ### P7 按需
 
-- [x] 断言 CLI runner（`api-z run`，JSON/JUnit 报告、环境/单请求筛选、退出码）。
+- [x] 断言 CLI runner（`api-z run`，JSON/JUnit 报告、环境/单请求筛选、退出码、响应变量提取）。
 - 工作流/变量提取、压测。
 
 ## 7. 风险与对策

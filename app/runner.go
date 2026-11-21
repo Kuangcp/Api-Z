@@ -32,16 +32,17 @@ type RunReport struct {
 }
 
 type RunRequestResult struct {
-	ID         string            `json:"id"`
-	Name       string            `json:"name"`
-	Method     string            `json:"method"`
-	URL        string            `json:"url"`
-	Status     int               `json:"status"`
-	DurationMS int64             `json:"durationMs"`
-	Bytes      int64             `json:"bytes"`
-	Skipped    bool              `json:"skipped,omitempty"`
-	Error      string            `json:"error,omitempty"`
-	Assertions []AssertionResult `json:"assertions,omitempty"`
+	ID          string             `json:"id"`
+	Name        string             `json:"name"`
+	Method      string             `json:"method"`
+	URL         string             `json:"url"`
+	Status      int                `json:"status"`
+	DurationMS  int64              `json:"durationMs"`
+	Bytes       int64              `json:"bytes"`
+	Skipped     bool               `json:"skipped,omitempty"`
+	Error       string             `json:"error,omitempty"`
+	Assertions  []AssertionResult  `json:"assertions,omitempty"`
+	Extractions []ExtractionResult `json:"extractions,omitempty"`
 }
 
 func (r RunReport) OK() bool {
@@ -64,6 +65,9 @@ func RunCollection(ctx context.Context, store *Store, tree Tree, env EnvState, o
 	vars, envName, err := runEnv(env, opts.EnvName)
 	if err != nil {
 		return report, err
+	}
+	if vars == nil {
+		vars = map[string]string{}
 	}
 	report.Environment = envName
 	requests := collectionRequests(tree, col.ID, opts.Request)
@@ -102,6 +106,16 @@ func RunCollection(ctx context.Context, store *Store, tree Tree, env EnvState, o
 		}
 		result.Assertions = EvaluateAssertions(ParseAssertions(req.MetaJSON), collector.status,
 			collector.headers, collector.body, result.DurationMS)
+		result.Extractions = EvaluateExtractions(ParseExtractions(req.MetaJSON), collector.status,
+			collector.headers, collector.body, result.DurationMS)
+		extractionFailed := false
+		for _, e := range result.Extractions {
+			if e.Found {
+				vars[e.Name] = e.Value
+			} else if e.Error != "" {
+				extractionFailed = true
+			}
+		}
 		failedAssertion := false
 		for _, a := range result.Assertions {
 			if !a.Pass || a.Error != "" {
@@ -109,7 +123,7 @@ func RunCollection(ctx context.Context, store *Store, tree Tree, env EnvState, o
 				break
 			}
 		}
-		if result.Error != "" || failedAssertion {
+		if result.Error != "" || failedAssertion || extractionFailed {
 			report.Failed++
 		} else {
 			report.Passed++

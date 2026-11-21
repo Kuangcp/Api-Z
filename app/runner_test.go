@@ -41,3 +41,39 @@ func TestRunCollectionAssertions(t *testing.T) {
 		t.Fatalf("report = %#v", report)
 	}
 }
+
+func TestRunCollectionExtractionVariables(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/one" {
+			fmt.Fprint(w, `{"token":"abc"}`)
+			return
+		}
+		fmt.Fprintf(w, `{"token":%q}`, r.URL.Query().Get("token"))
+	}))
+	defer srv.Close()
+	paths := testPaths(t)
+	store, err := OpenStore(paths.DBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	cid, _ := store.CreateCollection("Flow")
+	one, _ := store.CreateRequest(cid, "", "One")
+	two, _ := store.CreateRequest(cid, "", "Two")
+	metaOne := MergeExtractions(`{}`, []Extraction{{Enabled: true, Source: "jsonpath", Path: "$.token", Name: "token"}})
+	metaTwo := MergeAssertions(`{}`, []Assertion{{Enabled: true, Source: "jsonpath", Path: "$.token", Op: "eq", Value: "abc"}})
+	_ = store.SaveRequest(Request{ID: one, Name: "One", Method: "GET", URL: srv.URL + "/one", MetaJSON: metaOne})
+	_ = store.SaveRequest(Request{ID: two, Name: "Two", Method: "GET", URL: srv.URL + "/two?token={{token}}", MetaJSON: metaTwo})
+	tree, _ := store.LoadTree()
+	report, err := RunCollection(context.Background(), store, tree, EnvState{Version: 1}, RunOptions{Collection: "Flow"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Passed != 2 || report.Failed != 0 {
+		t.Fatalf("report = %#v", report)
+	}
+	if len(report.Requests[0].Extractions) != 1 || report.Requests[0].Extractions[0].Value != "abc" {
+		t.Fatalf("extractions = %#v", report.Requests[0].Extractions)
+	}
+}

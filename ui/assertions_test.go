@@ -29,6 +29,7 @@ func TestResponseAssertionsUI(t *testing.T) {
 		{Enabled: true, Source: "status", Op: "eq", Value: "200"},
 		{Enabled: true, Source: "jsonpath", Path: "$.id", Op: "eq", Value: "7"},
 	}
+	ed.Extractions = []app.Extraction{{Enabled: true, Source: "jsonpath", Path: "$.id", Name: "id"}}
 	tt := ui.NewTester(root.View, 1200, 800)
 	tt.Frame()
 	ed.send()
@@ -37,6 +38,9 @@ func TestResponseAssertionsUI(t *testing.T) {
 	if len(ed.AssertionResults) != 2 {
 		t.Fatalf("results = %#v", ed.AssertionResults)
 	}
+	if len(ed.ExtractionResults) != 1 || ed.ExtractionResults[0].Value != "7" {
+		t.Fatalf("extractions = %#v", ed.ExtractionResults)
+	}
 	for _, r := range ed.AssertionResults {
 		if !r.Pass {
 			t.Fatalf("assertion failed = %#v", r)
@@ -44,7 +48,7 @@ func TestResponseAssertionsUI(t *testing.T) {
 	}
 	ed.RespTab = 3
 	tt.Frame()
-	if !tt.HasText("2 / 2 通过") {
+	if !tt.HasText("断言 2 / 2 通过") || !tt.HasText("提取 1 / 1 成功") || !tt.HasText("{{id}} = 7") {
 		t.Fatalf("assertion tab = %v", tt.Texts())
 	}
 	ed.RespTab = 0
