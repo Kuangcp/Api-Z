@@ -180,12 +180,11 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 				}
 				row.Children(func() {
 					ui.Text(c, f.At.Format("15:04:05.000")).Font("monospace").FontSize(10.5).TextColor(t.TextMuted).Width(88)
-					dir := "↓"
-					color := t.Success
+					dirIcon, dirColor, dirLabel := iconArrowDown, t.Success, "接收"
 					if f.Dir == "out" {
-						dir, color = "↑", t.Accent
+						dirIcon, dirColor, dirLabel = iconArrowUp, t.Accent, "发送"
 					}
-					ui.Text(c, dir).Font("monospace").FontSize(12).Bold().TextColor(color).Width(16)
+					ui.Icon(c, dirIcon).FontSize(14).TextColor(dirColor).Width(16).Tooltip(dirLabel)
 					letter, kindLabel := wsKindLetter(f)
 					kindColor := t.Success
 					switch letter {
