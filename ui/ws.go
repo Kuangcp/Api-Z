@@ -478,25 +478,29 @@ func (ed *Editor) wsComposer(c *ui.Context, snap app.WSSnapshot) {
 	t := c.Theme()
 	ui.Column(c).Padding(6).Gap(4).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
-			snippetBtn := iconButton(c, iconClipboardList, "Snippets")
-			if snippetBtn.Clicked() {
-				ed.wsSnippetOpen = !ed.wsSnippetOpen
-			}
-			ed.wsSnippetPicker(c, snippetBtn)
-			historyBtn := iconButtonPlain(c, iconHistory, "发送历史")
-			if historyBtn.Clicked() {
-				ed.wsHistoryOpen = !ed.wsHistoryOpen
-				if ed.wsHistoryOpen {
-					ed.wsHistoryClear = false
-					ed.reloadWSHistory()
-				}
-			}
-			ed.wsHistoryPicker(c, historyBtn)
 			ui.TextArea(c, &ed.wsInput).Placeholder("文本消息，支持 {{变量}}").Font("monospace").
 				Lines(1, 6).Grow(1).Changed()
-			if iconButton(c, iconSend, "发送").Disabled(snap.State != app.WSStateOpen).Clicked() {
-				ed.sendWSText()
-			}
+			ui.Column(c).Gap(4).AlignItems(ui.End).Children(func() {
+				ui.Row(c).Gap(4).Children(func() {
+					snippetBtn := iconButtonPlain(c, iconClipboardList, "Snippets")
+					if snippetBtn.Clicked() {
+						ed.wsSnippetOpen = !ed.wsSnippetOpen
+					}
+					ed.wsSnippetPicker(c, snippetBtn)
+					historyBtn := iconButtonPlain(c, iconHistory, "发送历史")
+					if historyBtn.Clicked() {
+						ed.wsHistoryOpen = !ed.wsHistoryOpen
+						if ed.wsHistoryOpen {
+							ed.wsHistoryClear = false
+							ed.reloadWSHistory()
+						}
+					}
+					ed.wsHistoryPicker(c, historyBtn)
+				})
+				if iconButton(c, iconSend, "发送").Disabled(snap.State != app.WSStateOpen).Clicked() {
+					ed.sendWSText()
+				}
+			})
 		})
 		if ed.wsErr != "" {
 			ui.Text(c, ed.wsErr).FontSize(10.5).TextColor(t.Danger)
