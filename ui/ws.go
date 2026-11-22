@@ -387,6 +387,25 @@ func (ed *Editor) wsHistoryPicker(c *ui.Context, anchor ui.Element) {
 				ui.Text(c, "发送历史").FontSize(12).Bold()
 				ui.Spacer(c)
 				ui.Text(c, "最近 100 条 · 双击填入").FontSize(10).TextColor(t.TextMuted)
+				if len(ed.wsHistory) > 0 {
+					label := "清空"
+					if ed.wsHistoryClear {
+						label = "确认清空"
+					}
+					if ui.Button(c, label).Clicked() {
+						if !ed.wsHistoryClear {
+							ed.wsHistoryClear = true
+						} else if ed.root.store != nil {
+							if err := ed.root.store.ClearWSHistory(ed.ID); err != nil {
+								ed.wsHistoryErr = "清空发送历史失败: " + err.Error()
+							} else {
+								ed.wsHistoryErr = ""
+								ed.reloadWSHistory()
+							}
+							ed.wsHistoryClear = false
+						}
+					}
+				}
 			})
 			if ed.wsHistoryErr != "" {
 				ui.Text(c, ed.wsHistoryErr).FontSize(10.5).TextColor(t.Danger)
@@ -396,22 +415,34 @@ func (ed *Editor) wsHistoryPicker(c *ui.Context, anchor ui.Element) {
 				return
 			}
 			ui.Scroll(c).Grow(1).Children(func() {
-				for i := range ed.wsHistory {
-					entry := ed.wsHistory[i]
+				entries := ed.wsHistory
+				for i := range entries {
+					entry := entries[i]
 					label := clipLine(strings.ReplaceAll(entry.Text, "\n", " "), 160)
-					btn := ui.ButtonBase(c).Label(label).Justify(ui.Start).Padding(5, 7).Radius(4)
-					btn.Children(func() {
-						ui.Column(c).Gap(1).Children(func() {
-							ui.Text(c, label).Font("monospace").FontSize(11).TextColor(t.Text).SingleLine()
-							ui.Text(c, time.UnixMilli(entry.SentAt).Format("01-02 15:04:05")).
-								FontSize(9.5).TextColor(t.TextMuted)
+					ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+						btn := ui.ButtonBase(c).Label(label).Justify(ui.Start).Padding(5, 7).Radius(4).Grow(1)
+						btn.Children(func() {
+							ui.Column(c).Gap(1).Children(func() {
+								ui.Text(c, label).Font("monospace").FontSize(11).TextColor(t.Text).SingleLine()
+								ui.Text(c, time.UnixMilli(entry.SentAt).Format("01-02 15:04:05")).
+									FontSize(9.5).TextColor(t.TextMuted)
+							})
 						})
+						if btn.DoubleClicked() {
+							ed.wsInput = entry.Text
+							ed.wsErr = ""
+							ed.wsHistoryOpen = false
+						}
+						if iconButtonPlain(c, iconX, "删除该条历史").Clicked() && ed.root.store != nil {
+							if err := ed.root.store.DeleteWSHistory(ed.ID, entry.Text); err != nil {
+								ed.wsHistoryErr = "删除发送历史失败: " + err.Error()
+							} else {
+								ed.wsHistoryErr = ""
+								ed.reloadWSHistory()
+								ed.wsHistoryClear = false
+							}
+						}
 					})
-					if btn.DoubleClicked() {
-						ed.wsInput = entry.Text
-						ed.wsErr = ""
-						ed.wsHistoryOpen = false
-					}
 				}
 			})
 		})
@@ -431,6 +462,7 @@ func (ed *Editor) wsComposer(c *ui.Context, snap app.WSSnapshot) {
 			if historyBtn.Clicked() {
 				ed.wsHistoryOpen = !ed.wsHistoryOpen
 				if ed.wsHistoryOpen {
+					ed.wsHistoryClear = false
 					ed.reloadWSHistory()
 				}
 			}

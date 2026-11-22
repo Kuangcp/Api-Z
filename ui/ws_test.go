@@ -276,6 +276,36 @@ func TestWSHistoryPickerInsertsOnDoubleClick(t *testing.T) {
 	if err != nil || len(got) != 2 || got[0].Text != "hello" {
 		t.Fatalf("history = %#v, %v", got, err)
 	}
+	if err := tt.Click("发送历史"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("删除该条历史"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	got, err = store.LoadWSHistory(rid)
+	if err != nil || len(got) != 1 || got[0].Text != "older" {
+		t.Fatalf("after delete = %#v, %v", got, err)
+	}
+	if err := tt.Click("清空"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("确认清空") {
+		t.Fatalf("clear confirmation missing: %v", tt.Texts())
+	}
+	if err := tt.Click("确认清空"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	got, err = store.LoadWSHistory(rid)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("after clear = %#v, %v", got, err)
+	}
+	if !tt.HasText("暂无发送记录；发送消息后会记录在这里。") {
+		t.Fatalf("empty history hint missing: %v", tt.Texts())
+	}
 	ed.closeWS()
 	ed.wsSess.Wait()
 }

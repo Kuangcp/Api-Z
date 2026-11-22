@@ -67,6 +67,7 @@ type Editor struct {
 	wsHistoryOpen   bool
 	wsHistory       []app.WSHistoryEntry
 	wsHistoryErr    string
+	wsHistoryClear  bool
 
 	bodyEd   *editor.State
 	bodyVer  uint64

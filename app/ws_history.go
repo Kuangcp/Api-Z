@@ -38,6 +38,22 @@ func (s *Store) AddWSHistory(requestID, text string) error {
 	return tx.Commit()
 }
 
+// DeleteWSHistory removes one sent payload.
+func (s *Store) DeleteWSHistory(requestID, text string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`DELETE FROM ws_history WHERE request_id = ? AND text = ?`, requestID, text)
+	return err
+}
+
+// ClearWSHistory removes every sent payload of the request.
+func (s *Store) ClearWSHistory(requestID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`DELETE FROM ws_history WHERE request_id = ?`, requestID)
+	return err
+}
+
 // LoadWSHistory returns the newest sent payloads first.
 func (s *Store) LoadWSHistory(requestID string) ([]WSHistoryEntry, error) {
 	s.mu.Lock()
