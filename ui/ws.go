@@ -186,7 +186,7 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 					ui.Icon(c, dirIcon).FontSize(14).TextColor(dirColor).Width(14).Tooltip(dirLabel)
 					ui.Text(c, f.At.Format("15:04:05.000")).Font("monospace").FontSize(10.5).
 						TextColor(t.TextMuted).Width(80)
-					ui.Box(c).Width(3).Height(1)
+					ui.Box(c).Width(1).Height(1)
 					letter, kindLabel := wsKindLetter(f)
 					kindColor := t.Success
 					switch letter {
@@ -196,8 +196,8 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 						kindColor = t.Accent
 					}
 					ui.Text(c, letter).Font("monospace").FontSize(10.5).Bold().
-						TextColor(kindColor).Width(14).Tooltip(kindLabel)
-					ui.Box(c).Width(6).Height(1)
+						TextColor(kindColor).Width(12).Tooltip(kindLabel)
+					ui.Box(c).Width(2).Height(1)
 					text := f.Preview
 					if text == "" {
 						text = fmt.Sprintf("(%s %d B)", f.Type, f.Size)
