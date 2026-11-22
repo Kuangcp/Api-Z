@@ -14,6 +14,10 @@ import (
 	"api-z/app"
 )
 
+// wsListHorizontalWidth gives every row the same wide canvas, so one
+// horizontal scrollbar moves all message contents together.
+const wsListHorizontalWidth = 2400
+
 func (ed *Editor) connectWS() {
 	if ed.wsSess != nil {
 		state := ed.wsSess.Snapshot().State
@@ -165,64 +169,66 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 	ui.Column(c).Fill().Children(func() {
 		ed.wsToolbar(c, snap)
 		listView := func() {
-			ui.List(c, &ed.wsList, frameCount, func(i int) {
-				fi := i
-				if ed.wsHideHeartbeat {
-					fi = ed.wsFrameIndex(i)
-				}
-				f, ok := ed.wsSess.FrameAt(fi)
-				if !ok {
-					return
-				}
-				row := ui.Row(c).Gap(0).AlignItems(ui.Center).Padding(1, 4)
-				if fi == ed.wsSelected {
-					row.Background(t.Accent.Alpha(0.14))
-				}
-				row.Children(func() {
-					dirIcon, dirColor, dirLabel := iconArrowDown, t.Success, "接收"
-					if f.Dir == "out" {
-						dirIcon, dirColor, dirLabel = iconArrowUp, t.Accent, "发送"
+			ui.ScrollHorizontal(c).Grow(1).Children(func() {
+				ui.List(c, &ed.wsList, frameCount, func(i int) {
+					fi := i
+					if ed.wsHideHeartbeat {
+						fi = ed.wsFrameIndex(i)
 					}
-					ui.Icon(c, dirIcon).FontSize(14).TextColor(dirColor).Width(14).Tooltip(dirLabel)
-					ui.Text(c, f.At.Format("15:04:05.000")).Font("monospace").FontSize(10.5).
-						TextColor(t.TextMuted).Width(80)
-					ui.Box(c).Width(1).Height(1)
-					letter, kindLabel := wsKindLetter(f)
-					kindColor := t.Success
-					switch letter {
-					case "H":
-						kindColor = t.Warning
-					case "B":
-						kindColor = t.Accent
+					f, ok := ed.wsSess.FrameAt(fi)
+					if !ok {
+						return
 					}
-					ui.Text(c, letter).Font("monospace").FontSize(10.5).Bold().
-						TextColor(kindColor).Width(12).Tooltip(kindLabel)
-					ui.Box(c).Width(2).Height(1)
-					text := f.Preview
-					if text == "" {
-						text = fmt.Sprintf("(%s %d B)", f.Type, f.Size)
+					row := ui.Row(c).Gap(0).AlignItems(ui.Center).Padding(1, 4)
+					if fi == ed.wsSelected {
+						row.Background(t.Accent.Alpha(0.14))
 					}
-					ui.Text(c, clipLine(text, 2000)).Font("monospace").FontSize(11).SingleLine().Grow(1)
+					row.Children(func() {
+						dirIcon, dirColor, dirLabel := iconArrowDown, t.Success, "接收"
+						if f.Dir == "out" {
+							dirIcon, dirColor, dirLabel = iconArrowUp, t.Accent, "发送"
+						}
+						ui.Icon(c, dirIcon).FontSize(14).TextColor(dirColor).Width(14).Tooltip(dirLabel)
+						ui.Text(c, f.At.Format("15:04:05.000")).Font("monospace").FontSize(10.5).
+							TextColor(t.TextMuted).Width(80)
+						ui.Box(c).Width(1).Height(1)
+						letter, kindLabel := wsKindLetter(f)
+						kindColor := t.Success
+						switch letter {
+						case "H":
+							kindColor = t.Warning
+						case "B":
+							kindColor = t.Accent
+						}
+						ui.Text(c, letter).Font("monospace").FontSize(10.5).Bold().
+							TextColor(kindColor).Width(12).Tooltip(kindLabel)
+						ui.Box(c).Width(2).Height(1)
+						text := f.Preview
+						if text == "" {
+							text = fmt.Sprintf("(%s %d B)", f.Type, f.Size)
+						}
+						ui.Text(c, clipLine(text, 2000)).Font("monospace").FontSize(11).SingleLine().Grow(1)
+					})
+					if row.Clicked() {
+						if ed.wsSelected == fi {
+							ed.wsSelected = -1
+							ed.wsPayload = ""
+							ed.wsPayloadEd = nil
+						} else {
+							ed.wsSelected = fi
+							payload, _ := ed.wsSess.FramePayload(fi)
+							ed.setWSPayload(payload, f.Type == "binary")
+						}
+					}
+				}).Width(wsListHorizontalWidth).FillHeight().Children(func() {
+					if frameCount == 0 {
+						if total > 0 {
+							ui.Text(c, "心跳与 Ping/Pong 已隐藏").Padding(12).TextColor(t.TextMuted)
+						} else if snap.State == app.WSStateOpen {
+							ui.Text(c, "已连接，暂无消息").Padding(12).TextColor(t.TextMuted)
+						}
+					}
 				})
-				if row.Clicked() {
-					if ed.wsSelected == fi {
-						ed.wsSelected = -1
-						ed.wsPayload = ""
-						ed.wsPayloadEd = nil
-					} else {
-						ed.wsSelected = fi
-						payload, _ := ed.wsSess.FramePayload(fi)
-						ed.setWSPayload(payload, f.Type == "binary")
-					}
-				}
-			}).Grow(1).Children(func() {
-				if frameCount == 0 {
-					if total > 0 {
-						ui.Text(c, "心跳与 Ping/Pong 已隐藏").Padding(12).TextColor(t.TextMuted)
-					} else if snap.State == app.WSStateOpen {
-						ui.Text(c, "已连接，暂无消息").Padding(12).TextColor(t.TextMuted)
-					}
-				}
 			})
 		}
 		if ed.wsSelected < 0 {
