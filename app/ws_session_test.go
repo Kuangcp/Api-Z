@@ -74,6 +74,53 @@ func TestWSSessionEchoAndHeartbeat(t *testing.T) {
 	}
 }
 
+func TestWSSessionInboundPongTextIsHeartbeat(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer c.Close(websocket.StatusNormalClosure, "")
+		for {
+			if _, _, err := c.Read(r.Context()); err != nil {
+				return
+			}
+			if err := c.Write(r.Context(), websocket.MessageText, []byte(" PONG \n")); err != nil {
+				return
+			}
+		}
+	}))
+	defer srv.Close()
+	paths := testPaths(t)
+	sess := NewWSSession("r1", paths, httpclient.NewClient())
+	ws := DefaultWSSettings()
+	ws.PingIntervalMS = 0
+	ws.Heartbeat = WSHeartbeat{}
+	opts := httpclient.WSDialOptions{URL: "ws" + strings.TrimPrefix(srv.URL, "http")}
+	if err := sess.Start(opts, ws); err != nil {
+		t.Fatal(err)
+	}
+	waitWSState(t, sess, WSStateOpen)
+	if err := sess.SendText("ping"); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, f := range sess.Frames() {
+			if f.Dir == "in" && strings.Contains(f.Preview, "PONG") {
+				if !f.Heartbeat {
+					t.Fatalf("inbound pong text not marked as heartbeat: %#v", f)
+				}
+				sess.Close(1000, "bye")
+				sess.Wait()
+				return
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("pong text not received: %#v", sess.Frames())
+}
+
 func TestWSSessionEmptyHeartbeatUsesPing(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, err := websocket.Accept(w, r, nil)

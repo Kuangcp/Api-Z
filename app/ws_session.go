@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -435,6 +436,11 @@ func (s *WSSession) openSpool() error {
 }
 
 func (s *WSSession) recordFrame(dir string, typ httpclient.WSFrameType, data []byte, heartbeat bool, at time.Time) {
+	if dir == "in" && typ == httpclient.WSText && bytes.EqualFold(bytes.TrimSpace(data), []byte("pong")) {
+		// 部分服务端用文本 "pong" 回应应用心跳；归为心跳响应，
+		// 便于 UI 与协议 Pong 一起隐藏/展示。
+		heartbeat = true
+	}
 	typeName := "text"
 	if typ == httpclient.WSBinary {
 		typeName = "binary"
