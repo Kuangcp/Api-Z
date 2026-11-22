@@ -169,7 +169,7 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 	ui.Column(c).Fill().Children(func() {
 		ed.wsToolbar(c, snap)
 		listView := func() {
-			ui.ScrollHorizontal(c).Grow(1).Children(func() {
+			ui.Column(c).Grow(1).Children(func() {
 				ui.List(c, &ed.wsList, frameCount, func(i int) {
 					fi := i
 					if ed.wsHideHeartbeat {
@@ -179,7 +179,8 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 					if !ok {
 						return
 					}
-					row := ui.Row(c).Gap(0).AlignItems(ui.Center).Padding(1, 4)
+					row := ui.Row(c).Width(wsListHorizontalWidth).Translate(-ed.wsHScroll.X, 0).
+						Gap(0).AlignItems(ui.Center).Padding(1, 4)
 					if fi == ed.wsSelected {
 						row.Background(t.Accent.Alpha(0.14))
 					}
@@ -220,7 +221,7 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 							ed.setWSPayload(payload, f.Type == "binary")
 						}
 					}
-				}).Width(wsListHorizontalWidth).FillHeight().Children(func() {
+				}).Grow(1).Children(func() {
 					if frameCount == 0 {
 						if total > 0 {
 							ui.Text(c, "心跳与 Ping/Pong 已隐藏").Padding(12).TextColor(t.TextMuted)
@@ -228,6 +229,11 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 							ui.Text(c, "已连接，暂无消息").Padding(12).TextColor(t.TextMuted)
 						}
 					}
+				})
+				// 独立的横向滚动条驱动所有行共享偏移；放在 List 外面，
+				// 这样 List 自己的竖向滚动条仍在可视区域右边缘。
+				ui.ScrollHorizontal(c).Height(14).TrackScroll(&ed.wsHScroll).Children(func() {
+					ui.Box(c).Width(wsListHorizontalWidth).Height(1)
 				})
 			})
 		}

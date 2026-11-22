@@ -58,6 +58,7 @@ type Editor struct {
 	wsPayloadEd     *editor.State
 	wsSplit         float32
 	wsHideHeartbeat bool
+	wsHScroll       ui.ScrollState
 	wsIdx           []int
 	wsIdxLen        int
 	wsIdxFirst      int
