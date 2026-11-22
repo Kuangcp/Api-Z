@@ -161,11 +161,9 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 						dir, color = "↑", t.Accent
 					}
 					ui.Text(c, dir).Font("monospace").FontSize(12).Bold().TextColor(color)
-					kind := f.Type
-					if f.Heartbeat {
-						kind = "heartbeat"
-					}
-					ui.Text(c, kind).FontSize(10.5).TextColor(t.TextMuted).Width(72)
+					letter, kindLabel := wsKindLetter(f)
+					ui.Text(c, letter).Font("monospace").FontSize(10.5).Bold().
+						TextColor(t.TextMuted).Width(14).Tooltip(kindLabel)
 					text := f.Preview
 					if text == "" {
 						text = fmt.Sprintf("(%s %d B)", f.Type, f.Size)
@@ -259,6 +257,22 @@ func wsHeartbeatFrame(f app.WSFrameSummary) bool {
 		return true
 	}
 	return f.Type == "ping" || f.Type == "pong"
+}
+
+// wsKindLetter maps a frame to the single-letter type column and its tooltip.
+func wsKindLetter(f app.WSFrameSummary) (string, string) {
+	switch {
+	case f.Heartbeat:
+		return "H", "心跳"
+	case f.Type == "binary":
+		return "B", "二进制"
+	case f.Type == "ping":
+		return "H", "心跳（Ping）"
+	case f.Type == "pong":
+		return "H", "心跳（Pong）"
+	default:
+		return "T", "文本"
+	}
 }
 
 func (ed *Editor) wsToolbar(c *ui.Context, snap app.WSSnapshot) {

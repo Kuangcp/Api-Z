@@ -92,6 +92,24 @@ shortcut:
 	ed.wsSess.Wait()
 }
 
+func TestWSKindLetter(t *testing.T) {
+	cases := []struct {
+		f    app.WSFrameSummary
+		want string
+	}{
+		{app.WSFrameSummary{Type: "text"}, "T"},
+		{app.WSFrameSummary{Type: "binary"}, "B"},
+		{app.WSFrameSummary{Type: "text", Heartbeat: true}, "H"},
+		{app.WSFrameSummary{Type: "ping"}, "H"},
+		{app.WSFrameSummary{Type: "pong"}, "H"},
+	}
+	for _, tc := range cases {
+		if got, _ := wsKindLetter(tc.f); got != tc.want {
+			t.Fatalf("kind(%#v) = %q, want %q", tc.f, got, tc.want)
+		}
+	}
+}
+
 func TestWSHideHeartbeatToggleUI(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, err := websocket.Accept(w, r, nil)
