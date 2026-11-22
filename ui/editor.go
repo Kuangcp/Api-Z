@@ -55,6 +55,7 @@ type Editor struct {
 	wsSelected      int
 	wsPayload       string
 	wsPayloadBin    bool
+	wsPayloadEd     *editor.State
 	wsSplit         float32
 	wsHideHeartbeat bool
 	wsIdx           []int

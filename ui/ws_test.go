@@ -92,6 +92,26 @@ shortcut:
 	ed.wsSess.Wait()
 }
 
+func TestWSPayloadJSONEditor(t *testing.T) {
+	ed := &Editor{root: &Root{}}
+	ed.setWSPayload(`{"a":1,"b":[true]}`, false)
+	if ed.wsPayloadEd == nil {
+		t.Fatal("JSON payload did not create editor")
+	}
+	got := ed.wsPayloadEd.Buffer.String()
+	if !strings.Contains(got, "\n  \"a\": 1") || !strings.Contains(got, "\n  \"b\": [") {
+		t.Fatalf("formatted payload = %q", got)
+	}
+	ed.setWSPayload("plain text", false)
+	if ed.wsPayloadEd != nil {
+		t.Fatal("plain text created JSON editor")
+	}
+	ed.setWSPayload(`{"a":1}`, true)
+	if ed.wsPayloadEd != nil {
+		t.Fatal("binary payload created JSON editor")
+	}
+}
+
 func TestWSKindLetter(t *testing.T) {
 	cases := []struct {
 		f    app.WSFrameSummary

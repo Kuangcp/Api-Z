@@ -1,11 +1,14 @@
 package ui
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"api-z/app"
 )
@@ -39,6 +42,7 @@ func (ed *Editor) connectWS() {
 	ed.wsSess = sess
 	ed.wsSelected = -1
 	ed.wsPayload = ""
+	ed.wsPayloadEd = nil
 	ed.wsIdx = nil
 	ed.wsIdxLen, ed.wsIdxFirst = 0, 0
 	ed.wsErr = ""
@@ -116,6 +120,26 @@ func (ed *Editor) wsIntField(c *ui.Context, label string, target *int) {
 	})
 }
 
+func (ed *Editor) setWSPayload(payload string, binary bool) {
+	ed.wsPayload = payload
+	ed.wsPayloadBin = binary
+	ed.wsPayloadEd = nil
+	if binary {
+		return
+	}
+	raw := strings.TrimSpace(payload)
+	if raw == "" || !json.Valid([]byte(raw)) {
+		return
+	}
+	var buf bytes.Buffer
+	if err := json.Indent(&buf, []byte(raw), "", "  "); err != nil {
+		return
+	}
+	b := editor.NewBuffer(buf.String())
+	b.SetLanguage(editor.LanguageFor("response.json"))
+	ed.wsPayloadEd = &editor.State{Buffer: b, ReadOnly: true, Font: ed.root.bodyEditorFont()}
+}
+
 func (ed *Editor) wsResponsePane(c *ui.Context) {
 	t := c.Theme()
 	if ed.wsSess == nil {
@@ -181,10 +205,11 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 					if ed.wsSelected == fi {
 						ed.wsSelected = -1
 						ed.wsPayload = ""
+						ed.wsPayloadEd = nil
 					} else {
 						ed.wsSelected = fi
-						ed.wsPayload, _ = ed.wsSess.FramePayload(fi)
-						ed.wsPayloadBin = f.Type == "binary"
+						payload, _ := ed.wsSess.FramePayload(fi)
+						ed.setWSPayload(payload, f.Type == "binary")
 					}
 				}
 			}).Grow(1).Children(func() {
@@ -202,15 +227,26 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 					ui.Text(c, "选择一条消息查看完整 payload").FontSize(11).TextColor(t.TextMuted)
 					return
 				}
-				if ui.Button(c, "复制").Clicked() {
-					c.WriteClipboard(ed.wsPayload)
-					c.Toast("已复制 payload")
-				}
 				label := "Payload"
-				if ed.wsPayloadBin {
+				switch {
+				case ed.wsPayloadBin:
 					label = "Binary payload（base64）"
+				case ed.wsPayloadEd != nil:
+					label = "JSON payload"
 				}
-				ui.Text(c, label).FontSize(11).TextColor(t.TextMuted)
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, label).FontSize(11).TextColor(t.TextMuted)
+					ui.Spacer(c)
+					if ui.Button(c, "复制").Clicked() {
+						c.WriteClipboard(ed.wsPayload)
+						c.Toast("已复制 payload")
+					}
+				})
+				if ed.wsPayloadEd != nil {
+					ed.wsPayloadEd.Font = ed.root.bodyEditorFont()
+					editor.View(c, ed.wsPayloadEd).Grow(1).FillWidth()
+					return
+				}
 				ui.Text(c, clipLine(ed.wsPayload, 8192)).Font("monospace").FontSize(11)
 			})
 		}).Grow(1)
