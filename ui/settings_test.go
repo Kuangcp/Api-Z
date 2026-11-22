@@ -97,7 +97,8 @@ func TestFontSettings(t *testing.T) {
 	defer store.Close()
 	tree, _ := store.LoadTree()
 	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
-	tt := ui.NewTester(root.View, 1200, 800)
+	// The test switches to 125% zoom; keep the footer visible at that scale.
+	tt := ui.NewTester(root.View, 1500, 1100)
 	tt.Frame()
 
 	if err := tt.Click("设置"); err != nil {
@@ -138,6 +139,7 @@ func TestFontSettings(t *testing.T) {
 	if got := app.LoadThemePrefs(root.themePath); got.WSFont != "Fira Code" || got.WSFontSize != 16 {
 		t.Fatalf("persisted ws font = %#v", got)
 	}
+	tt.Frame()
 	if err := tt.Click("恢复默认字体与缩放"); err != nil {
 		t.Fatal(err)
 	}
