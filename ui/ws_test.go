@@ -151,6 +151,9 @@ func TestWSHideHeartbeatToggleUI(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	tt.Frame()
+	if !tt.HasText("时间") || !tt.HasText("方向") || !tt.HasText("内容") {
+		t.Fatalf("ws headers missing: %v", tt.Texts())
+	}
 	if err := tt.Click("隐藏心跳与 Ping/Pong"); err != nil {
 		t.Fatal(err)
 	}
