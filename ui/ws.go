@@ -477,8 +477,8 @@ func (ed *Editor) wsHistoryPicker(c *ui.Context, anchor ui.Element) {
 func (ed *Editor) wsComposer(c *ui.Context, snap app.WSSnapshot) {
 	t := c.Theme()
 	ui.Column(c).Padding(6).Gap(4).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			snippetBtn := ui.Button(c, "Snippets")
+		ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
+			snippetBtn := iconButton(c, iconClipboardList, "Snippets")
 			if snippetBtn.Clicked() {
 				ed.wsSnippetOpen = !ed.wsSnippetOpen
 			}
@@ -492,7 +492,8 @@ func (ed *Editor) wsComposer(c *ui.Context, snap app.WSSnapshot) {
 				}
 			}
 			ed.wsHistoryPicker(c, historyBtn)
-			ui.TextInput(c, &ed.wsInput).Placeholder("文本消息，支持 {{变量}}").Font("monospace").Grow(1).Changed()
+			ui.TextArea(c, &ed.wsInput).Placeholder("文本消息，支持 {{变量}}").Font("monospace").
+				Lines(1, 6).Grow(1).Changed()
 			if iconButton(c, iconSend, "发送").Disabled(snap.State != app.WSStateOpen).Clicked() {
 				ed.sendWSText()
 			}
