@@ -109,7 +109,7 @@ func TestFontSettings(t *testing.T) {
 	}
 	tt.Frame()
 	if !tt.HasText("界面字体") || !tt.HasText("界面缩放") ||
-		!tt.HasText("左侧请求树") || !tt.HasText("请求 / 响应 Body") {
+		!tt.HasText("左侧请求树") || !tt.HasText("请求 / 响应 Body") || !tt.HasText("WebSocket 消息") {
 		t.Fatalf("font settings not shown: %v", tt.Texts())
 	}
 
@@ -131,11 +131,19 @@ func TestFontSettings(t *testing.T) {
 	if got := app.LoadThemePrefs(root.themePath); got.Scale != 125 {
 		t.Fatalf("persisted scale = %d", got.Scale)
 	}
+	root.wsFontInput = "Fira Code"
+	root.themePrefs.WSFont = root.wsFontInput
+	root.themePrefs.WSFontSize = 16
+	root.saveThemePrefs()
+	if got := app.LoadThemePrefs(root.themePath); got.WSFont != "Fira Code" || got.WSFontSize != 16 {
+		t.Fatalf("persisted ws font = %#v", got)
+	}
 	if err := tt.Click("恢复默认字体与缩放"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if root.themePrefs.Font != "" || root.themePrefs.Scale != app.DefaultThemeScale {
+	if root.themePrefs.Font != "" || root.themePrefs.Scale != app.DefaultThemeScale ||
+		root.themePrefs.WSFont != "" || root.themePrefs.WSFontSize != 0 {
 		t.Fatalf("font reset = %#v", root.themePrefs)
 	}
 }

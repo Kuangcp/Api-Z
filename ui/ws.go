@@ -166,6 +166,21 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 	}
 	// FollowEnd 自带“滚离底部暂停、回到底部恢复”的行为，无需额外开关。
 	ed.wsList.FollowEnd = true
+	wsFont := ed.root.wsFontFamily()
+	wsSize := ed.root.wsTextSize(13)
+	subSize := wsSize - 1
+	if subSize < 9 {
+		subSize = 9
+	}
+	arrowSize := wsSize + 2
+	timeWidth := subSize * 7.2
+	if timeWidth < 80 {
+		timeWidth = 80
+	}
+	typeWidth := subSize * 1.1
+	if typeWidth < 12 {
+		typeWidth = 12
+	}
 	ui.Column(c).Fill().Children(func() {
 		ed.wsToolbar(c, snap)
 		listView := func() {
@@ -189,9 +204,10 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 						if f.Dir == "out" {
 							dirIcon, dirColor, dirLabel = iconArrowUp, t.Accent, "发送"
 						}
-						ui.Icon(c, dirIcon).FontSize(14).TextColor(dirColor).Width(14).Tooltip(dirLabel)
-						ui.Text(c, f.At.Format("15:04:05.000")).Font("monospace").FontSize(10.5).
-							TextColor(t.TextMuted).Width(80)
+						ui.Icon(c, dirIcon).FontSize(arrowSize).TextColor(dirColor).
+							Width(arrowSize).Tooltip(dirLabel)
+						ui.Text(c, f.At.Format("15:04:05.000")).Font(wsFont).FontSize(subSize).
+							TextColor(t.TextMuted).Width(timeWidth)
 						ui.Box(c).Width(1).Height(1)
 						letter, kindLabel := wsKindLetter(f)
 						kindColor := t.Success
@@ -201,14 +217,15 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 						case "B":
 							kindColor = t.Accent
 						}
-						ui.Text(c, letter).Font("monospace").FontSize(10.5).Bold().
-							TextColor(kindColor).Width(12).Tooltip(kindLabel)
+						ui.Text(c, letter).Font(wsFont).FontSize(subSize).Bold().
+							TextColor(kindColor).Width(typeWidth).Tooltip(kindLabel)
 						ui.Box(c).Width(2).Height(1)
 						text := f.Preview
 						if text == "" {
 							text = fmt.Sprintf("(%s %d B)", f.Type, f.Size)
 						}
-						ui.Text(c, clipLine(text, 2000)).Font("monospace").FontSize(11).SingleLine().Grow(1)
+						ui.Text(c, clipLine(text, 2000)).Font(wsFont).FontSize(wsSize).
+							SingleLine().Grow(1)
 					})
 					if row.Clicked() {
 						if ed.wsSelected == fi {

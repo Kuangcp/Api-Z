@@ -129,6 +129,20 @@ func (r *Root) bodyEditorFont() ui.Font {
 	}
 }
 
+func (r *Root) wsFontFamily() string {
+	if f := strings.TrimSpace(r.themePrefs.WSFont); f != "" {
+		return f
+	}
+	return "monospace"
+}
+
+func (r *Root) wsTextSize(base float32) float32 {
+	if n := r.themePrefs.WSFontSize; n > 0 {
+		return float32(n)
+	}
+	return base
+}
+
 func themeScaleFactor(scale int) float32 {
 	if scale <= 0 {
 		scale = app.DefaultThemeScale

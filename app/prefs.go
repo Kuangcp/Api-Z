@@ -23,6 +23,8 @@ type ThemePrefs struct {
 	TreeFontSize int    `json:"treeFontSize,omitempty"`
 	BodyFont     string `json:"bodyFont,omitempty"`
 	BodyFontSize int    `json:"bodyFontSize,omitempty"`
+	WSFont       string `json:"wsFont,omitempty"`
+	WSFontSize   int    `json:"wsFontSize,omitempty"`
 
 	// SoftwareRender turns off mygo's GPU renderer; a restart applies it.
 	SoftwareRender bool `json:"softwareRender,omitempty"`
@@ -46,11 +48,15 @@ func NormalizeThemePrefs(p ThemePrefs) ThemePrefs {
 	p.Font = strings.TrimSpace(p.Font)
 	p.TreeFont = strings.TrimSpace(p.TreeFont)
 	p.BodyFont = strings.TrimSpace(p.BodyFont)
+	p.WSFont = strings.TrimSpace(p.WSFont)
 	if p.TreeFontSize < 0 || p.TreeFontSize > 32 {
 		p.TreeFontSize = 0
 	}
 	if p.BodyFontSize < 0 || p.BodyFontSize > 32 {
 		p.BodyFontSize = 0
+	}
+	if p.WSFontSize < 0 || p.WSFontSize > 32 {
+		p.WSFontSize = 0
 	}
 	switch strings.ToLower(strings.TrimSpace(p.Scheme)) {
 	case "", "default":

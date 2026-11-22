@@ -213,6 +213,22 @@ func (r *Root) fontSettings(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, "默认 13"+"；应用到请求 Body、Raw/Model 与 JSON 视图").FontSize(11).TextColor(t.TextMuted)
 		})
 
+		ui.Text(c, "WebSocket 消息").FontSize(12).TextColor(t.TextMuted)
+		if ui.TextInput(c, &r.wsFontInput).
+			Placeholder("留空使用等宽字体").
+			Label("WebSocket 消息字体").Changed() {
+			r.themePrefs.WSFont = r.wsFontInput
+			r.saveThemePrefs()
+		}
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "字号").Width(64).TextColor(t.TextMuted)
+			if size, changed := fontSizeSelect(c, r.themePrefs.WSFontSize); changed {
+				r.themePrefs.WSFontSize = size
+				r.saveThemePrefs()
+			}
+			ui.Text(c, "默认 13；应用到消息时间、类型与内容").FontSize(11).TextColor(t.TextMuted)
+		})
+
 		ui.Text(c, "预览").FontSize(12).TextColor(t.TextMuted)
 		ui.Row(c).Gap(8).Padding(12).Radius(8).Background(t.Surface).Children(func() {
 			ui.PrimaryButton(c, "主按钮")
@@ -228,12 +244,15 @@ func (r *Root) fontSettings(c *ui.Context, t *ui.Theme) {
 				r.fontInput = ""
 				r.treeFontInput = ""
 				r.bodyFontInput = ""
+				r.wsFontInput = ""
 				r.themePrefs.Font = ""
 				r.themePrefs.Scale = app.DefaultThemeScale
 				r.themePrefs.TreeFont = ""
 				r.themePrefs.TreeFontSize = 0
 				r.themePrefs.BodyFont = ""
 				r.themePrefs.BodyFontSize = 0
+				r.themePrefs.WSFont = ""
+				r.themePrefs.WSFontSize = 0
 				r.saveThemePrefs()
 			}
 		})
