@@ -174,17 +174,19 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 				if !ok {
 					return
 				}
-				row := ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(1, 4)
+				row := ui.Row(c).Gap(0).AlignItems(ui.Center).Padding(1, 4)
 				if fi == ed.wsSelected {
 					row.Background(t.Accent.Alpha(0.14))
 				}
 				row.Children(func() {
-					ui.Text(c, f.At.Format("15:04:05.000")).Font("monospace").FontSize(10.5).TextColor(t.TextMuted).Width(88)
 					dirIcon, dirColor, dirLabel := iconArrowDown, t.Success, "接收"
 					if f.Dir == "out" {
 						dirIcon, dirColor, dirLabel = iconArrowUp, t.Accent, "发送"
 					}
-					ui.Icon(c, dirIcon).FontSize(14).TextColor(dirColor).Width(16).Tooltip(dirLabel)
+					ui.Icon(c, dirIcon).FontSize(14).TextColor(dirColor).Width(14).Tooltip(dirLabel)
+					ui.Text(c, f.At.Format("15:04:05.000")).Font("monospace").FontSize(10.5).
+						TextColor(t.TextMuted).Width(80)
+					ui.Box(c).Width(3).Height(1)
 					letter, kindLabel := wsKindLetter(f)
 					kindColor := t.Success
 					switch letter {
@@ -195,6 +197,7 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 					}
 					ui.Text(c, letter).Font("monospace").FontSize(10.5).Bold().
 						TextColor(kindColor).Width(14).Tooltip(kindLabel)
+					ui.Box(c).Width(6).Height(1)
 					text := f.Preview
 					if text == "" {
 						text = fmt.Sprintf("(%s %d B)", f.Type, f.Size)
