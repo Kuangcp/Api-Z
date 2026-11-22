@@ -106,6 +106,28 @@ shortcut:
 	ed.wsSess.Wait()
 }
 
+func TestWSShiftWheelHorizontal(t *testing.T) {
+	ed := &Editor{}
+	ed.wsHScroll.MaxX = 100
+	if ed.shiftWheelHorizontal(ui.InputEvent{Kind: ui.InputScroll, DY: 30}) {
+		t.Fatal("plain wheel consumed")
+	}
+	if !ed.shiftWheelHorizontal(ui.InputEvent{Kind: ui.InputScroll, Mods: ui.Shift, DY: 30}) {
+		t.Fatal("shift wheel not consumed")
+	}
+	if ed.wsHScroll.X != 30 {
+		t.Fatalf("X = %v", ed.wsHScroll.X)
+	}
+	ed.shiftWheelHorizontal(ui.InputEvent{Kind: ui.InputScroll, Mods: ui.Shift, DY: 500})
+	if ed.wsHScroll.X != 100 {
+		t.Fatalf("X not clamped: %v", ed.wsHScroll.X)
+	}
+	ed.shiftWheelHorizontal(ui.InputEvent{Kind: ui.InputScroll, Mods: ui.Shift, DY: -500})
+	if ed.wsHScroll.X != 0 {
+		t.Fatalf("X not clamped at 0: %v", ed.wsHScroll.X)
+	}
+}
+
 func TestWSCloseStatus(t *testing.T) {
 	label, detail := wsCloseStatus(app.WSSnapshot{CloseCode: 1006, Error: "unexpected EOF"})
 	if label != "关闭码 1006" || !strings.Contains(detail, "close 1006") || !strings.Contains(detail, "unexpected EOF") {

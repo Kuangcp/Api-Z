@@ -173,10 +173,6 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 		subSize = 9
 	}
 	arrowSize := wsSize + 2
-	timeWidth := subSize * 7.2
-	if timeWidth < 80 {
-		timeWidth = 80
-	}
 	typeWidth := subSize * 1.1
 	if typeWidth < 12 {
 		typeWidth = 12
@@ -207,7 +203,7 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 						ui.Icon(c, dirIcon).FontSize(arrowSize).TextColor(dirColor).
 							Width(arrowSize).Tooltip(dirLabel)
 						ui.Text(c, f.At.Format("15:04:05.000")).Font(wsFont).FontSize(subSize).
-							TextColor(t.TextMuted).Width(timeWidth)
+							TextColor(t.TextMuted).SingleLine()
 						ui.Box(c).Width(1).Height(1)
 						letter, kindLabel := wsKindLetter(f)
 						kindColor := t.Success
@@ -238,7 +234,7 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 							ed.setWSPayload(payload, f.Type == "binary")
 						}
 					}
-				}).Grow(1).Children(func() {
+				}).Grow(1).HandleInput(ed.shiftWheelHorizontal).Children(func() {
 					if frameCount == 0 {
 						if total > 0 {
 							ui.Text(c, "心跳与 Ping/Pong 已隐藏").Padding(12).TextColor(t.TextMuted)
@@ -290,6 +286,23 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 		}
 		ed.wsComposer(c, snap)
 	})
+}
+
+// shiftWheelHorizontal turns Shift+wheel over the message list into a
+// horizontal scroll of the shared canvas instead of a vertical one.
+func (ed *Editor) shiftWheelHorizontal(ev ui.InputEvent) bool {
+	if ev.Kind != ui.InputScroll || ev.Mods&ui.Shift == 0 || ev.DX != 0 || ev.DY == 0 {
+		return false
+	}
+	x := ed.wsHScroll.X + ev.DY
+	if max := ed.wsHScroll.MaxX; max > 0 && x > max {
+		x = max
+	}
+	if x < 0 {
+		x = 0
+	}
+	ed.wsHScroll.X = x
+	return true
 }
 
 // wsVisibleCount returns how many frames remain after hiding heartbeat,
