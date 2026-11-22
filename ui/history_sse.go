@@ -104,7 +104,7 @@ func (ed *Editor) histEventPanel(c *ui.Context) {
 	})
 }
 
-func (ed *Editor) sseEventRow(c *ui.Context, line string, event int, selected bool, onClick func()) {
+func (ed *Editor) sseEventRow(c *ui.Context, line string, event int, selected bool, pan float32, onClick func()) {
 	t := c.Theme()
 	btn := ui.ButtonBase(c).Label("SSE 事件行").Justify(ui.Start).Padding(0, 2).Radius(3)
 	if selected {
@@ -112,7 +112,13 @@ func (ed *Editor) sseEventRow(c *ui.Context, line string, event int, selected bo
 	} else if btn.Hovered() {
 		btn.Background(t.SurfaceHover)
 	}
-	btn.Children(func() { ed.sseLine(c, line) })
+	btn.Children(func() {
+		if ed.ResponseWrap {
+			ed.sseLine(c, line)
+			return
+		}
+		panResponseRow(c, pan, func() { ed.sseLine(c, line) })
+	})
 	if btn.Clicked() {
 		onClick()
 	}

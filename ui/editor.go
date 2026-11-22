@@ -91,6 +91,7 @@ type Editor struct {
 
 	StreamMode   int
 	ResponseWrap bool
+	respPanX     float32
 	RespTab      int
 	RawList      ui.ListState
 	ModelList    ui.ListState

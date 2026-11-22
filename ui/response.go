@@ -336,14 +336,16 @@ func (ed *Editor) historyPane(c *ui.Context) {
 				if line == "" {
 					line = " "
 				}
-				text := ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
-					FontSize(ed.root.bodyTextSize(12))
 				if ed.ResponseWrap {
-					text = text.Wrap()
-				} else {
-					text = text.SingleLine()
+					ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
+						FontSize(ed.root.bodyTextSize(12)).Wrap()
+					return
 				}
-			}).Grow(1)
+				panResponseRow(c, ed.respPanX, func() {
+					ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
+						FontSize(ed.root.bodyTextSize(12)).SingleLine()
+				})
+			}).Grow(1).HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) })
 		case 2:
 			ui.List(c, &ed.histAguiList, len(ed.histAguiRows), func(i int) {
 				ed.aguiRow(c, ed.histAguiRows[i], false)
@@ -365,7 +367,7 @@ func (ed *Editor) historyRawView(c *ui.Context, resp *app.HARResponse) {
 			}
 			if event >= 0 {
 				selected := event == ed.histSelectedEvent
-				ed.sseEventRow(c, line, event, selected, func() {
+				ed.sseEventRow(c, line, event, selected, ed.respPanX, func() {
 					if ed.histSelectedEvent == event {
 						ed.histSelectedEvent = -1
 						ed.histEventIdx = -1
@@ -381,14 +383,16 @@ func (ed *Editor) historyRawView(c *ui.Context, resp *app.HARResponse) {
 			if line == "" {
 				line = " "
 			}
-			text := ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
-				FontSize(ed.root.bodyTextSize(12))
 			if ed.ResponseWrap {
-				text = text.Wrap()
-			} else {
-				text = text.SingleLine()
+				ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
+					FontSize(ed.root.bodyTextSize(12)).Wrap()
+				return
 			}
-		}).Grow(1)
+			panResponseRow(c, ed.respPanX, func() {
+				ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
+					FontSize(ed.root.bodyTextSize(12)).SingleLine()
+			})
+		}).Grow(1).HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) })
 	}
 	if resp.IsSSE && ed.histSelectedEvent >= 0 {
 		ed.ensureHistEventEditor()
@@ -442,6 +446,30 @@ func (ed *Editor) maybeAutoOpenJSON(sess *app.Session, snap app.SessionSnapshot)
 	ed.openJSON(sess, snap)
 }
 
+// respPanWidth is the wide canvas line-based response views lay rows out
+// on, so Shift+wheel can reveal text past the viewport without wrapping.
+const respPanWidth = 40000
+
+// shiftWheelPan turns Shift+wheel into a horizontal pan of the response
+// content. Plain wheel returns false so vertical scrolling still works.
+func shiftWheelPan(ev ui.InputEvent, x *float32) bool {
+	if ev.Kind != ui.InputScroll || ev.Mods&ui.Shift == 0 || ev.DX != 0 || ev.DY == 0 {
+		return false
+	}
+	*x += ev.DY * 3
+	if *x < 0 {
+		*x = 0
+	}
+	if *x > respPanWidth-400 {
+		*x = respPanWidth - 400
+	}
+	return true
+}
+
+func panResponseRow(c *ui.Context, pan float32, body func()) {
+	ui.Row(c).Width(respPanWidth).Translate(-pan, 0).Children(body)
+}
+
 func (ed *Editor) rawView(c *ui.Context, sess *app.Session, snap app.SessionSnapshot) {
 	t := c.Theme()
 	if snap.Binary {
@@ -472,7 +500,7 @@ func (ed *Editor) rawView(c *ui.Context, sess *app.Session, snap app.SessionSnap
 					event = sess.LineEvent(i)
 				}
 				if event >= 0 {
-					ed.sseEventRow(c, line, event, event == ed.SelectedEvent, func() {
+					ed.sseEventRow(c, line, event, event == ed.SelectedEvent, ed.respPanX, func() {
 						if ed.SelectedEvent == event {
 							ed.SelectedEvent = -1
 							ed.eventIdx = -1
@@ -485,14 +513,16 @@ func (ed *Editor) rawView(c *ui.Context, sess *app.Session, snap app.SessionSnap
 					})
 					return
 				}
-				text := ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
-					FontSize(ed.root.bodyTextSize(12))
 				if ed.ResponseWrap {
-					text = text.Wrap()
-				} else {
-					text = text.SingleLine()
+					ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
+						FontSize(ed.root.bodyTextSize(12)).Wrap()
+					return
 				}
-			}).Grow(1).Children(func() {
+				panResponseRow(c, ed.respPanX, func() {
+					ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
+						FontSize(ed.root.bodyTextSize(12)).SingleLine()
+				})
+			}).Grow(1).HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) }).Children(func() {
 				if n == 0 {
 					msg := "等待响应…"
 					if snap.Done {
@@ -638,14 +668,16 @@ func (ed *Editor) modelView(c *ui.Context, snap app.SessionSnapshot) {
 		if line == "" {
 			line = " "
 		}
-		text := ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
-			FontSize(ed.root.bodyTextSize(12))
 		if ed.ResponseWrap {
-			text = text.Wrap()
-		} else {
-			text = text.SingleLine()
+			ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
+				FontSize(ed.root.bodyTextSize(12)).Wrap()
+			return
 		}
-	}).Grow(1)
+		panResponseRow(c, ed.respPanX, func() {
+			ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
+				FontSize(ed.root.bodyTextSize(12)).SingleLine()
+		})
+	}).Grow(1).HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) })
 }
 
 func (ed *Editor) aguiView(c *ui.Context, snap app.SessionSnapshot) {

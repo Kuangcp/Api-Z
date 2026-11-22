@@ -221,30 +221,32 @@ func (ed *Editor) jsonTreeView(c *ui.Context, sess *app.Session, snap app.Sessio
 			btn.Background(t.SurfaceHover)
 		}
 		btn.Children(func() {
-			ui.Box(c).Width(float32(node.depth) * 14)
-			if len(node.children) > 0 {
-				icon := iconChevronRight
-				if row.open {
-					icon = iconChevronDown
+			panResponseRow(c, ed.respPanX, func() {
+				ui.Box(c).Width(float32(node.depth) * 14)
+				if len(node.children) > 0 {
+					icon := iconChevronRight
+					if row.open {
+						icon = iconChevronDown
+					}
+					ui.Icon(c, icon).FontSize(11).TextColor(t.TextMuted).Width(14)
+				} else {
+					ui.Box(c).Width(14)
 				}
-				ui.Icon(c, icon).FontSize(11).TextColor(t.TextMuted).Width(14)
-			} else {
-				ui.Box(c).Width(14)
-			}
-			if node.key == "" {
-				ui.Text(c, "root").Font("monospace").FontSize(11.5).TextColor(t.TextMuted)
-			} else {
-				ui.Text(c, clipLine(node.key, 120)).Font("monospace").FontSize(11.5).TextColor(t.Accent)
-				ui.Text(c, ": ").Font("monospace").FontSize(11.5).TextColor(t.TextMuted)
-			}
-			ui.Text(c, clipLine(node.summary, 600)).Font("monospace").FontSize(11.5).
-				TextColor(jsonTreeValueColor(t, node.kind)).SingleLine().Grow(1)
+				if node.key == "" {
+					ui.Text(c, "root").Font("monospace").FontSize(11.5).TextColor(t.TextMuted)
+				} else {
+					ui.Text(c, clipLine(node.key, 120)).Font("monospace").FontSize(11.5).TextColor(t.Accent)
+					ui.Text(c, ": ").Font("monospace").FontSize(11.5).TextColor(t.TextMuted)
+				}
+				ui.Text(c, clipLine(node.summary, 600)).Font("monospace").FontSize(11.5).
+					TextColor(jsonTreeValueColor(t, node.kind)).SingleLine()
+			})
 		})
 		if btn.Clicked() && len(node.children) > 0 {
 			ed.jsonTreeExpanded[node.path] = !ed.jsonTreeExpanded[node.path]
 			ed.rebuildJSONTreeRows()
 		}
-	}).Grow(1).Padding(6, 8)
+	}).Grow(1).Padding(6, 8).HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) })
 	_ = sess
 	_ = snap
 }

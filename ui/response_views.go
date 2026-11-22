@@ -99,6 +99,8 @@ func (ed *Editor) requestTextView(c *ui.Context, spec httpclient.Spec) {
 		if line == "" {
 			line = " "
 		}
-		ui.Text(c, clipLine(line, 4096)).Font("monospace").FontSize(12).SingleLine()
-	}).Grow(1).Padding(6, 8)
+		panResponseRow(c, ed.respPanX, func() {
+			ui.Text(c, clipLine(line, 4096)).Font("monospace").FontSize(12).SingleLine()
+		})
+	}).Grow(1).Padding(6, 8).HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) })
 }
