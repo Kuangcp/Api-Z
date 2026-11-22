@@ -120,5 +120,5 @@ main.go -> ui -> app -> httpclient
 - AG-UI 的 `MESSAGES_SNAPSHOT` 只做基础还原；复杂 UI 组件（如自定义 interrupt UI）尚未渲染。
 - WebSocket 二进制消息只显示摘要/复制 base64，暂不支持二进制编辑与保存文件；暂无自动重连、历史回看与 CLI WS runner。
 - MCP Server 第一版不开放写操作；`send_request` 走 UI Session（可在标签/响应区看到），WS/MCP 请求暂不支持；`run_collection` 仍为 headless。
-- 全局 Snippets 存本地 `<config>/snippets/`（`index.json` + 一条一个 JSON 文件），并通过 Git 同步加密到 `api-z/snippets/`；跨设备按 `UpdatedAt` 合并。
+- 全局 Snippets 存本地 `<config>/snippets/`（`index.json` + 一条一个 JSON 文件），并通过 Git 同步加密到 `api-z/snippets/`；跨设备按 `UpdatedAt` 合并。管理入口在设置「Snippets」页，WS 发送栏也可打开。
 - 历史回看只读 HAR，不支持重新执行。

@@ -320,6 +320,38 @@ func TestSyncBranchCanBeClearedInInput(t *testing.T) {
 	}
 }
 
+func TestSnippetsSettingsSection(t *testing.T) {
+	store, paths := collectionTestStore(t)
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	tt := ui.NewTester(root.View, 1200, 900)
+	tt.Frame()
+	if err := tt.Click("设置"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("Snippets"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("保存片段") || !tt.HasText("Payload") || !tt.HasText("新建") {
+		t.Fatalf("snippets settings not shown: %v", tt.Texts())
+	}
+	root.snippetDraft.Name = "Ping"
+	root.snippetDraft.Payload = `{"ping":1}`
+	root.snippetDraftTags = "ws"
+	if err := tt.Click("保存片段"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(root.snippets) != 1 || root.snippets[0].Name != "Ping" {
+		t.Fatalf("snippets = %#v", root.snippets)
+	}
+	if got, err := app.LoadSnippets(root.snippetDir); err != nil || len(got) != 1 {
+		t.Fatalf("persisted = %#v, %v", got, err)
+	}
+}
+
 func TestRequestTimeoutSettings(t *testing.T) {
 	store, paths := collectionTestStore(t)
 	cid, _ := store.CreateCollection("Demo")
@@ -455,7 +487,7 @@ func TestMCPServerSettingsUI(t *testing.T) {
 	tree, _ := store.LoadTree()
 	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
 	root.settingsOpen = true
-	root.settingsTab = 5
+	root.settingsTab = 6
 	tt := ui.NewTester(root.View, 1200, 800)
 	tt.Frame()
 	if !tt.HasText("MCP Server（对外）") || !tt.HasText("保存并应用") {

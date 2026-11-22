@@ -8,7 +8,7 @@ import (
 	"api-z/app"
 )
 
-var settingsSections = []string{"主题", "字体", "请求", "同步", "快捷键", "MCP Server"}
+var settingsSections = []string{"主题", "字体", "请求", "Snippets", "同步", "快捷键", "MCP Server"}
 
 func (r *Root) settingsModal(c *ui.Context) {
 	if !r.settingsOpen {
@@ -43,8 +43,11 @@ func (r *Root) settingsModal(c *ui.Context) {
 					if btn.Clicked() {
 						r.settingsTab = i
 						r.settingsErr = ""
-						if settingsSections[i] == "请求" {
+						switch settingsSections[i] {
+						case "请求":
 							r.reloadCookieDraft()
+						case "Snippets":
+							r.reloadSnippets()
 						}
 					}
 				}
@@ -60,8 +63,10 @@ func (r *Root) settingsModal(c *ui.Context) {
 					case 2:
 						r.requestSettings(c, t)
 					case 3:
-						r.syncSettings(c, t)
+						r.snippetSettings(c, t)
 					case 4:
+						r.syncSettings(c, t)
+					case 5:
 						r.keymapSettings(c, t)
 					default:
 						r.mcpServerSettings(c, t)

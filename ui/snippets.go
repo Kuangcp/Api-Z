@@ -102,67 +102,7 @@ func (r *Root) snippetManager(c *ui.Context) {
 	}
 	t := c.Theme()
 	ui.Modal(c, &r.snippetManagerOpen, func() {
-		ui.Row(c).Gap(14).Height(560).Children(func() {
-			ui.Column(c).Width(330).Height(560).Gap(6).Children(func() {
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, "Snippets").FontSize(14).Bold()
-					ui.Spacer(c)
-					if ui.Button(c, "新建").Clicked() {
-						r.beginSnippetDraft("", "ws")
-					}
-				})
-				if ui.TextInput(c, &r.snippetQuery).Placeholder("搜索名称 / payload").Label("搜索 Snippets").Changed() {
-				}
-				filtered := app.FilterSnippets(r.snippets, r.snippetQuery, nil)
-				ui.Scroll(c).Grow(1).Children(func() {
-					for i := range filtered {
-						s := filtered[i]
-						btn := ui.ButtonBase(c).Label(s.Name).Justify(ui.Start).Padding(6, 8).Radius(5)
-						if s.ID == r.snippetDraft.ID {
-							btn.Background(t.Accent.Alpha(0.14))
-						}
-						btn.Children(func() {
-							ui.Column(c).Gap(1).Children(func() {
-								ui.Text(c, s.Name).FontSize(12).TextColor(t.Text).SingleLine()
-								ui.Text(c, snippetTagsText(s.Tags)).FontSize(10).TextColor(t.TextMuted).SingleLine()
-							})
-						})
-						if btn.Clicked() {
-							r.editSnippetDraft(s)
-						}
-					}
-					if len(filtered) == 0 {
-						ui.Text(c, "没有匹配的片段。").FontSize(11).TextColor(t.TextMuted)
-					}
-				})
-			})
-			ui.Box(c).Width(1).Height(560).Background(t.Border)
-			ui.Column(c).Grow(1).Gap(8).Children(func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, "名称").Width(64).TextColor(t.TextMuted)
-					ui.TextInput(c, &r.snippetDraft.Name).Grow(1)
-				})
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, "标签").Width(64).TextColor(t.TextMuted)
-					ui.TextInput(c, &r.snippetDraftTags).Placeholder("ws, auth").Grow(1)
-				})
-				ui.Text(c, "多个标签用逗号/空格分隔；用于快速筛选。").
-					FontSize(10.5).TextColor(t.TextMuted)
-				ui.Text(c, "Payload").FontSize(11).TextColor(t.TextMuted)
-				ui.TextArea(c, &r.snippetDraft.Payload).Font("monospace").Grow(1)
-				if r.snippetMsg != "" {
-					ui.Text(c, r.snippetMsg).FontSize(11).TextColor(t.TextMuted)
-				}
-				ui.Row(c).Gap(8).Children(func() {
-					if ui.PrimaryButton(c, "保存片段").Disabled(r.snippetErr != "").Clicked() {
-						r.saveSnippetDraft()
-					}
-					if ui.Button(c, "删除").Disabled(r.snippetDraft.ID == "").Clicked() {
-						r.deleteSnippet(r.snippetDraft.ID)
-					}
-				})
-			})
-		})
+		r.snippetManagerBody(c, 560, 330)
 		if r.snippetErr != "" {
 			ui.Text(c, r.snippetErr).FontSize(11.5).TextColor(t.Danger)
 		}
@@ -172,6 +112,80 @@ func (r *Root) snippetManager(c *ui.Context) {
 			}
 		})
 	}).Width(860).Height(660)
+}
+
+func (r *Root) snippetManagerBody(c *ui.Context, height, listWidth float32) {
+	t := c.Theme()
+	ui.Row(c).Gap(14).Height(height).Children(func() {
+		ui.Column(c).Width(listWidth).Height(height).Gap(6).Children(func() {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "Snippets").FontSize(14).Bold()
+				ui.Spacer(c)
+				if ui.Button(c, "新建").Clicked() {
+					r.beginSnippetDraft("", "ws")
+				}
+			})
+			if ui.TextInput(c, &r.snippetQuery).Placeholder("搜索名称 / payload").Label("搜索 Snippets").Changed() {
+			}
+			filtered := app.FilterSnippets(r.snippets, r.snippetQuery, nil)
+			ui.Scroll(c).Grow(1).Children(func() {
+				for i := range filtered {
+					s := filtered[i]
+					btn := ui.ButtonBase(c).Label(s.Name).Justify(ui.Start).Padding(6, 8).Radius(5)
+					if s.ID == r.snippetDraft.ID {
+						btn.Background(t.Accent.Alpha(0.14))
+					}
+					btn.Children(func() {
+						ui.Column(c).Gap(1).Children(func() {
+							ui.Text(c, s.Name).FontSize(12).TextColor(t.Text).SingleLine()
+							ui.Text(c, snippetTagsText(s.Tags)).FontSize(10).TextColor(t.TextMuted).SingleLine()
+						})
+					})
+					if btn.Clicked() {
+						r.editSnippetDraft(s)
+					}
+				}
+				if len(filtered) == 0 {
+					ui.Text(c, "没有匹配的片段。").FontSize(11).TextColor(t.TextMuted)
+				}
+			})
+		})
+		ui.Box(c).Width(1).Height(height).Background(t.Border)
+		ui.Column(c).Grow(1).Gap(8).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "名称").Width(64).TextColor(t.TextMuted)
+				ui.TextInput(c, &r.snippetDraft.Name).Grow(1)
+			})
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "标签").Width(64).TextColor(t.TextMuted)
+				ui.TextInput(c, &r.snippetDraftTags).Placeholder("ws, auth").Grow(1)
+			})
+			ui.Text(c, "多个标签用逗号/空格分隔；用于快速筛选。").
+				FontSize(10.5).TextColor(t.TextMuted)
+			ui.Text(c, "Payload").FontSize(11).TextColor(t.TextMuted)
+			ui.TextArea(c, &r.snippetDraft.Payload).Font("monospace").Grow(1)
+			if r.snippetMsg != "" {
+				ui.Text(c, r.snippetMsg).FontSize(11).TextColor(t.TextMuted)
+			}
+			ui.Row(c).Gap(8).Children(func() {
+				if ui.PrimaryButton(c, "保存片段").Disabled(r.snippetErr != "").Clicked() {
+					r.saveSnippetDraft()
+				}
+				if ui.Button(c, "删除").Disabled(r.snippetDraft.ID == "").Clicked() {
+					r.deleteSnippet(r.snippetDraft.ID)
+				}
+			})
+		})
+	})
+	if r.snippetErr != "" {
+		ui.Text(c, r.snippetErr).FontSize(11.5).TextColor(t.Danger)
+	}
+}
+
+func (r *Root) snippetSettings(c *ui.Context, t *ui.Theme) {
+	ui.Text(c, "全局片段：WS 发送栏可直接取用，Git 同步会包含片段索引与条目。").
+		FontSize(11).TextColor(t.TextMuted)
+	r.snippetManagerBody(c, 560, 300)
 }
 
 func (ed *Editor) wsSnippetPicker(c *ui.Context, anchor ui.Element) {
