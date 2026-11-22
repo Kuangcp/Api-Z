@@ -162,8 +162,15 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 					}
 					ui.Text(c, dir).Font("monospace").FontSize(12).Bold().TextColor(color)
 					letter, kindLabel := wsKindLetter(f)
+					kindColor := t.Success
+					switch letter {
+					case "H":
+						kindColor = t.Warning
+					case "B":
+						kindColor = t.Accent
+					}
 					ui.Text(c, letter).Font("monospace").FontSize(10.5).Bold().
-						TextColor(t.TextMuted).Width(14).Tooltip(kindLabel)
+						TextColor(kindColor).Width(14).Tooltip(kindLabel)
 					text := f.Preview
 					if text == "" {
 						text = fmt.Sprintf("(%s %d B)", f.Type, f.Size)
