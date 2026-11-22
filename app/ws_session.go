@@ -245,13 +245,20 @@ func (s *WSSession) readLoop(ctx context.Context, conn *httpclient.WSConn) {
 			explicit := s.closeCode
 			cancelled := ctx.Err() != nil
 			s.mu.Unlock()
+			if code < 0 {
+				// coder/websocket returns -1 for non-close errors such as a
+				// dropped TCP connection; RFC 6455 calls that abnormal (1006).
+				code = 0
+			}
 			if explicit != 0 {
 				code = explicit
 			}
 			if !cancelled && code == 0 {
 				s.mu.Lock()
 				s.err = err.Error()
+				s.closeCode = 1006
 				s.mu.Unlock()
+				code = 1006
 			}
 			if code != 0 {
 				s.mu.Lock()
@@ -508,6 +515,10 @@ func (s *WSSession) fail(err error) {
 		s.cancel()
 	}
 	s.mu.Lock()
+	if s.state == WSStateOpen && s.closeCode == 0 {
+		// A write failure after the handshake is an abnormal closure.
+		s.closeCode = 1006
+	}
 	if s.state != WSStateClosing {
 		s.state = WSStateFailed
 	}

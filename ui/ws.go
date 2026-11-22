@@ -362,6 +362,9 @@ func (ed *Editor) wsToolbar(c *ui.Context, snap app.WSSnapshot) {
 // wsCloseStatus returns the short label shown before the connect icon and
 // the tooltip detail. A normal close (1000) is not an error.
 func wsCloseStatus(snap app.WSSnapshot) (string, string) {
+	if snap.CloseCode < 0 {
+		snap.CloseCode = 0
+	}
 	if snap.CloseCode == 1000 && snap.Error == "" {
 		return "", ""
 	}

@@ -74,6 +74,37 @@ func TestWSSessionEchoAndHeartbeat(t *testing.T) {
 	}
 }
 
+func TestWSSessionAbnormalCloseCode(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		_ = c.CloseNow()
+	}))
+	defer srv.Close()
+	paths := testPaths(t)
+	sess := NewWSSession("r1", paths, httpclient.NewClient())
+	ws := DefaultWSSettings()
+	ws.PingIntervalMS = 0
+	opts := httpclient.WSDialOptions{URL: "ws" + strings.TrimPrefix(srv.URL, "http")}
+	if err := sess.Start(opts, ws); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if snap := sess.Snapshot(); snap.CloseCode == 1006 {
+			if snap.Error == "" {
+				t.Fatalf("abnormal close has no error: %#v", snap)
+			}
+			sess.Wait()
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("snapshot = %#v", sess.Snapshot())
+}
+
 func TestWSSessionInboundPongTextIsHeartbeat(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, err := websocket.Accept(w, r, nil)
