@@ -47,19 +47,23 @@ type Editor struct {
 	bodySchemaSource  string
 	bodySchemaErr     string
 
-	wsSess         *app.WSSession
-	wsSettings     app.WSSettings
-	wsInput        string
-	wsErr          string
-	wsList         ui.ListState
-	wsSelected     int
-	wsPayload      string
-	wsPayloadBin   bool
-	wsFollow       bool
-	wsSplit        float32
-	wsSnippetOpen  bool
-	wsSnippetQuery string
-	wsSnippetTags  []string
+	wsSess          *app.WSSession
+	wsSettings      app.WSSettings
+	wsInput         string
+	wsErr           string
+	wsList          ui.ListState
+	wsSelected      int
+	wsPayload       string
+	wsPayloadBin    bool
+	wsFollow        bool
+	wsSplit         float32
+	wsHideHeartbeat bool
+	wsIdx           []int
+	wsIdxLen        int
+	wsIdxFirst      int
+	wsSnippetOpen   bool
+	wsSnippetQuery  string
+	wsSnippetTags   []string
 
 	bodyEd   *editor.State
 	bodyVer  uint64

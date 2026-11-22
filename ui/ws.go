@@ -40,6 +40,8 @@ func (ed *Editor) connectWS() {
 	ed.wsSelected = -1
 	ed.wsPayload = ""
 	ed.wsFollow = true
+	ed.wsIdx = nil
+	ed.wsIdxLen, ed.wsIdxFirst = 0, 0
 	ed.wsErr = ""
 	ed.root.err = ""
 	ed.root.status = "WebSocket 连接中: " + app.RedactURL(opts.URL)
@@ -122,14 +124,18 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 			ui.Text(c, "未连接 WebSocket").FontSize(13).Bold().TextColor(t.TextMuted)
 			ui.Text(c, "点击发送（或下方连接）建立连接；URL 建议使用 ws:// 或 wss://。").
 				FontSize(11).TextColor(t.TextMuted)
-			if ui.PrimaryButton(c, "连接").Clicked() {
+			if iconButton(c, iconPlug, "连接").Clicked() {
 				ed.connectWS()
 			}
 		})
 		return
 	}
 	snap := ed.wsSess.Snapshot()
-	frameCount := ed.wsSess.FrameLen()
+	total := ed.wsSess.FrameLen()
+	frameCount := total
+	if ed.wsHideHeartbeat {
+		frameCount = ed.wsVisibleCount(total)
+	}
 	if ed.wsFollow {
 		ed.wsList.FollowEnd = true
 	}
@@ -137,12 +143,16 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 		ed.wsToolbar(c, snap)
 		ui.SplitVerticalPercent(c, &ed.wsSplit, func() {
 			ui.List(c, &ed.wsList, frameCount, func(i int) {
-				f, ok := ed.wsSess.FrameAt(i)
+				fi := i
+				if ed.wsHideHeartbeat {
+					fi = ed.wsFrameIndex(i)
+				}
+				f, ok := ed.wsSess.FrameAt(fi)
 				if !ok {
 					return
 				}
 				row := ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(1, 4)
-				if i == ed.wsSelected {
+				if fi == ed.wsSelected {
 					row.Background(t.Accent.Alpha(0.14))
 				}
 				row.Children(func() {
@@ -165,18 +175,22 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 					ui.Text(c, clipLine(text, 2000)).Font("monospace").FontSize(11).SingleLine().Grow(1)
 				})
 				if row.Clicked() {
-					if ed.wsSelected == i {
+					if ed.wsSelected == fi {
 						ed.wsSelected = -1
 						ed.wsPayload = ""
 					} else {
-						ed.wsSelected = i
-						ed.wsPayload, _ = ed.wsSess.FramePayload(i)
+						ed.wsSelected = fi
+						ed.wsPayload, _ = ed.wsSess.FramePayload(fi)
 						ed.wsPayloadBin = f.Type == "binary"
 					}
 				}
 			}).Grow(1).Children(func() {
 				if frameCount == 0 {
-					ui.Text(c, "已连接，暂无消息").Padding(12).TextColor(t.TextMuted)
+					if total == 0 {
+						ui.Text(c, "已连接，暂无消息").Padding(12).TextColor(t.TextMuted)
+					} else {
+						ui.Text(c, "心跳与 Ping/Pong 已隐藏").Padding(12).TextColor(t.TextMuted)
+					}
 				}
 			})
 		}, func() {
@@ -199,6 +213,54 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 		}).Grow(1)
 		ed.wsComposer(c, snap)
 	})
+}
+
+// wsVisibleCount returns how many frames remain after hiding heartbeat,
+// ping and pong entries. The index cache is rebuilt only when frames are
+// truncated or the session resets, so the per-frame cost is O(new frames).
+func (ed *Editor) wsVisibleCount(total int) int {
+	if !ed.wsHideHeartbeat {
+		return total
+	}
+	if total == 0 {
+		ed.wsIdx = ed.wsIdx[:0]
+		ed.wsIdxLen, ed.wsIdxFirst = 0, 0
+		return 0
+	}
+	first := 0
+	if f, ok := ed.wsSess.FrameAt(0); ok {
+		first = f.Index
+	}
+	if total < ed.wsIdxLen || first != ed.wsIdxFirst || ed.wsIdxLen == 0 {
+		ed.wsIdx = ed.wsIdx[:0]
+		ed.wsIdxLen = 0
+	}
+	for i := ed.wsIdxLen; i < total; i++ {
+		f, ok := ed.wsSess.FrameAt(i)
+		if !ok {
+			continue
+		}
+		if !wsHeartbeatFrame(f) {
+			ed.wsIdx = append(ed.wsIdx, i)
+		}
+	}
+	ed.wsIdxLen = total
+	ed.wsIdxFirst = first
+	return len(ed.wsIdx)
+}
+
+func (ed *Editor) wsFrameIndex(i int) int {
+	if i < 0 || i >= len(ed.wsIdx) {
+		return 0
+	}
+	return ed.wsIdx[i]
+}
+
+func wsHeartbeatFrame(f app.WSFrameSummary) bool {
+	if f.Heartbeat {
+		return true
+	}
+	return f.Type == "ping" || f.Type == "pong"
 }
 
 func (ed *Editor) wsToolbar(c *ui.Context, snap app.WSSnapshot) {
@@ -226,11 +288,18 @@ func (ed *Editor) wsToolbar(c *ui.Context, snap app.WSSnapshot) {
 			app.FormatBytes(snap.SentBytes+snap.RecvBytes))).FontSize(10.5).TextColor(t.TextMuted)
 		ui.Spacer(c)
 		if snap.State == app.WSStateOpen || snap.State == app.WSStateConnecting {
-			if ui.Button(c, "断开").Clicked() {
+			if iconButton(c, iconUnplug, "断开").Clicked() {
 				ed.closeWS()
 			}
-		} else if ui.PrimaryButton(c, "连接").Clicked() {
+		} else if iconButton(c, iconPlug, "连接").Clicked() {
 			ed.connectWS()
+		}
+		hideIcon, hideLabel := iconEye, "隐藏心跳与 Ping/Pong"
+		if ed.wsHideHeartbeat {
+			hideIcon, hideLabel = iconEyeOff, "显示心跳与 Ping/Pong"
+		}
+		if iconButtonPlain(c, hideIcon, hideLabel).Clicked() {
+			ed.wsHideHeartbeat = !ed.wsHideHeartbeat
 		}
 		if ui.Button(c, "跟随").Clicked() {
 			ed.wsFollow = !ed.wsFollow

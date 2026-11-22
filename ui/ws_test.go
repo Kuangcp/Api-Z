@@ -92,6 +92,73 @@ shortcut:
 	ed.wsSess.Wait()
 }
 
+func TestWSHideHeartbeatToggleUI(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer c.Close(websocket.StatusNormalClosure, "")
+		for {
+			typ, data, err := c.Read(r.Context())
+			if err != nil {
+				return
+			}
+			if err := c.Write(r.Context(), typ, data); err != nil {
+				return
+			}
+		}
+	}))
+	defer srv.Close()
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("WS")
+	rid, _ := store.CreateRequest(cid, "", "Socket")
+	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http")
+	_ = store.SaveRequest(app.Request{ID: rid, Name: "Socket", Method: "WS", URL: wsURL})
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.openRequest(rid)
+	ed := root.tabs[0]
+	ed.wsSettings.Heartbeat = app.WSHeartbeat{Enabled: true, IntervalMS: 30, Payload: `{"hb":1}`}
+	ed.wsSettings.PingIntervalMS = 0
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+	ed.send()
+	waitUIWS(t, ed, app.WSStateOpen)
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if ed.wsSess.FrameLen() > 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	tt.Frame()
+	if err := tt.Click("隐藏心跳与 Ping/Pong"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	total := ed.wsSess.FrameLen()
+	visible := ed.wsVisibleCount(total)
+	if total == 0 || visible >= total {
+		t.Fatalf("total=%d visible=%d frames=%#v", total, visible, ed.wsSess.Frames())
+	}
+	for i := range visible {
+		f, _ := ed.wsSess.FrameAt(ed.wsFrameIndex(i))
+		if wsHeartbeatFrame(f) {
+			t.Fatalf("heartbeat frame not filtered: %#v", f)
+		}
+	}
+	if err := tt.Click("显示心跳与 Ping/Pong"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := ed.wsVisibleCount(ed.wsSess.FrameLen()); got != ed.wsSess.FrameLen() {
+		t.Fatalf("visible after show = %d, total = %d", got, ed.wsSess.FrameLen())
+	}
+	ed.closeWS()
+	ed.wsSess.Wait()
+}
+
 func waitUIWS(t *testing.T, ed *Editor, want string) {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
