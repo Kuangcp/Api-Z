@@ -217,6 +217,69 @@ func TestWSFailedNoConnectedPlaceholder(t *testing.T) {
 	}
 }
 
+func TestWSHistoryPickerInsertsOnDoubleClick(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer c.Close(websocket.StatusNormalClosure, "")
+		for {
+			typ, data, err := c.Read(r.Context())
+			if err != nil {
+				return
+			}
+			if err := c.Write(r.Context(), typ, data); err != nil {
+				return
+			}
+		}
+	}))
+	defer srv.Close()
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("WS")
+	rid, _ := store.CreateRequest(cid, "", "Socket")
+	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http")
+	_ = store.SaveRequest(app.Request{ID: rid, Name: "Socket", Method: "WS", URL: wsURL})
+	if err := store.AddWSHistory(rid, "older"); err != nil {
+		t.Fatal(err)
+	}
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.openRequest(rid)
+	ed := root.tabs[0]
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+	ed.send()
+	waitUIWS(t, ed, app.WSStateOpen)
+	ed.wsInput = "hello"
+	ed.sendWSText()
+	tt.Frame()
+	if err := tt.Click("发送历史"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("hello") || !tt.HasText("older") {
+		t.Fatalf("history picker = %v", tt.Texts())
+	}
+	r, ok := tt.Find("older")
+	if !ok {
+		t.Fatalf("history item not found: %v", tt.Texts())
+	}
+	x, y := r.X+r.W/2, r.Y+r.H/2
+	tt.ClickAt(x, y)
+	tt.ClickAt(x, y)
+	tt.Frame()
+	if ed.wsInput != "older" {
+		t.Fatalf("input after double click = %q", ed.wsInput)
+	}
+	got, err := store.LoadWSHistory(rid)
+	if err != nil || len(got) != 2 || got[0].Text != "hello" {
+		t.Fatalf("history = %#v, %v", got, err)
+	}
+	ed.closeWS()
+	ed.wsSess.Wait()
+}
+
 func waitUIWS(t *testing.T, ed *Editor, want string) {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)

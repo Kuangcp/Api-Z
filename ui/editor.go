@@ -64,6 +64,9 @@ type Editor struct {
 	wsSnippetOpen   bool
 	wsSnippetQuery  string
 	wsSnippetTags   []string
+	wsHistoryOpen   bool
+	wsHistory       []app.WSHistoryEntry
+	wsHistoryErr    string
 
 	bodyEd   *editor.State
 	bodyVer  uint64

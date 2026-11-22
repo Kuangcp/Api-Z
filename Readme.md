@@ -77,7 +77,7 @@ go run . -migrate \
 - 变量补全：URL/Headers 输入 `{{` 弹出当前环境变量，Body 编辑器用 completion 菜单；插入 `{{key}}` 并保留光标。
 - 自动 Cookie jar（全局共享，持久化到 `cookies.json`；设置→请求可查看/新增/编辑/删除/保存）；Multipart 上传显示进度；发送 / 取消 / 120s 超时；状态码、耗时、大小、TTFT、TPOT、SSE 事件数；请求树显示运行中 Spinner；编辑不在输入时自动落盘；发送、切换 Request/Tab、关闭标签或应用时保存。
 - 响应：Body / Headers / Request 三页签（Headers 同时展示请求头与响应头，并随 HAR 历史保存）；Raw（虚拟化、自动跟随末尾；SSE 事件行显示小号 `HH:mm:ss.SSS` 时间戳与 payload（不显示 `data:` 协议前缀），事件间空行不占显示行；响应完成后保持跟随末尾，`Ctrl+F` 可搜索 Raw/历史响应正文，点击结果跳到对应行；点击事件高亮并在底部弹出可拖动高度的格式化 JSON 详情）、Model（OpenAI/Responses delta 提取，Alt+Z 切换自动折行）、AG-UI（文本/工具调用/推理/中断卡片、interrupt 自定义 UI、MESSAGES_SNAPSHOT 完整还原）、JSON 美化（Content-Type 为 JSON 时默认自动打开，每个响应只自动展开一次，手动关闭后不再弹；响应断言在完成后自动评估，工具栏显示通过数，Body 下方「断言」页查看详情；支持文本/折叠树切换、后台解析、展开/收起全部与 5 万节点上限）；Request 展示实际发送快照并支持复制；二进制响应可推导文件名、保存到文件或用系统程序打开。
-- WebSocket 调试：方法选 `WS`，支持 `ws://`/`wss://`、子协议、压缩、Origin、环境/Auth/Cookie/代理；连接后按标签独立保持，消息时间线虚拟化，文本发送、应用心跳与协议 Ping/Pong；工具栏用插座图标连接/断开，并可一键隐藏心跳与 Ping/Pong 帧；选中消息后文本 JSON 自动格式化高亮；全局 Snippets 按标签筛选填入。
+- WebSocket 调试：方法选 `WS`，支持 `ws://`/`wss://`、子协议、压缩、Origin、环境/Auth/Cookie/代理；连接后按标签独立保持，消息时间线虚拟化，文本发送、应用心跳与协议 Ping/Pong；工具栏用插座图标连接/断开，并可一键隐藏心跳与 Ping/Pong 帧；选中消息后文本 JSON 自动格式化高亮；输入框左侧历史按钮按当前 Request 保存最近 100 条发送内容，双击填入；全局 Snippets 按标签筛选填入。
 - 对外 MCP Server（第一版）：设置→MCP Server 开启，Streamable HTTP + Bearer token，默认只读；AI 可读上下文/集合/请求/历史/环境元数据，开启 execute 后可发送 HTTP/SSE 请求、运行集合、打开请求；响应正文、Header、Auth、环境值需 secrets 权限；默认回环绑定。
 - 多标签，每个标签独立的编辑与流式响应状态；切换 Tab 时左侧树自动切到对应集合并定位 Request；`Ctrl+Tab` 打开最近请求浮窗（最多 20 个），按住 Ctrl 可连续 `Ctrl+Tab` / `Shift+Ctrl+Tab` 切换，松开 Ctrl、Enter 或点击打开；`Ctrl+K` 全局搜索请求名 / URL / 方法 / Params / Body（空查询默认展示最近使用的 50 个 Request）。
 - 启动恢复上次打开的 Request：自动展开所属集合/文件夹路径并在左侧树滚动定位；请求不存在则显示空白态。同时恢复主窗口位置/大小/最大化。

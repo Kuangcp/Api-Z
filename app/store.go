@@ -99,6 +99,13 @@ func (s *Store) migrateSchema() error {
 			har_path TEXT NOT NULL
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_exchanges_request ON exchanges(request_id, saved_at DESC)`,
+		`CREATE TABLE IF NOT EXISTS ws_history (
+			request_id TEXT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+			text TEXT NOT NULL,
+			sent_at INTEGER NOT NULL,
+			PRIMARY KEY (request_id, text)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_ws_history_request ON ws_history(request_id, sent_at DESC)`,
 	}
 	for _, q := range stmts {
 		if _, err := s.db.Exec(q); err != nil {

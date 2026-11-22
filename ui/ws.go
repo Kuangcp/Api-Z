@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -362,6 +363,61 @@ func (ed *Editor) wsToolbar(c *ui.Context, snap app.WSSnapshot) {
 	}
 }
 
+func (ed *Editor) reloadWSHistory() {
+	if ed.root.store == nil {
+		return
+	}
+	entries, err := ed.root.store.LoadWSHistory(ed.ID)
+	if err != nil {
+		ed.wsHistoryErr = "读取发送历史失败: " + err.Error()
+		return
+	}
+	ed.wsHistoryErr = ""
+	ed.wsHistory = entries
+}
+
+func (ed *Editor) wsHistoryPicker(c *ui.Context, anchor ui.Element) {
+	if !ed.wsHistoryOpen {
+		return
+	}
+	t := c.Theme()
+	ui.Popover(c, anchor, &ed.wsHistoryOpen, func() {
+		ui.Column(c).Width(480).Height(420).Gap(4).Children(func() {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "发送历史").FontSize(12).Bold()
+				ui.Spacer(c)
+				ui.Text(c, "最近 100 条 · 双击填入").FontSize(10).TextColor(t.TextMuted)
+			})
+			if ed.wsHistoryErr != "" {
+				ui.Text(c, ed.wsHistoryErr).FontSize(10.5).TextColor(t.Danger)
+			}
+			if len(ed.wsHistory) == 0 {
+				ui.Text(c, "暂无发送记录；发送消息后会记录在这里。").FontSize(11).TextColor(t.TextMuted)
+				return
+			}
+			ui.Scroll(c).Grow(1).Children(func() {
+				for i := range ed.wsHistory {
+					entry := ed.wsHistory[i]
+					label := clipLine(strings.ReplaceAll(entry.Text, "\n", " "), 160)
+					btn := ui.ButtonBase(c).Label(label).Justify(ui.Start).Padding(5, 7).Radius(4)
+					btn.Children(func() {
+						ui.Column(c).Gap(1).Children(func() {
+							ui.Text(c, label).Font("monospace").FontSize(11).TextColor(t.Text).SingleLine()
+							ui.Text(c, time.UnixMilli(entry.SentAt).Format("01-02 15:04:05")).
+								FontSize(9.5).TextColor(t.TextMuted)
+						})
+					})
+					if btn.DoubleClicked() {
+						ed.wsInput = entry.Text
+						ed.wsErr = ""
+						ed.wsHistoryOpen = false
+					}
+				}
+			})
+		})
+	})
+}
+
 func (ed *Editor) wsComposer(c *ui.Context, snap app.WSSnapshot) {
 	t := c.Theme()
 	ui.Column(c).Padding(6).Gap(4).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
@@ -371,6 +427,14 @@ func (ed *Editor) wsComposer(c *ui.Context, snap app.WSSnapshot) {
 				ed.wsSnippetOpen = !ed.wsSnippetOpen
 			}
 			ed.wsSnippetPicker(c, snippetBtn)
+			historyBtn := iconButtonPlain(c, iconHistory, "发送历史")
+			if historyBtn.Clicked() {
+				ed.wsHistoryOpen = !ed.wsHistoryOpen
+				if ed.wsHistoryOpen {
+					ed.reloadWSHistory()
+				}
+			}
+			ed.wsHistoryPicker(c, historyBtn)
 			ui.TextInput(c, &ed.wsInput).Placeholder("文本消息，支持 {{变量}}").Font("monospace").Grow(1).Changed()
 			if iconButton(c, iconSend, "发送").Disabled(snap.State != app.WSStateOpen).Clicked() {
 				ed.sendWSText()
@@ -394,6 +458,13 @@ func (ed *Editor) sendWSText() {
 	if err := ed.wsSess.SendText(payload); err != nil {
 		ed.wsErr = err.Error()
 		return
+	}
+	if ed.root.store != nil {
+		if err := ed.root.store.AddWSHistory(ed.ID, payload); err != nil {
+			app.LogWarn("exec", "ws history save failed", "request", ed.ID, "err", err.Error())
+		} else if ed.wsHistoryOpen {
+			ed.reloadWSHistory()
+		}
 	}
 	ed.wsErr = ""
 	ed.wsInput = ""
