@@ -224,7 +224,6 @@ func (s *WSSession) FramePayload(i int) ([]byte, error)
 ```text
 [插座图标] open · 00:12:34 · ↑12 ↓48 · 1.2KB · close 1000   [隐藏心跳 👁]
 ──────────────────────────────────────────────
-时间          方向 类型 内容
 10:32:01.123 ↑ T    42B  {"type":"subscribe"}
 10:32:02.004 ↓ T   128B  {"ok":true}
 10:32:05.000 ↑ H    12B  {"type":"ping"}

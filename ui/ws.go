@@ -140,69 +140,61 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 	ui.Column(c).Fill().Children(func() {
 		ed.wsToolbar(c, snap)
 		ui.SplitVerticalPercent(c, &ed.wsSplit, func() {
-			ui.Column(c).Fill().Children(func() {
-				ui.Row(c).Gap(8).Padding(3, 4).Children(func() {
-					ui.Text(c, "时间").FontSize(10).Bold().TextColor(t.TextMuted).Width(88)
-					ui.Text(c, "方向").FontSize(10).Bold().TextColor(t.TextMuted).Width(16)
-					ui.Text(c, "类型").FontSize(10).Bold().TextColor(t.TextMuted).Width(14)
-					ui.Text(c, "内容").FontSize(10).Bold().TextColor(t.TextMuted).Grow(1)
+			ui.List(c, &ed.wsList, frameCount, func(i int) {
+				fi := i
+				if ed.wsHideHeartbeat {
+					fi = ed.wsFrameIndex(i)
+				}
+				f, ok := ed.wsSess.FrameAt(fi)
+				if !ok {
+					return
+				}
+				row := ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(1, 4)
+				if fi == ed.wsSelected {
+					row.Background(t.Accent.Alpha(0.14))
+				}
+				row.Children(func() {
+					ui.Text(c, f.At.Format("15:04:05.000")).Font("monospace").FontSize(10.5).TextColor(t.TextMuted).Width(88)
+					dir := "↓"
+					color := t.Success
+					if f.Dir == "out" {
+						dir, color = "↑", t.Accent
+					}
+					ui.Text(c, dir).Font("monospace").FontSize(12).Bold().TextColor(color).Width(16)
+					letter, kindLabel := wsKindLetter(f)
+					kindColor := t.Success
+					switch letter {
+					case "H":
+						kindColor = t.Warning
+					case "B":
+						kindColor = t.Accent
+					}
+					ui.Text(c, letter).Font("monospace").FontSize(10.5).Bold().
+						TextColor(kindColor).Width(14).Tooltip(kindLabel)
+					text := f.Preview
+					if text == "" {
+						text = fmt.Sprintf("(%s %d B)", f.Type, f.Size)
+					}
+					ui.Text(c, clipLine(text, 2000)).Font("monospace").FontSize(11).SingleLine().Grow(1)
 				})
-				ui.List(c, &ed.wsList, frameCount, func(i int) {
-					fi := i
-					if ed.wsHideHeartbeat {
-						fi = ed.wsFrameIndex(i)
+				if row.Clicked() {
+					if ed.wsSelected == fi {
+						ed.wsSelected = -1
+						ed.wsPayload = ""
+					} else {
+						ed.wsSelected = fi
+						ed.wsPayload, _ = ed.wsSess.FramePayload(fi)
+						ed.wsPayloadBin = f.Type == "binary"
 					}
-					f, ok := ed.wsSess.FrameAt(fi)
-					if !ok {
-						return
+				}
+			}).Grow(1).Children(func() {
+				if frameCount == 0 {
+					if total > 0 {
+						ui.Text(c, "心跳与 Ping/Pong 已隐藏").Padding(12).TextColor(t.TextMuted)
+					} else if snap.State == app.WSStateOpen {
+						ui.Text(c, "已连接，暂无消息").Padding(12).TextColor(t.TextMuted)
 					}
-					row := ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(1, 4)
-					if fi == ed.wsSelected {
-						row.Background(t.Accent.Alpha(0.14))
-					}
-					row.Children(func() {
-						ui.Text(c, f.At.Format("15:04:05.000")).Font("monospace").FontSize(10.5).TextColor(t.TextMuted).Width(88)
-						dir := "↓"
-						color := t.Success
-						if f.Dir == "out" {
-							dir, color = "↑", t.Accent
-						}
-						ui.Text(c, dir).Font("monospace").FontSize(12).Bold().TextColor(color).Width(16)
-						letter, kindLabel := wsKindLetter(f)
-						kindColor := t.Success
-						switch letter {
-						case "H":
-							kindColor = t.Warning
-						case "B":
-							kindColor = t.Accent
-						}
-						ui.Text(c, letter).Font("monospace").FontSize(10.5).Bold().
-							TextColor(kindColor).Width(14).Tooltip(kindLabel)
-						text := f.Preview
-						if text == "" {
-							text = fmt.Sprintf("(%s %d B)", f.Type, f.Size)
-						}
-						ui.Text(c, clipLine(text, 2000)).Font("monospace").FontSize(11).SingleLine().Grow(1)
-					})
-					if row.Clicked() {
-						if ed.wsSelected == fi {
-							ed.wsSelected = -1
-							ed.wsPayload = ""
-						} else {
-							ed.wsSelected = fi
-							ed.wsPayload, _ = ed.wsSess.FramePayload(fi)
-							ed.wsPayloadBin = f.Type == "binary"
-						}
-					}
-				}).Grow(1).Children(func() {
-					if frameCount == 0 {
-						if total == 0 {
-							ui.Text(c, "已连接，暂无消息").Padding(12).TextColor(t.TextMuted)
-						} else {
-							ui.Text(c, "心跳与 Ping/Pong 已隐藏").Padding(12).TextColor(t.TextMuted)
-						}
-					}
-				})
+				}
 			})
 		}, func() {
 			ui.Column(c).Fill().Padding(6).Children(func() {

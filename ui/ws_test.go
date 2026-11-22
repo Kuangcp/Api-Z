@@ -151,9 +151,6 @@ func TestWSHideHeartbeatToggleUI(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	tt.Frame()
-	if !tt.HasText("时间") || !tt.HasText("方向") || !tt.HasText("内容") {
-		t.Fatalf("ws headers missing: %v", tt.Texts())
-	}
 	if err := tt.Click("隐藏心跳与 Ping/Pong"); err != nil {
 		t.Fatal(err)
 	}
@@ -178,6 +175,26 @@ func TestWSHideHeartbeatToggleUI(t *testing.T) {
 	}
 	ed.closeWS()
 	ed.wsSess.Wait()
+}
+
+func TestWSFailedNoConnectedPlaceholder(t *testing.T) {
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("WS")
+	rid, _ := store.CreateRequest(cid, "", "Socket")
+	_ = store.SaveRequest(app.Request{ID: rid, Name: "Socket", Method: "WS", URL: "ws://127.0.0.1:1"})
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.openRequest(rid)
+	ed := root.tabs[0]
+	ed.wsSettings.HandshakeMS = 500
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+	ed.send()
+	waitUIWS(t, ed, app.WSStateFailed)
+	tt.Frame()
+	if tt.HasText("已连接，暂无消息") {
+		t.Fatalf("failed connection shows connected placeholder: %v", tt.Texts())
+	}
 }
 
 func waitUIWS(t *testing.T, ed *Editor, want string) {
