@@ -39,6 +39,12 @@ func iconButton(c *ui.Context, icon *ui.SVG, label string) ui.Element {
 	return b
 }
 
+func iconButtonColor(c *ui.Context, icon *ui.SVG, label string, color ui.Color) ui.Element {
+	b := ui.Button(c, "").Label(label).Tooltip(label)
+	b.Children(func() { ui.Icon(c, icon).FontSize(16).TextColor(color) })
+	return b
+}
+
 func iconButtonPlain(c *ui.Context, icon *ui.SVG, label string) ui.Element {
 	t := c.Theme()
 	b := ui.ButtonBase(c).Label(label).Tooltip(label).Padding(t.Space(0.5)).Radius(t.Space(1))
