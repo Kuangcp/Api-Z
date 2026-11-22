@@ -39,7 +39,6 @@ func (ed *Editor) connectWS() {
 	ed.wsSess = sess
 	ed.wsSelected = -1
 	ed.wsPayload = ""
-	ed.wsFollow = true
 	ed.wsIdx = nil
 	ed.wsIdxLen, ed.wsIdxFirst = 0, 0
 	ed.wsErr = ""
@@ -136,9 +135,8 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 	if ed.wsHideHeartbeat {
 		frameCount = ed.wsVisibleCount(total)
 	}
-	if ed.wsFollow {
-		ed.wsList.FollowEnd = true
-	}
+	// FollowEnd 自带“滚离底部暂停、回到底部恢复”的行为，无需额外开关。
+	ed.wsList.FollowEnd = true
 	ui.Column(c).Fill().Children(func() {
 		ed.wsToolbar(c, snap)
 		ui.SplitVerticalPercent(c, &ed.wsSplit, func() {
@@ -301,9 +299,6 @@ func (ed *Editor) wsToolbar(c *ui.Context, snap app.WSSnapshot) {
 		if iconButtonPlain(c, hideIcon, hideLabel).Clicked() {
 			ed.wsHideHeartbeat = !ed.wsHideHeartbeat
 		}
-		if ui.Button(c, "跟随").Clicked() {
-			ed.wsFollow = !ed.wsFollow
-		}
 	})
 	if snap.Error != "" {
 		ui.Text(c, snap.Error).FontSize(10.5).TextColor(t.Danger).Padding(2, 8)
@@ -345,5 +340,4 @@ func (ed *Editor) sendWSText() {
 	}
 	ed.wsErr = ""
 	ed.wsInput = ""
-	ed.wsFollow = true
 }

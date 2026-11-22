@@ -55,7 +55,6 @@ type Editor struct {
 	wsSelected      int
 	wsPayload       string
 	wsPayloadBin    bool
-	wsFollow        bool
 	wsSplit         float32
 	wsHideHeartbeat bool
 	wsIdx           []int
@@ -181,7 +180,6 @@ func NewEditor(root *Root, req app.Request) *Editor {
 		mcpMsgSplit:       65,
 		histSelectedEvent: -1,
 		wsSelected:        -1,
-		wsFollow:          true,
 		wsSplit:           70,
 		wsSnippetTags:     []string{"ws"},
 		histEventIdx:      -1,

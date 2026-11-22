@@ -222,7 +222,7 @@ func (s *WSSession) FramePayload(i int) ([]byte, error)
 响应区：
 
 ```text
-[插座图标] open · 00:12:34 · ↑12 ↓48 · 1.2KB · close 1000   [隐藏心跳 👁] [跟随]
+[插座图标] open · 00:12:34 · ↑12 ↓48 · 1.2KB · close 1000   [隐藏心跳 👁]
 ──────────────────────────────────────────────
 10:32:01.123 ↑ text      42B  {"type":"subscribe"}
 10:32:02.004 ↓ text     128B  {"ok":true}
