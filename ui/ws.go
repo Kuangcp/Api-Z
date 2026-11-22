@@ -164,7 +164,7 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 	ed.wsList.FollowEnd = true
 	ui.Column(c).Fill().Children(func() {
 		ed.wsToolbar(c, snap)
-		ui.SplitVerticalPercent(c, &ed.wsSplit, func() {
+		listView := func() {
 			ui.List(c, &ed.wsList, frameCount, func(i int) {
 				fi := i
 				if ed.wsHideHeartbeat {
@@ -222,35 +222,41 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 					}
 				}
 			})
-		}, func() {
-			ui.Column(c).Fill().Padding(6).Children(func() {
-				if ed.wsSelected < 0 {
-					ui.Text(c, "选择一条消息查看完整 payload").FontSize(11).TextColor(t.TextMuted)
-					return
-				}
-				label := "Payload"
-				switch {
-				case ed.wsPayloadBin:
-					label = "Binary payload（base64）"
-				case ed.wsPayloadEd != nil:
-					label = "JSON payload"
-				}
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, label).FontSize(11).TextColor(t.TextMuted)
-					ui.Spacer(c)
-					if ui.Button(c, "复制").Clicked() {
-						c.WriteClipboard(ed.wsPayload)
-						c.Toast("已复制 payload")
+		}
+		if ed.wsSelected < 0 {
+			listView()
+		} else {
+			ui.SplitVerticalPercent(c, &ed.wsSplit, listView, func() {
+				ui.Column(c).Fill().Padding(6).Children(func() {
+					label := "Payload"
+					switch {
+					case ed.wsPayloadBin:
+						label = "Binary payload（base64）"
+					case ed.wsPayloadEd != nil:
+						label = "JSON payload"
 					}
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, label).FontSize(11).TextColor(t.TextMuted)
+						ui.Spacer(c)
+						if iconButtonPlain(c, iconCopy, "复制 payload").Clicked() {
+							c.WriteClipboard(ed.wsPayload)
+							c.Toast("已复制 payload")
+						}
+						if iconButtonPlain(c, iconX, "关闭预览").Clicked() {
+							ed.wsSelected = -1
+							ed.wsPayload = ""
+							ed.wsPayloadEd = nil
+						}
+					})
+					if ed.wsPayloadEd != nil {
+						ed.wsPayloadEd.Font = ed.root.bodyEditorFont()
+						editor.View(c, ed.wsPayloadEd).Grow(1).FillWidth()
+						return
+					}
+					ui.Text(c, clipLine(ed.wsPayload, 8192)).Font("monospace").FontSize(11)
 				})
-				if ed.wsPayloadEd != nil {
-					ed.wsPayloadEd.Font = ed.root.bodyEditorFont()
-					editor.View(c, ed.wsPayloadEd).Grow(1).FillWidth()
-					return
-				}
-				ui.Text(c, clipLine(ed.wsPayload, 8192)).Font("monospace").FontSize(11)
-			})
-		}).Grow(1)
+			}).Grow(1)
+		}
 		ed.wsComposer(c, snap)
 	})
 }

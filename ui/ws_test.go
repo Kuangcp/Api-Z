@@ -74,6 +74,20 @@ shortcut:
 	if !tt.HasText("hello") {
 		t.Fatalf("ws view missing message: %v", tt.Texts())
 	}
+	if err := tt.Click("hello"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("Payload") {
+		t.Fatalf("payload preview not shown: %v", tt.Texts())
+	}
+	if err := tt.Click("关闭预览"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if ed.wsSelected != -1 || tt.HasText("Payload") {
+		t.Fatalf("preview not closed: selected=%d texts=%v", ed.wsSelected, tt.Texts())
+	}
 	if err := tt.Click("Snippets"); err != nil {
 		t.Fatal(err)
 	}
