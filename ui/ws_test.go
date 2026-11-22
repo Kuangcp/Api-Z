@@ -92,6 +92,27 @@ shortcut:
 	ed.wsSess.Wait()
 }
 
+func TestWSCloseStatus(t *testing.T) {
+	label, detail := wsCloseStatus(app.WSSnapshot{CloseCode: 1006, Error: "unexpected EOF"})
+	if label != "关闭码 1006" || !strings.Contains(detail, "close 1006") || !strings.Contains(detail, "unexpected EOF") {
+		t.Fatalf("abnormal close = %q / %q", label, detail)
+	}
+	label, detail = wsCloseStatus(app.WSSnapshot{State: app.WSStateFailed, Error: "dial failed"})
+	if label != "连接错误" || detail != "dial failed" {
+		t.Fatalf("dial error = %q / %q", label, detail)
+	}
+	label, detail = wsCloseStatus(app.WSSnapshot{CloseCode: 1011, CloseReason: "server down", Error: "read failed"})
+	if label != "关闭码 1011" || !strings.Contains(detail, "server down") || !strings.Contains(detail, "read failed") {
+		t.Fatalf("reason + error = %q / %q", label, detail)
+	}
+	if label, _ = wsCloseStatus(app.WSSnapshot{CloseCode: 1000}); label != "" {
+		t.Fatalf("normal close label = %q", label)
+	}
+	if label, _ = wsCloseStatus(app.WSSnapshot{State: app.WSStateOpen}); label != "" {
+		t.Fatalf("open label = %q", label)
+	}
+}
+
 func TestWSPayloadJSONEditor(t *testing.T) {
 	ed := &Editor{root: &Root{}}
 	ed.setWSPayload(`{"a":1,"b":[true]}`, false)

@@ -336,13 +336,12 @@ func (ed *Editor) wsToolbar(c *ui.Context, snap app.WSSnapshot) {
 		if snap.Handshake.Status > 0 {
 			ui.Text(c, fmt.Sprintf("握手 %d", snap.Handshake.Status)).FontSize(10.5).TextColor(t.TextMuted)
 		}
-		if snap.CloseCode > 0 {
-			ui.Text(c, fmt.Sprintf("close %d %s", snap.CloseCode, snap.CloseReason)).
-				FontSize(10.5).TextColor(t.TextMuted)
-		}
 		ui.Text(c, fmt.Sprintf("↑%d ↓%d · %s", snap.SentFrames, snap.RecvFrames,
 			app.FormatBytes(snap.SentBytes+snap.RecvBytes))).FontSize(10.5).TextColor(t.TextMuted)
 		ui.Spacer(c)
+		if label, detail := wsCloseStatus(snap); label != "" {
+			ui.Text(c, label).FontSize(10.5).Bold().TextColor(t.Danger).Tooltip(detail)
+		}
 		if snap.State == app.WSStateOpen || snap.State == app.WSStateConnecting {
 			if iconButtonColor(c, iconUnplug, "断开", t.Danger).Clicked() {
 				ed.closeWS()
@@ -358,9 +357,31 @@ func (ed *Editor) wsToolbar(c *ui.Context, snap app.WSSnapshot) {
 			ed.wsHideHeartbeat = !ed.wsHideHeartbeat
 		}
 	})
-	if snap.Error != "" {
-		ui.Text(c, snap.Error).FontSize(10.5).TextColor(t.Danger).Padding(2, 8)
+}
+
+// wsCloseStatus returns the short label shown before the connect icon and
+// the tooltip detail. A normal close (1000) is not an error.
+func wsCloseStatus(snap app.WSSnapshot) (string, string) {
+	if snap.CloseCode == 1000 && snap.Error == "" {
+		return "", ""
 	}
+	if snap.CloseCode == 0 && snap.Error == "" {
+		return "", ""
+	}
+	label := "连接错误"
+	var parts []string
+	if snap.CloseCode > 0 {
+		label = fmt.Sprintf("关闭码 %d", snap.CloseCode)
+		closeText := fmt.Sprintf("close %d", snap.CloseCode)
+		if snap.CloseReason != "" {
+			closeText += " " + snap.CloseReason
+		}
+		parts = append(parts, closeText)
+	}
+	if snap.Error != "" {
+		parts = append(parts, snap.Error)
+	}
+	return label, strings.Join(parts, "\n")
 }
 
 func (ed *Editor) reloadWSHistory() {
@@ -382,7 +403,7 @@ func (ed *Editor) wsHistoryPicker(c *ui.Context, anchor ui.Element) {
 	}
 	t := c.Theme()
 	ui.Popover(c, anchor, &ed.wsHistoryOpen, func() {
-		ui.Column(c).Width(480).Height(420).Gap(4).Children(func() {
+		ui.Column(c).Width(720).Height(420).Gap(4).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "发送历史").FontSize(12).Bold()
 				ui.Spacer(c)
@@ -418,14 +439,15 @@ func (ed *Editor) wsHistoryPicker(c *ui.Context, anchor ui.Element) {
 				entries := ed.wsHistory
 				for i := range entries {
 					entry := entries[i]
-					label := clipLine(strings.ReplaceAll(entry.Text, "\n", " "), 160)
+					label := clipLine(strings.ReplaceAll(entry.Text, "\n", " "), 200)
 					ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 						btn := ui.ButtonBase(c).Label(label).Justify(ui.Start).Padding(5, 7).Radius(4).Grow(1)
 						btn.Children(func() {
-							ui.Column(c).Gap(1).Children(func() {
-								ui.Text(c, label).Font("monospace").FontSize(11).TextColor(t.Text).SingleLine()
+							ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 								ui.Text(c, time.UnixMilli(entry.SentAt).Format("01-02 15:04:05")).
-									FontSize(9.5).TextColor(t.TextMuted)
+									Font("monospace").FontSize(10).TextColor(t.TextMuted).Width(112)
+								ui.Text(c, label).Font("monospace").FontSize(11).TextColor(t.Text).
+									SingleLine().Grow(1).Tooltip(entry.Text)
 							})
 						})
 						if btn.DoubleClicked() {
