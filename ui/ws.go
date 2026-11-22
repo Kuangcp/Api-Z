@@ -148,7 +148,7 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 			ui.Text(c, "未连接 WebSocket").FontSize(13).Bold().TextColor(t.TextMuted)
 			ui.Text(c, "点击发送（或下方连接）建立连接；URL 建议使用 ws:// 或 wss://。").
 				FontSize(11).TextColor(t.TextMuted)
-			if iconButtonColor(c, iconPlug, "连接", t.Accent).Clicked() {
+			if iconButton(c, iconPlug, "连接").Clicked() {
 				ed.connectWS()
 			}
 		})
@@ -346,7 +346,7 @@ func (ed *Editor) wsToolbar(c *ui.Context, snap app.WSSnapshot) {
 			if iconButtonColor(c, iconUnplug, "断开", t.Danger).Clicked() {
 				ed.closeWS()
 			}
-		} else if iconButtonColor(c, iconPlug, "连接", t.Accent).Clicked() {
+		} else if iconButton(c, iconPlug, "连接").Clicked() {
 			ed.connectWS()
 		}
 		hideIcon, hideLabel := iconEye, "隐藏心跳与 Ping/Pong"
