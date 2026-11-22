@@ -74,6 +74,53 @@ func TestWSSessionEchoAndHeartbeat(t *testing.T) {
 	}
 }
 
+func TestWSSessionEmptyHeartbeatUsesPing(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer c.Close(websocket.StatusNormalClosure, "")
+		for {
+			if _, _, err := c.Read(r.Context()); err != nil {
+				return
+			}
+		}
+	}))
+	defer srv.Close()
+	paths := testPaths(t)
+	sess := NewWSSession("r1", paths, httpclient.NewClient())
+	ws := DefaultWSSettings()
+	ws.PingIntervalMS = 0
+	ws.Heartbeat = WSHeartbeat{Enabled: true, IntervalMS: 50}
+	opts := httpclient.WSDialOptions{URL: "ws" + strings.TrimPrefix(srv.URL, "http")}
+	if err := sess.Start(opts, ws); err != nil {
+		t.Fatal(err)
+	}
+	waitWSState(t, sess, WSStateOpen)
+	deadline := time.Now().Add(2 * time.Second)
+	var gotPingOut, gotPongIn bool
+	for time.Now().Before(deadline) && (!gotPingOut || !gotPongIn) {
+		for _, f := range sess.Frames() {
+			if f.Dir == "out" && f.Type == "ping" {
+				gotPingOut = true
+			}
+			if f.Dir == "in" && f.Type == "pong" {
+				gotPongIn = true
+			}
+			if f.Dir == "out" && f.Type == "text" {
+				t.Fatalf("empty heartbeat sent text frame: %#v", f)
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !gotPingOut || !gotPongIn {
+		t.Fatalf("ping=%v pong=%v frames=%#v", gotPingOut, gotPongIn, sess.Frames())
+	}
+	sess.Close(1000, "bye")
+	sess.Wait()
+}
+
 func TestWSSessionHandshakeError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "nope", http.StatusUnauthorized)

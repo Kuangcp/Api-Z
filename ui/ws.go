@@ -92,7 +92,7 @@ func (ed *Editor) wsSettingsPane(c *ui.Context) {
 			}
 		})
 		ed.wsIntField(c, "心跳间隔（ms）", &ed.wsSettings.Heartbeat.IntervalMS)
-		ui.Text(c, "心跳 payload（支持 {{变量}}）").FontSize(11).TextColor(t.TextMuted)
+		ui.Text(c, "心跳 payload（支持 {{变量}}；留空则改发协议 Ping）").FontSize(11).TextColor(t.TextMuted)
 		if ui.TextArea(c, &ed.wsSettings.Heartbeat.Payload).Font("monospace").Height(90).Changed() {
 			ed.Dirty = true
 		}
@@ -145,23 +145,25 @@ func (ed *Editor) wsResponsePane(c *ui.Context) {
 				if i == ed.wsSelected {
 					row.Background(t.Accent.Alpha(0.14))
 				}
-				ui.Text(c, f.At.Format("15:04:05.000")).Font("monospace").FontSize(10.5).TextColor(t.TextMuted)
-				dir := "↓"
-				color := t.Success
-				if f.Dir == "out" {
-					dir, color = "↑", t.Accent
-				}
-				ui.Text(c, dir).Font("monospace").FontSize(12).Bold().TextColor(color)
-				kind := f.Type
-				if f.Heartbeat {
-					kind = "heartbeat"
-				}
-				ui.Text(c, kind).FontSize(10.5).TextColor(t.TextMuted).Width(72)
-				text := f.Preview
-				if text == "" {
-					text = fmt.Sprintf("(%s %d B)", f.Type, f.Size)
-				}
-				ui.Text(c, clipLine(text, 2000)).Font("monospace").FontSize(11).SingleLine().Grow(1)
+				row.Children(func() {
+					ui.Text(c, f.At.Format("15:04:05.000")).Font("monospace").FontSize(10.5).TextColor(t.TextMuted)
+					dir := "↓"
+					color := t.Success
+					if f.Dir == "out" {
+						dir, color = "↑", t.Accent
+					}
+					ui.Text(c, dir).Font("monospace").FontSize(12).Bold().TextColor(color)
+					kind := f.Type
+					if f.Heartbeat {
+						kind = "heartbeat"
+					}
+					ui.Text(c, kind).FontSize(10.5).TextColor(t.TextMuted).Width(72)
+					text := f.Preview
+					if text == "" {
+						text = fmt.Sprintf("(%s %d B)", f.Type, f.Size)
+					}
+					ui.Text(c, clipLine(text, 2000)).Font("monospace").FontSize(11).SingleLine().Grow(1)
+				})
 				if row.Clicked() {
 					if ed.wsSelected == i {
 						ed.wsSelected = -1
@@ -243,16 +245,13 @@ func (ed *Editor) wsComposer(c *ui.Context, snap app.WSSnapshot) {
 	t := c.Theme()
 	ui.Column(c).Padding(6).Gap(4).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "发送消息").FontSize(11).TextColor(t.TextMuted)
 			snippetBtn := ui.Button(c, "Snippets")
 			if snippetBtn.Clicked() {
 				ed.wsSnippetOpen = !ed.wsSnippetOpen
 			}
 			ed.wsSnippetPicker(c, snippetBtn)
-			if ui.TextInput(c, &ed.wsInput).Placeholder("文本消息，支持 {{变量}}").Font("monospace").Grow(1).Changed() {
-			}
-			ui.Text(c, "Ctrl+Enter").FontSize(9.5).TextColor(t.TextMuted)
-			if ui.PrimaryButton(c, "发送").Disabled(snap.State != app.WSStateOpen).Clicked() {
+			ui.TextInput(c, &ed.wsInput).Placeholder("文本消息，支持 {{变量}}").Font("monospace").Grow(1).Changed()
+			if iconButton(c, iconSend, "发送").Disabled(snap.State != app.WSStateOpen).Clicked() {
 				ed.sendWSText()
 			}
 		})

@@ -207,10 +207,14 @@ func (s *WSSession) run(opts httpclient.WSDialOptions, settings WSSettings) {
 	}
 
 	var wg sync.WaitGroup
-	wg.Add(1)
+	wg.Add(2)
 	go func() {
 		defer wg.Done()
 		s.writeLoop(ctx, conn, settings)
+	}()
+	go func() {
+		defer wg.Done()
+		s.controlLoop(ctx, conn)
 	}()
 	s.readLoop(ctx, conn)
 	if s.cancel != nil {
@@ -259,6 +263,17 @@ func (s *WSSession) readLoop(ctx context.Context, conn *httpclient.WSConn) {
 	}
 }
 
+func (s *WSSession) controlLoop(ctx context.Context, conn *httpclient.WSConn) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case ev := <-conn.Controls():
+			s.recordControl("in", ev.Type)
+		}
+	}
+}
+
 func (s *WSSession) writeLoop(ctx context.Context, conn *httpclient.WSConn, settings WSSettings) {
 	var ping <-chan time.Time
 	if settings.PingIntervalMS > 0 {
@@ -288,6 +303,15 @@ func (s *WSSession) writeLoop(ctx context.Context, conn *httpclient.WSConn, sett
 			cancel()
 			s.recordControl("out", "ping")
 		case <-heartbeat:
+			if len(settings.Heartbeat.Payload) == 0 {
+				// 空 payload 的应用心跳没有可发送内容；退化为协议 Ping，
+				// 避免向服务端发送空文本帧并收到无意义的回包。
+				s.recordControl("out", "ping")
+				pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+				_ = conn.Ping(pingCtx)
+				cancel()
+				continue
+			}
 			s.enqueue(wsSend{typ: httpclient.WSText, data: []byte(settings.Heartbeat.Payload), heartbeat: true}, true)
 		}
 	}

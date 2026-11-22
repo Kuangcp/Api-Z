@@ -112,4 +112,12 @@ func TestWebSocketPing(t *testing.T) {
 	if ping != 1 || pong != 1 {
 		t.Fatalf("stats = %d/%d", ping, pong)
 	}
+	select {
+	case ev := <-conn.Controls():
+		if ev.Type != "pong" {
+			t.Fatalf("control = %#v", ev)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("pong control event not delivered")
+	}
 }

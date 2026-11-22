@@ -182,7 +182,7 @@ func (s *WSSession) FramePayload(i int) ([]byte, error)
 两种心跳分开实现：
 
 1. **协议 Ping/Pong**：`pingIntervalMs`，默认 30s；用于保活和 RTT。Coder 自动回 Pong。
-2. **应用消息心跳**：`heartbeat.enabled/intervalMs/payload`，通过 writer 队列发送文本帧。
+2. **应用消息心跳**：`heartbeat.enabled/intervalMs/payload`，payload 非空时通过 writer 队列发送文本帧；payload 为空时没有可发送内容，退化为协议 Ping，避免发送空文本帧并触发服务端的无意义回包。
 
 规则：
 
@@ -190,6 +190,7 @@ func (s *WSSession) FramePayload(i int) ([]byte, error)
 - 与用户发送共用 writer 队列，保证发送顺序。
 - 队列满时丢心跳并记录 `heartbeat dropped`，不阻塞 UI。
 - 心跳帧在消息列表带 `HB` 标记，可过滤隐藏。
+- 协议 Ping/Pong 控制帧不经过 `Read`，由 `WSConn.Controls()` 回调通道送入消息列表（`out ping` / `in pong`）。
 - 支持 `{{var}}` 变量替换；变量缺失保留原文。
 - 默认不启用应用心跳，避免向真实服务发送意外消息。
 

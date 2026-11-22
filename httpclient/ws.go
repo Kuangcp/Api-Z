@@ -26,6 +26,15 @@ type WSFrame struct {
 	At   time.Time
 }
 
+// WSControl is a ping/pong control frame event. coder/websocket
+// handles control frames internally, so they never surface via Read;
+// the dial callbacks forward them here for the message log.
+type WSControl struct {
+	Type    string
+	Payload []byte
+	At      time.Time
+}
+
 type WSDialOptions struct {
 	URL              string
 	Headers          []Header
@@ -44,6 +53,9 @@ type WSHandshakeInfo struct {
 type WSConn struct {
 	conn *websocket.Conn
 	resp WSHandshakeInfo
+	// controls carries inbound ping/pong events; buffered and lossy so
+	// the library's synchronous read loop never blocks on the UI log.
+	controls chan WSControl
 
 	mu        sync.Mutex
 	pingCount int
@@ -89,15 +101,24 @@ func (c *Client) DialWS(ctx context.Context, opts WSDialOptions) (*WSConn, error
 	if opts.Compression {
 		mode = websocket.CompressionContextTakeover
 	}
+	controls := make(chan WSControl, 64)
+	pushControl := func(typ string, payload []byte) {
+		select {
+		case controls <- WSControl{Type: typ, Payload: payload, At: time.Now()}:
+		default:
+		}
+	}
 	conn, resp, err := websocket.Dial(ctx, opts.URL, &websocket.DialOptions{
 		HTTPClient:      c.hc,
 		HTTPHeader:      headers,
 		Subprotocols:    opts.Subprotocols,
 		CompressionMode: mode,
 		OnPingReceived: func(ctx context.Context, payload []byte) bool {
-			// WSSession counts control frames via Ping/Pong methods; this
-			// callback only keeps the library's automatic pong behavior.
+			pushControl("ping", payload)
 			return true
+		},
+		OnPongReceived: func(ctx context.Context, payload []byte) {
+			pushControl("pong", payload)
 		},
 	})
 	if err != nil {
@@ -123,7 +144,7 @@ func (c *Client) DialWS(ctx context.Context, opts WSDialOptions) (*WSConn, error
 	if opts.ReadLimit > 0 {
 		conn.SetReadLimit(opts.ReadLimit)
 	}
-	wc := &WSConn{conn: conn, resp: info}
+	wc := &WSConn{conn: conn, resp: info, controls: controls}
 	return wc, nil
 }
 
@@ -143,6 +164,15 @@ func wsHeaders(in []Header) http.Header {
 		h.Add(name, item.Value)
 	}
 	return h
+}
+
+// Controls returns inbound ping/pong events. It never blocks: the
+// channel is buffered and drops events when the reader is behind.
+func (c *WSConn) Controls() <-chan WSControl {
+	if c == nil {
+		return nil
+	}
+	return c.controls
 }
 
 func (c *WSConn) Read(ctx context.Context) (WSFrame, error) {
