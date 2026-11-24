@@ -296,6 +296,8 @@ type Exchange struct {
 	IsSSE      bool
 	TTFTMS     int64
 	EventCount int
+	RunID      string
+	ThreadID   string
 	HARPath    string
 }
 

@@ -218,6 +218,10 @@ func (r *Root) mcpSendRequest(ctx context.Context, id string, opts app.MCPSendOp
 		ed.RawList.FollowEnd = true
 		ed.ModelList.FollowEnd = true
 		ed.AguiList.FollowEnd = true
+		if r.agentRuns != nil {
+			r.agentRuns.ApplyToolResults(spec.Body, id)
+		}
+		sess.SetRunHint(app.MergeRunHints(app.RunHintFromMeta(ed.MetaJSON), app.RunHintFromSpec(spec)))
 		sess.Start(spec)
 		r.status = "MCP 发送: " + ed.Method + " " + app.RedactURL(spec.URL)
 	}); err != nil {

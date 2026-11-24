@@ -106,11 +106,61 @@ func (s *Store) migrateSchema() error {
 			PRIMARY KEY (request_id, text)
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_ws_history_request ON ws_history(request_id, sent_at DESC)`,
+		`CREATE TABLE IF NOT EXISTS agent_tool_calls (
+			request_id TEXT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+			tool_call_id TEXT NOT NULL,
+			result TEXT NOT NULL DEFAULT '',
+			source_request_id TEXT NOT NULL DEFAULT '',
+			created_at INTEGER NOT NULL,
+			resolved_at INTEGER,
+			PRIMARY KEY (request_id, tool_call_id)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_agent_tool_calls_id ON agent_tool_calls(tool_call_id, created_at DESC)`,
 	}
 	for _, q := range stmts {
 		if _, err := s.db.Exec(q); err != nil {
 			return fmt.Errorf("store: schema: %w", err)
 		}
+	}
+	for _, col := range []struct{ name, ddl string }{
+		{"run_id", "run_id TEXT NOT NULL DEFAULT ''"},
+		{"thread_id", "thread_id TEXT NOT NULL DEFAULT ''"},
+	} {
+		if err := s.ensureColumn("exchanges", col.name, col.ddl); err != nil {
+			return err
+		}
+	}
+	if _, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_exchanges_run ON exchanges(run_id, saved_at)`); err != nil {
+		return fmt.Errorf("store: schema: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) ensureColumn(table, column, ddl string) error {
+	rows, err := s.db.Query(`PRAGMA table_info(` + table + `)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cid, notNull, pk int
+		var name, typ string
+		var defaultValue any
+		if err := rows.Scan(&cid, &name, &typ, &notNull, &defaultValue, &pk); err != nil {
+			return err
+		}
+		if name == column {
+			return nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + ddl); err != nil {
+		return fmt.Errorf("store: schema: %s.%s: %w", table, column, err)
 	}
 	return nil
 }
@@ -313,13 +363,14 @@ func (s *Store) AddExchange(e Exchange) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	_, err := s.db.Exec(`INSERT INTO exchanges(id, request_id, saved_at, status, duration_ms,
-		size_bytes, is_sse, ttft_ms, event_count, har_path)
-		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		size_bytes, is_sse, ttft_ms, event_count, har_path, run_id, thread_id)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET status = excluded.status, duration_ms = excluded.duration_ms,
 		size_bytes = excluded.size_bytes, is_sse = excluded.is_sse, ttft_ms = excluded.ttft_ms,
-		event_count = excluded.event_count, har_path = excluded.har_path`,
+		event_count = excluded.event_count, har_path = excluded.har_path,
+		run_id = excluded.run_id, thread_id = excluded.thread_id`,
 		e.ID, e.RequestID, e.SavedAt, e.Status, e.DurationMS, e.SizeBytes,
-		boolInt(e.IsSSE), e.TTFTMS, e.EventCount, e.HARPath)
+		boolInt(e.IsSSE), e.TTFTMS, e.EventCount, e.HARPath, e.RunID, e.ThreadID)
 	return err
 }
 
@@ -329,9 +380,9 @@ func (s *Store) GetExchange(id string) (Exchange, bool, error) {
 	var e Exchange
 	var sse int
 	err := s.db.QueryRow(`SELECT id, request_id, saved_at, status, duration_ms, size_bytes,
-		is_sse, ttft_ms, event_count, har_path FROM exchanges WHERE id = ?`, id).
+		is_sse, ttft_ms, event_count, har_path, run_id, thread_id FROM exchanges WHERE id = ?`, id).
 		Scan(&e.ID, &e.RequestID, &e.SavedAt, &e.Status, &e.DurationMS, &e.SizeBytes,
-			&sse, &e.TTFTMS, &e.EventCount, &e.HARPath)
+			&sse, &e.TTFTMS, &e.EventCount, &e.HARPath, &e.RunID, &e.ThreadID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Exchange{}, false, nil
 	}
@@ -347,7 +398,7 @@ func (s *Store) ListExchanges(requestID string, limit int) ([]Exchange, error) {
 		limit = 10
 	}
 	rows, err := s.db.Query(`SELECT id, request_id, saved_at, status, duration_ms, size_bytes,
-		is_sse, ttft_ms, event_count, har_path FROM exchanges WHERE request_id = ?
+		is_sse, ttft_ms, event_count, har_path, run_id, thread_id FROM exchanges WHERE request_id = ?
 		ORDER BY saved_at DESC LIMIT ?`, requestID, limit)
 	if err != nil {
 		return nil, err
@@ -358,7 +409,36 @@ func (s *Store) ListExchanges(requestID string, limit int) ([]Exchange, error) {
 		var e Exchange
 		var sse int
 		if err := rows.Scan(&e.ID, &e.RequestID, &e.SavedAt, &e.Status, &e.DurationMS,
-			&e.SizeBytes, &sse, &e.TTFTMS, &e.EventCount, &e.HARPath); err != nil {
+			&e.SizeBytes, &sse, &e.TTFTMS, &e.EventCount, &e.HARPath, &e.RunID, &e.ThreadID); err != nil {
+			return nil, err
+		}
+		e.IsSSE = sse != 0
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// ListExchangesByRun returns all responses linked to a run/thread, oldest
+// first, for the historical Run timeline.
+func (s *Store) ListExchangesByRun(runID string) ([]Exchange, error) {
+	if strings.TrimSpace(runID) == "" {
+		return nil, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rows, err := s.db.Query(`SELECT id, request_id, saved_at, status, duration_ms, size_bytes,
+		is_sse, ttft_ms, event_count, har_path, run_id, thread_id FROM exchanges WHERE run_id = ?
+		ORDER BY saved_at ASC`, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Exchange
+	for rows.Next() {
+		var e Exchange
+		var sse int
+		if err := rows.Scan(&e.ID, &e.RequestID, &e.SavedAt, &e.Status, &e.DurationMS,
+			&e.SizeBytes, &sse, &e.TTFTMS, &e.EventCount, &e.HARPath, &e.RunID, &e.ThreadID); err != nil {
 			return nil, err
 		}
 		e.IsSSE = sse != 0

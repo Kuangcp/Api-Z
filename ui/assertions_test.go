@@ -61,3 +61,48 @@ func TestResponseAssertionsUI(t *testing.T) {
 		t.Fatalf("request assertion editor = %v", tt.Texts())
 	}
 }
+
+func TestAgentAssertionsUI(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fl := w.(http.Flusher)
+		fmt.Fprint(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"search\",\"arguments\":\"{}\"}}]},\"finish_reason\":null}]}\n\n")
+		fmt.Fprint(w, "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n")
+		fmt.Fprint(w, "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":2,\"total_tokens\":7}}\n\n")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+		fl.Flush()
+	}))
+	defer srv.Close()
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("Demo")
+	rid, _ := store.CreateRequest(cid, "", "Agent Assert")
+	_ = store.SaveRequest(app.Request{ID: rid, Name: "Agent Assert", Method: "GET", URL: srv.URL})
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.openRequest(rid)
+	ed := root.tabs[0]
+	ed.Assertions = []app.Assertion{
+		{Enabled: true, Source: "tool_sequence", Op: "contains", Value: "search"},
+		{Enabled: true, Source: "tool_count", Op: "eq", Value: "1"},
+		{Enabled: true, Source: "tokens", Path: "total", Op: "lt", Value: "100"},
+		{Enabled: true, Source: "run_status", Op: "eq", Value: "finished"},
+	}
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+	ed.send()
+	root.session(rid).Wait()
+	tt.Frame()
+	if len(ed.AssertionResults) != 4 {
+		t.Fatalf("results = %#v", ed.AssertionResults)
+	}
+	for _, r := range ed.AssertionResults {
+		if !r.Pass || r.Error != "" {
+			t.Fatalf("assertion failed = %#v", r)
+		}
+	}
+	ed.RespTab = 3
+	tt.Frame()
+	if !tt.HasText("断言 4 / 4 通过") {
+		t.Fatalf("assertion summary = %v", tt.Texts())
+	}
+}

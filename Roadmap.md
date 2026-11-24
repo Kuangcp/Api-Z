@@ -306,6 +306,14 @@ go run . -migrate -api-x-home ~/.local/share/api-x -data-dir /tmp/api-z-smoke
 - [x] P2 第五批：无边框窗口与自绘标题栏、配色方案/圆角、窗口位置大小恢复、上次 Request 恢复
 - [x] P3 核心：SSE 增量、Raw/Model/AGUI、工具/推理/中断卡片、600KB/万事件验证
 - [x] P3 补：TPOT、树节点运行中标记、AG-UI 自定义 UI 组件、MESSAGES_SNAPSHOT
+- [x] P3 补：Agent 时间线 M1（OpenAI Chat Completions / Responses 原生 SSE 文本、思考、并行工具调用；Model 不再混入工具参数）
+- [x] P3 补：Agent 时间线 M2（跨请求工具结果关联：OpenAI Chat/Responses、Anthropic、AG-UI 请求体回填工具卡片）
+- [x] P3 补：Agent 时间线 M3（tool call/result 持久化与历史回填；OpenAI Chat/Responses/Anthropic usage 展示；CLI/MCP 结果带 token）
+- [x] P3 补：Agent 时间线 M4（工具序列/工具数/Token/运行状态断言；SSE Fixture 录制与回放）
+- [x] P3 补：Agent 时间线 M2 补（run 键推导、跨请求 Run 视图、HAR/exchanges 持久化与历史 Run）
+- [x] P3 补：Anthropic Messages 原生流归一化（thinking / redacted_thinking / tool_use / input_json_delta）
+- [x] P3 补：按模型 Token 单价估算成本（设置页、实时/历史/Run、CLI/MCP 报告）
+- [x] P3 补：Run 视图工具步骤级跳转（打开目标请求、切到 AGUI、滚动并高亮工具卡片）
 - [x] P4 OpenAPI、curl/代码片段、api-x HAR 历史读取
 - [ ] P5 MCP（SSE / streamable HTTP / stdio）
 - [x] P6 第一批：响应三页签/请求快照/二进制保存打开/显式保存点

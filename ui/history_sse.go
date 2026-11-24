@@ -61,6 +61,17 @@ func (ed *Editor) parseHistorySSE() {
 	}
 	ed.histLines = compactLines
 	ed.histLineEvent = compactEvents
+	if ed.root != nil && ed.root.store != nil {
+		if results, err := ed.root.store.ListAgentToolResults(ed.ID); err == nil {
+			for _, res := range results {
+				agui.ApplyToolResult(res.ToolCallID, res.Result)
+			}
+		}
+	}
+	ed.histUsage = agui.Usage()
+	if model := agui.Model(); model != "" {
+		ed.histModel = model
+	}
 	ed.histModelLines = strings.Split(model.Text(), "\n")
 	ed.histAguiRows = buildAguiRows(agui.Snapshot())
 }

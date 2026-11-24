@@ -18,6 +18,7 @@ type Paths struct {
 	EnvPath     string
 	Artifacts   string
 	Attachments string
+	Fixtures    string
 	LogDir      string
 }
 
@@ -64,6 +65,7 @@ func pathsFrom(dataDir, configDir string) Paths {
 		EnvPath:     filepath.Join(dataDir, "environments.json"),
 		Artifacts:   filepath.Join(dataDir, "request"),
 		Attachments: filepath.Join(dataDir, "attachments"),
+		Fixtures:    filepath.Join(dataDir, "fixtures"),
 		LogDir:      filepath.Join(dataDir, "logs"),
 	}
 	return p
@@ -75,7 +77,7 @@ func PathsAt(dataDir, configDir string) Paths {
 }
 
 func (p Paths) Ensure() error {
-	for _, dir := range []string{p.DataDir, p.ConfigDir, p.Artifacts, p.Attachments, p.LogDir} {
+	for _, dir := range []string{p.DataDir, p.ConfigDir, p.Artifacts, p.Attachments, p.Fixtures, p.LogDir} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}

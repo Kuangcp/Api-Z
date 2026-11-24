@@ -41,12 +41,29 @@ type AguiMessage struct {
 	Complete   bool
 }
 
+// TokenUsage is the provider-normalized token count for one stream.
+type TokenUsage struct {
+	PromptTokens     int
+	CompletionTokens int
+	TotalTokens      int
+	CachedTokens     int
+	ReasoningTokens  int
+}
+
+// ToolCallRef identifies one tool call for step-level navigation.
+type ToolCallRef struct {
+	ID   string
+	Name string
+}
+
 type AguiSnapshot struct {
 	RunID    string
 	ThreadID string
 	Status   AguiStatus
 	Error    string
 	Messages []AguiMessage
+	Model    string
+	Usage    TokenUsage
 	Version  uint64
 }
 
@@ -75,18 +92,30 @@ type AguiState struct {
 	threadID string
 	status   AguiStatus
 	errMsg   string
+	model    string
+	usage    TokenUsage
 	version  uint64
 
 	messages         []*aguiMessage
 	pendingText      *aguiMessage
 	pendingReasoning *aguiMessage
 	pendingToolByID  map[string]*aguiMessage
+
+	// Native OpenAI streams are folded into the same message list. Chat
+	// Completions keys tool calls by choice-local index; Responses keys
+	// items by item_id.
+	chatTools       map[int]*aguiMessage
+	respItems       map[string]*aguiMessage
+	anthropicBlocks map[int]*aguiMessage
 }
 
 func NewAguiState() *AguiState {
 	return &AguiState{
 		status:          AguiRunning,
 		pendingToolByID: map[string]*aguiMessage{},
+		chatTools:       map[int]*aguiMessage{},
+		respItems:       map[string]*aguiMessage{},
+		anthropicBlocks: map[int]*aguiMessage{},
 	}
 }
 
@@ -104,6 +133,8 @@ func (s *AguiState) Snapshot() AguiSnapshot {
 		ThreadID: s.threadID,
 		Status:   s.status,
 		Error:    s.errMsg,
+		Model:    s.model,
+		Usage:    s.usage,
 		Version:  s.version,
 	}
 	out.Messages = make([]AguiMessage, 0, len(s.messages))
@@ -128,7 +159,11 @@ func (s *AguiState) Snapshot() AguiSnapshot {
 }
 
 func (s *AguiState) Apply(ev SSEEvent) {
-	if ev.Data == "" || ev.Data == "[DONE]" {
+	if ev.Data == "" {
+		return
+	}
+	if ev.Data == "[DONE]" {
+		s.Finish()
 		return
 	}
 	obj := map[string]any{}
@@ -139,7 +174,11 @@ func (s *AguiState) Apply(ev SSEEvent) {
 	}
 	typ := str(obj["type"])
 	if typ == "" {
-		return
+		_, hasChoices := obj["choices"]
+		_, hasUsage := obj["usage"]
+		if !hasChoices && !hasUsage {
+			return
+		}
 	}
 	at := ev.At
 	if at.IsZero() {
@@ -148,6 +187,23 @@ func (s *AguiState) Apply(ev SSEEvent) {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.applyModelLocked(obj)
+	s.applyUsageLocked(obj)
+	if typ == "" {
+		s.applyOpenAIChatLocked(obj, at)
+		s.version++
+		return
+	}
+	if strings.HasPrefix(typ, "response.") {
+		s.applyOpenAIResponsesLocked(typ, obj, at)
+		s.version++
+		return
+	}
+	if isAnthropicEvent(typ) {
+		s.applyAnthropicLocked(typ, obj, at)
+		s.version++
+		return
+	}
 	s.version++
 	switch typ {
 	case "RUN_STARTED":
@@ -285,6 +341,9 @@ func (s *AguiState) Apply(ev SSEEvent) {
 		s.pendingText = nil
 		s.pendingReasoning = nil
 		s.pendingToolByID = map[string]*aguiMessage{}
+		s.chatTools = map[int]*aguiMessage{}
+		s.respItems = map[string]*aguiMessage{}
+		s.anthropicBlocks = map[int]*aguiMessage{}
 		s.messages = s.messages[:0]
 		if list, ok := obj["messages"].([]any); ok {
 			for _, item := range list {
@@ -294,6 +353,184 @@ func (s *AguiState) Apply(ev SSEEvent) {
 			}
 		}
 	}
+}
+
+// Model returns the provider model echoed by the stream, if any.
+func (s *AguiState) Model() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.model
+}
+
+// RunIdentity returns the provider run and thread identifiers.
+func (s *AguiState) RunIdentity() (string, string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.runID, s.threadID
+}
+
+// ToolSequence returns tool names in call order, once per tool_call_id.
+func (s *AguiState) ToolSequence() []string {
+	refs := s.ToolCalls()
+	out := make([]string, 0, len(refs))
+	for _, ref := range refs {
+		if ref.Name != "" {
+			out = append(out, ref.Name)
+		}
+	}
+	return out
+}
+
+// ToolCalls returns one ref per tool_call_id in call order.
+func (s *AguiState) ToolCalls() []ToolCallRef {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	seen := make(map[string]bool)
+	var out []ToolCallRef
+	for _, m := range s.messages {
+		if m.kind != AguiToolCall {
+			continue
+		}
+		if m.toolCallID != "" {
+			if seen[m.toolCallID] {
+				continue
+			}
+			seen[m.toolCallID] = true
+		}
+		out = append(out, ToolCallRef{ID: m.toolCallID, Name: m.toolName})
+	}
+	return out
+}
+
+// RunStatus returns the normalized stream status for assertions.
+func (s *AguiState) RunStatus() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return string(s.status)
+}
+
+// HasAgentOutput reports whether the stream contained a recognized Agent
+// message, so plain SSE responses do not look like finished Agent runs.
+func (s *AguiState) HasAgentOutput() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.messages) > 0 || s.runID != "" || s.threadID != ""
+}
+
+// Usage returns the latest token counts seen in the stream.
+func (s *AguiState) Usage() TokenUsage {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.usage
+}
+
+// UnresolvedToolCalls returns tool call IDs that have no result yet. The
+// caller only gets IDs so indexing a finished stream never copies response
+// text.
+func (s *AguiState) UnresolvedToolCalls() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	resolved := make(map[string]bool)
+	for _, m := range s.messages {
+		if m.kind == AguiToolCall && m.toolCallID != "" && m.result.Len() > 0 {
+			resolved[m.toolCallID] = true
+		}
+	}
+	var out []string
+	seen := make(map[string]bool)
+	for _, m := range s.messages {
+		if m.kind != AguiToolCall || m.toolCallID == "" || m.result.Len() > 0 {
+			continue
+		}
+		if resolved[m.toolCallID] || seen[m.toolCallID] {
+			continue
+		}
+		seen[m.toolCallID] = true
+		out = append(out, m.toolCallID)
+	}
+	return out
+}
+
+// ApplyToolResult attaches a result carried by a later request body to the
+// matching tool card. It is used for client-executed tools whose output never
+// appears in the originating SSE stream.
+func (s *AguiState) ApplyToolResult(toolCallID, result string) bool {
+	if toolCallID == "" {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	changed := false
+	for _, m := range s.messages {
+		if m.kind != AguiToolCall || m.toolCallID != toolCallID {
+			continue
+		}
+		if m.result.String() == result {
+			continue
+		}
+		if m.result.Len() > 0 {
+			continue
+		}
+		m.result.WriteString(result)
+		m.complete = true
+		changed = true
+	}
+	if changed {
+		s.version++
+	}
+	return changed
+}
+
+// FinishError closes an interrupted stream and marks it as failed when the
+// provider never sent a terminal event.
+func (s *AguiState) FinishError(message string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.finishText()
+	s.finishReasoning()
+	for _, tc := range s.pendingToolByID {
+		tc.complete = true
+	}
+	for _, tc := range s.chatTools {
+		tc.complete = true
+	}
+	for _, m := range s.respItems {
+		m.complete = true
+	}
+	for _, m := range s.anthropicBlocks {
+		m.complete = true
+	}
+	if s.status == AguiRunning {
+		s.status = AguiError
+		s.errMsg = message
+	}
+	s.version++
+}
+
+// Finish closes messages left open when the stream ends without an explicit
+// terminal event ([DONE], RUN_FINISHED, or response.completed).
+func (s *AguiState) Finish() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.status != AguiRunning {
+		return
+	}
+	s.finishText()
+	s.finishReasoning()
+	for _, tc := range s.pendingToolByID {
+		tc.complete = true
+	}
+	for _, tc := range s.chatTools {
+		tc.complete = true
+	}
+	for _, m := range s.respItems {
+		m.complete = true
+	}
+	for _, m := range s.anthropicBlocks {
+		m.complete = true
+	}
+	s.status = AguiFinished
+	s.version++
 }
 
 // snapshotMessages rebuilds one MESSAGES_SNAPSHOT entry, keeping text,
@@ -539,6 +776,15 @@ func (m *ModelState) Count() int {
 }
 
 func firstText(obj map[string]any) string {
+	// Responses events share a top-level "delta" string with text deltas.
+	// Tool arguments and reasoning summaries must not leak into Model text.
+	if typ := str(obj["type"]); strings.HasPrefix(typ, "response.") {
+		switch typ {
+		case "response.output_text.delta", "response.refusal.delta":
+			return str(obj["delta"])
+		}
+		return ""
+	}
 	if v := str(obj["delta"]); v != "" {
 		return v
 	}

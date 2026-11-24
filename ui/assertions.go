@@ -14,13 +14,20 @@ type assertionOption struct {
 	label string
 }
 
-var assertionSources = []assertionOption{
+var extractionSources = []assertionOption{
 	{"status", "状态码"},
 	{"header", "Header"},
 	{"body", "Body"},
 	{"jsonpath", "JSONPath"},
 	{"duration", "耗时"},
 }
+
+var assertionSources = append(append([]assertionOption{}, extractionSources...),
+	assertionOption{"tool_sequence", "工具序列"},
+	assertionOption{"tool_count", "工具数"},
+	assertionOption{"tokens", "Token"},
+	assertionOption{"run_status", "运行状态"},
+)
 
 var assertionOps = []assertionOption{
 	{"eq", "等于"},
@@ -53,7 +60,7 @@ func assertionValue(options []assertionOption, label string) string {
 
 func (ed *Editor) assertionsPane(c *ui.Context) {
 	t := c.Theme()
-	ui.Text(c, "响应返回后自动校验；状态码/Header/Body/JSONPath/耗时。").
+	ui.Text(c, "响应返回后自动校验；状态码/Header/Body/JSONPath/耗时/工具序列/Token。").
 		FontSize(10.5).TextColor(t.TextMuted).Padding(2, 2)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "启用").FontSize(10.5).TextColor(t.TextMuted).Width(34)
@@ -121,14 +128,14 @@ func (ed *Editor) assertionsPane(c *ui.Context) {
 			ex := &ed.Extractions[i]
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				enabled := ui.Checkbox(c, &ex.Enabled, "").Label("启用提取")
-				sourceLabel := assertionLabel(assertionSources, ex.Source)
-				source := ui.Select(c, &sourceLabel, assertionOptionLabels(assertionSources)).
+				sourceLabel := assertionLabel(extractionSources, ex.Source)
+				source := ui.Select(c, &sourceLabel, assertionOptionLabels(extractionSources)).
 					Label("提取来源").Width(90)
 				path := ui.TextInput(c, &ex.Path).Placeholder(assertionPathPlaceholder(ex.Source)).Width(150)
 				name := ui.TextInput(c, &ex.Name).Placeholder("token").Grow(1)
 				del := iconButtonPlain(c, iconX, "删除提取")
 				if enabled.Changed() || source.Changed() || path.Changed() || name.Changed() {
-					ex.Source = assertionValue(assertionSources, sourceLabel)
+					ex.Source = assertionValue(extractionSources, sourceLabel)
 					ed.assertionSource = ""
 					ed.Dirty = true
 				}
@@ -174,6 +181,12 @@ func assertionPathPlaceholder(source string) string {
 		return "Content-Type"
 	case "jsonpath":
 		return "$.data.id"
+	case "tokens":
+		return "total / prompt / completion"
+	case "tool_count":
+		return "1"
+	case "run_status":
+		return "finished / error / interrupted"
 	default:
 		return ""
 	}
@@ -189,7 +202,8 @@ func (ed *Editor) updateAssertionResults(sess *app.Session, snap app.SessionSnap
 	}
 	ed.assertionSource = snap.SpoolPath
 	body := sess.CopyText()
-	ed.AssertionResults = app.EvaluateAssertions(ed.Assertions, snap.Status, snap.Headers, body, snap.DurationMS)
+	ed.AssertionResults = app.EvaluateAssertionsWithAgent(ed.Assertions, snap.Status,
+		snap.Headers, body, snap.DurationMS, sess.AgentMetrics())
 	ed.ExtractionResults = app.EvaluateExtractions(ed.Extractions, snap.Status, snap.Headers, body, snap.DurationMS)
 	if responseSchema != nil {
 		ed.SchemaResult = app.ValidateJSONSchema(responseSchema, body)

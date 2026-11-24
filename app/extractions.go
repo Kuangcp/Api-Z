@@ -54,7 +54,7 @@ func EvaluateExtractions(extractions []Extraction, status int, headers []string,
 		}
 		result := ExtractionResult{Extraction: e}
 		actual, found := assertionActual(Assertion{Source: e.Source, Path: e.Path}, status,
-			strings.Join(headers, "\n"), body, durationMS)
+			strings.Join(headers, "\n"), body, durationMS, AgentMetrics{})
 		result.Value = actual
 		result.Found = found
 		if !found {

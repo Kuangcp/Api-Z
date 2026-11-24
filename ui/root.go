@@ -66,7 +66,8 @@ type Root struct {
 	tabs   []*Editor
 	active int
 
-	sessions map[string]*app.Session
+	sessions  map[string]*app.Session
+	agentRuns *app.AgentRuns
 
 	env      app.EnvState
 	envName  string
@@ -112,6 +113,12 @@ type Root struct {
 
 	settingsOpen bool
 	settingsTab  int
+
+	pricingPath     string
+	pricing         app.PricingConfig
+	pricingDraft    []pricingRowDraft
+	pricingCurrency string
+	pricingErr      string
 
 	nodeSettingsOpen        bool
 	nodeSettingsKind        string
@@ -232,6 +239,7 @@ func NewRoot(paths app.Paths, store *app.Store, tree app.Tree, env app.EnvState)
 		tree:             tree,
 		expanded:         map[string]bool{},
 		sessions:         map[string]*app.Session{},
+		agentRuns:        app.NewAgentRuns(store),
 		env:              env.Normalize(),
 		sidebarWidth:     300,
 		requestPercent:   50,
@@ -245,6 +253,7 @@ func NewRoot(paths app.Paths, store *app.Store, tree app.Tree, env app.EnvState)
 		proxyPath:        app.ProxyPrefsPath(paths.ConfigDir),
 		syncPath:         app.SyncPrefsPath(paths.ConfigDir),
 		requestPrefsPath: app.RequestPrefsPath(paths.ConfigDir),
+		pricingPath:      app.PricingPath(paths.ConfigDir),
 		mcpService:       app.NewMCPService(),
 		mcpCatalogs:      map[string]app.MCPCatalog{},
 	}
@@ -278,6 +287,8 @@ func NewRoot(paths app.Paths, store *app.Store, tree app.Tree, env app.EnvState)
 	r.loadRecentRequests()
 	r.syncPrefs, _ = app.LoadSyncPrefs(r.syncPath)
 	r.requestPrefs = app.LoadRequestPrefs(r.requestPrefsPath)
+	r.pricing = app.LoadPricing(r.pricingPath)
+	r.reloadPricingDraft()
 	r.readTimeoutInput = fmtTimeoutSeconds(r.requestPrefs.ReadTimeoutMS)
 	r.totalTimeoutInput = fmtTimeoutSeconds(r.requestPrefs.TotalTimeoutMS)
 	r.ensureActiveCollection()
@@ -848,6 +859,23 @@ func editorHasActiveStream(ed *Editor) bool {
 	return false
 }
 
+func (r *Root) openRunStep(requestID, toolCallID string) {
+	r.openRequest(requestID)
+	if ed := r.editorByID(requestID); ed != nil {
+		ed.focusRunStep(toolCallID)
+	}
+}
+
+func (r *Root) openHistoryFor(requestID, harPath string) {
+	r.openRequest(requestID)
+	for _, ed := range r.tabs {
+		if ed.ID == requestID {
+			ed.openHistory(harPath)
+			return
+		}
+	}
+}
+
 func (r *Root) openRequest(id string) {
 	if folderID, item, ok := r.mcpItemForID(id); ok {
 		r.openMCPItem(folderID, item)
@@ -997,6 +1025,10 @@ func (r *Root) session(id string) *app.Session {
 		return s
 	}
 	s := app.NewSession(id, r.paths, r.store, r.client)
+	if r.agentRuns == nil {
+		r.agentRuns = app.NewAgentRuns(r.store)
+	}
+	s.SetAgentRuns(r.agentRuns)
 	if r.win != nil {
 		win := r.win
 		s.SetNotify(func() { win.Update(func() {}) })

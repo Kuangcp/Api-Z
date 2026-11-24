@@ -102,18 +102,21 @@ type Editor struct {
 	RawList      ui.ListState
 	ModelList    ui.ListState
 	AguiList     ui.ListState
+	RunList      ui.ListState
 	RequestList  ui.ListState
 	md           markdown.Options
 
-	SelectedEvent int
-	EventSplit    float32
-	eventIdx      int
-	eventEd       *editor.State
-	agui          httpclient.AguiSnapshot
-	aguiVer       uint64
-	aguiRows      []aguiRow
-	modelVer      uint64
-	modelLines    []string
+	SelectedEvent    int
+	EventSplit       float32
+	eventIdx         int
+	eventEd          *editor.State
+	agui             httpclient.AguiSnapshot
+	aguiVer          uint64
+	aguiRows         []aguiRow
+	aguiFocus        string
+	aguiFocusPending bool
+	modelVer         uint64
+	modelLines       []string
 
 	jsonOpen              bool
 	jsonSource            string
@@ -146,8 +149,13 @@ type Editor struct {
 	histStreamMode    int
 	histModelLines    []string
 	histModelList     ui.ListState
+	histUsage         httpclient.TokenUsage
+	histModel         string
 	histAguiRows      []aguiRow
 	histAguiList      ui.ListState
+	histRunID         string
+	histRunRows       []app.Exchange
+	histRunList       ui.ListState
 	histEvents        []httpclient.SSEEvent
 	histLineEvent     []int
 	histSelectedEvent int
@@ -688,6 +696,20 @@ func (ed *Editor) send() {
 		return
 	}
 	ed.root.err = ""
+	ed.resetResponseState()
+	ed.root.touchMRU(ed.ID)
+	if ed.root.agentRuns != nil {
+		// A resumed Agent request carries tool output for a call seen in an
+		// earlier response; attach it before this request starts.
+		ed.root.agentRuns.ApplyToolResults(spec.Body, ed.ID)
+	}
+	sess := ed.root.session(ed.ID)
+	sess.SetRunHint(app.MergeRunHints(app.RunHintFromMeta(ed.MetaJSON), app.RunHintFromSpec(spec)))
+	sess.Start(spec)
+	ed.root.status = "请求中: " + ed.Method + " " + app.RedactURL(spec.URL)
+}
+
+func (ed *Editor) resetResponseState() {
 	ed.SelectedEvent = -1
 	ed.eventIdx = -1
 	ed.eventEd = nil
@@ -695,14 +717,50 @@ func (ed *Editor) send() {
 	ed.RawList.FollowEnd = true
 	ed.ModelList.FollowEnd = true
 	ed.AguiList.FollowEnd = true
+	ed.aguiFocus = ""
+	ed.aguiFocusPending = false
 	ed.AssertionResults = nil
 	ed.ExtractionResults = nil
 	ed.SchemaResult = app.SchemaValidation{}
 	ed.assertionSource = ""
-	ed.root.touchMRU(ed.ID)
+}
+
+// replayFixture drives a recorded response through the normal Session state
+// machine, so SSE parsing, AGUI, usage and assertions behave exactly as live.
+func (ed *Editor) replayFixture(fx app.Fixture) {
+	if ed.root == nil || ed.root.store == nil {
+		return
+	}
+	if err := ed.Save(); err != nil {
+		ed.root.err = err.Error()
+		return
+	}
+	spec, err := ed.buildSpecE()
+	if err != nil {
+		ed.root.err = err.Error()
+		return
+	}
+	ed.root.err = ""
+	ed.resetResponseState()
+	if ed.root.agentRuns != nil {
+		ed.root.agentRuns.ApplyToolResults(spec.Body, ed.ID)
+	}
 	sess := ed.root.session(ed.ID)
-	sess.Start(spec)
-	ed.root.status = "请求中: " + ed.Method + " " + app.RedactURL(spec.URL)
+	sess.SetRunHint(app.MergeRunHints(app.RunHintFromMeta(ed.MetaJSON), app.RunHintFromSpec(spec)))
+	sess.StartFixture(spec, fx)
+	ed.root.status = "回放 Fixture: " + fx.Name
+}
+
+func (ed *Editor) focusRunStep(toolCallID string) {
+	ed.RespTab = 0
+	ed.StreamMode = 2
+	ed.aguiFocus = toolCallID
+	ed.aguiFocusPending = true
+}
+
+func (ed *Editor) saveResponseFixture(sess *app.Session) (app.Fixture, error) {
+	fx := app.BuildFixture(ed.ID, ed.Name, sess)
+	return fx, app.SaveFixture(ed.root.paths, fx)
 }
 
 func (ed *Editor) bodyToolbar(c *ui.Context) {

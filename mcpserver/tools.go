@@ -552,6 +552,7 @@ func (s *Server) runCollection(ctx context.Context, req mcpsdk.CallToolRequest) 
 	report, err := app.RunCollection(ctx, s.store, tree, env, app.RunOptions{
 		Collection: collection, Request: req.GetString("request", ""), EnvName: req.GetString("environment", ""),
 		Timeout: 120 * time.Second, Proxy: proxy,
+		Pricing: app.LoadPricing(app.PricingPath(s.paths.ConfigDir)),
 	})
 	if err != nil {
 		return toolErr(err)
@@ -562,13 +563,17 @@ func (s *Server) runCollection(ctx context.Context, req mcpsdk.CallToolRequest) 
 		Failed     int              `json:"failed"`
 		Skipped    int              `json:"skipped"`
 		DurationMS int64            `json:"durationMs"`
+		Cost       float64          `json:"cost,omitempty"`
+		Currency   string           `json:"currency,omitempty"`
 		Requests   []map[string]any `json:"requests"`
 	}
-	res := result{Collection: report.Collection, Passed: report.Passed, Failed: report.Failed, Skipped: report.Skipped, DurationMS: report.DurationMS}
+	res := result{Collection: report.Collection, Passed: report.Passed, Failed: report.Failed,
+		Skipped: report.Skipped, DurationMS: report.DurationMS, Cost: report.Cost, Currency: report.Currency}
 	for _, r := range report.Requests {
 		res.Requests = append(res.Requests, map[string]any{
 			"id": r.ID, "name": r.Name, "method": r.Method, "status": r.Status,
 			"durationMs": r.DurationMS, "error": r.Error, "assertions": len(r.Assertions),
+			"model": r.Model, "totalTokens": r.TotalTokens, "cost": r.Cost, "currency": r.Currency,
 		})
 	}
 	return toolResult(res)

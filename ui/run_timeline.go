@@ -1,0 +1,244 @@
+package ui
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"api-z/app"
+)
+
+type runTimelineRow struct {
+	request  app.AgentRunRequest
+	stepName string
+	stepID   string
+	isStep   bool
+	current  bool
+}
+
+func (ed *Editor) runView(c *ui.Context, snap app.SessionSnapshot) {
+	t := c.Theme()
+	runs := ed.root.agentRuns
+	if runs == nil {
+		ui.Text(c, "当前没有可用的 run 索引").Padding(12).TextColor(t.TextMuted)
+		return
+	}
+	run, ok := runs.Run(snap.RunID)
+	if !ok {
+		run, ok = runs.RunForRequest(ed.ID)
+	}
+	if !ok {
+		ui.Text(c, "未识别 run 键。请在请求 Header 使用 X-Thread-Id/X-Run-Id，或在 body 中提供 threadId/conversation_id。").
+			Padding(12).TextColor(t.TextMuted)
+		return
+	}
+
+	totalTokens := 0
+	totalCost := 0.0
+	costCurrency := ""
+	failed := 0
+	for _, item := range run.Requests {
+		totalTokens += item.Usage.TotalTokens
+		if est, ok := ed.root.pricing.Estimate(item.Model, item.Usage); ok {
+			totalCost += est.TotalCost
+			costCurrency = est.Currency
+		}
+		if item.Error != "" {
+			failed++
+		}
+	}
+	label := "Run " + app.RunDisplayID(run.ID)
+	if run.ThreadID != "" {
+		label = "Thread " + run.ThreadID
+	} else if strings.HasPrefix(run.ID, "pending:") {
+		label = "未分组"
+	}
+	ui.Row(c).Padding(10, 12).Gap(12).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, label).FontSize(12).Bold().TextColor(t.Text)
+		ui.Text(c, fmt.Sprintf("%d 请求", len(run.Requests))).FontSize(11).TextColor(t.TextMuted)
+		if totalTokens > 0 {
+			ui.Text(c, fmt.Sprintf("Token %d", totalTokens)).FontSize(11).TextColor(t.TextMuted)
+		}
+		if totalCost > 0 {
+			ui.Text(c, "≈ "+app.FormatCost(totalCost, costCurrency)).FontSize(11).TextColor(t.TextMuted)
+		}
+		if failed > 0 {
+			ui.Text(c, fmt.Sprintf("%d 失败", failed)).FontSize(11).TextColor(t.Danger)
+		}
+	})
+	if len(run.Requests) == 0 {
+		ui.Text(c, "run 内还没有请求").Padding(12).TextColor(t.TextMuted)
+		return
+	}
+	var rows []runTimelineRow
+	for _, item := range run.Requests {
+		current := item.RequestID == ed.ID
+		rows = append(rows, runTimelineRow{request: item, current: current})
+		for _, step := range item.ToolCalls {
+			rows = append(rows, runTimelineRow{
+				request: item, stepName: step.Name, stepID: step.ID, isStep: true, current: current,
+			})
+		}
+	}
+	ui.List(c, &ed.RunList, len(rows), func(i int) {
+		if rows[i].isStep {
+			ed.runStepRow(c, rows[i])
+			return
+		}
+		ed.runRow(c, rows[i].request, rows[i].current)
+	}).Grow(1).Padding(8, 12).Gap(8)
+}
+
+func (ed *Editor) runRow(c *ui.Context, item app.AgentRunRequest, current bool) {
+	t := c.Theme()
+	name, method := item.RequestID, ""
+	if req, ok := ed.root.tree.Request(item.RequestID); ok {
+		name = req.Name
+		method = req.Method
+	}
+	status := "完成"
+	color := t.TextMuted
+	if item.Running {
+		status, color = "运行中", t.Warning
+	} else if item.Error != "" {
+		status, color = "失败", t.Danger
+	} else if item.Status > 0 {
+		status = fmt.Sprintf("%d", item.Status)
+		switch {
+		case item.Status >= 400:
+			color = t.Danger
+		case item.Status >= 300:
+			color = t.Warning
+		default:
+			color = t.Success
+		}
+	}
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		if current {
+			ui.Text(c, "当前").FontSize(10).TextColor(t.Accent).Width(28)
+		} else {
+			ui.Text(c, "").Width(28)
+		}
+		if method != "" {
+			ui.Text(c, method).FontSize(11).Bold().TextColor(methodColor(c, method)).Width(52)
+		} else {
+			ui.Text(c, "").Width(52)
+		}
+		ui.Text(c, clipLine(name, 60)).FontSize(12).Bold().TextColor(t.Text).Grow(1).SingleLine()
+		ui.Text(c, status).FontSize(11).TextColor(color).Width(48)
+		if item.DurationMS > 0 {
+			ui.Text(c, fmt.Sprintf("%dms", item.DurationMS)).FontSize(10.5).TextColor(t.TextMuted).Width(64)
+		} else {
+			ui.Text(c, "").Width(64)
+		}
+		if text := usageText(item.Usage); text != "" {
+			ui.Text(c, text).FontSize(10.5).TextColor(t.TextMuted).Width(116)
+		} else {
+			ui.Text(c, "").Width(116)
+		}
+		if est, ok := ed.root.pricing.Estimate(item.Model, item.Usage); ok {
+			ui.Text(c, "≈ "+app.FormatCost(est.TotalCost, est.Currency)).FontSize(10.5).
+				TextColor(t.TextMuted).Width(90).Tooltip(costTooltip(est))
+		} else {
+			ui.Text(c, "").Width(90)
+		}
+		tools := strings.Join(item.Tools, " -> ")
+		if len(item.ToolCalls) > 0 {
+			tools = fmt.Sprintf("%d 工具", len(item.ToolCalls))
+		}
+		if tools != "" {
+			ui.Text(c, clipLine(tools, 120)).FontSize(10.5).TextColor(t.TextMuted).Grow(1).SingleLine()
+		} else {
+			ui.Text(c, "").Grow(1)
+		}
+		if !current {
+			if ui.Button(c, "打开").Clicked() {
+				ed.root.openRequest(item.RequestID)
+			}
+		}
+	})
+}
+
+func (ed *Editor) runStepRow(c *ui.Context, row runTimelineRow) {
+	t := c.Theme()
+	name := defaultString(row.stepName, row.stepID)
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "").Width(80)
+		ui.Text(c, "↳").FontSize(12).TextColor(t.TextMuted).Width(16)
+		ui.Text(c, "工具").FontSize(10.5).TextColor(t.TextMuted)
+		ui.Text(c, clipLine(name, 60)).FontSize(11.5).Bold().TextColor(t.Text).SingleLine()
+		if row.stepID != "" {
+			ui.Text(c, clipLine(row.stepID, 40)).FontSize(10).TextColor(t.TextMuted).SingleLine()
+		}
+		ui.Spacer(c)
+		if ui.Button(c, "跳转 "+name).Clicked() {
+			if row.stepID != "" {
+				ed.root.openRunStep(row.request.RequestID, row.stepID)
+			} else {
+				ed.root.openRequest(row.request.RequestID)
+			}
+		}
+	})
+}
+
+func (ed *Editor) histRunView(c *ui.Context) {
+	t := c.Theme()
+	resp := ed.hist
+	if resp == nil {
+		return
+	}
+	label := "Run " + app.RunDisplayID(ed.histRunID)
+	if resp.ThreadID != "" {
+		label = "Thread " + resp.ThreadID
+	}
+	ui.Row(c).Padding(10, 12).Gap(12).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, label).FontSize(12).Bold()
+		ui.Text(c, fmt.Sprintf("%d 请求", len(ed.histRunRows))).FontSize(11).TextColor(t.TextMuted)
+		ui.Text(c, "历史只展示请求级时间线，工具/Token 请打开对应响应。").
+			FontSize(10.5).TextColor(t.TextMuted)
+	})
+	if len(ed.histRunRows) == 0 {
+		ui.Text(c, "该 run 还没有其他历史响应").Padding(12).TextColor(t.TextMuted)
+		return
+	}
+	ui.List(c, &ed.histRunList, len(ed.histRunRows), func(i int) {
+		ex := ed.histRunRows[i]
+		name, method := ex.RequestID, ""
+		if req, ok := ed.root.tree.Request(ex.RequestID); ok {
+			name, method = req.Name, req.Method
+		}
+		status := "完成"
+		color := t.TextMuted
+		if ex.Status >= 400 {
+			status, color = fmt.Sprintf("%d", ex.Status), t.Danger
+		} else if ex.Status > 0 {
+			status, color = fmt.Sprintf("%d", ex.Status), t.Success
+		}
+		current := ex.HARPath == resp.HARPath
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			if current {
+				ui.Text(c, "当前").FontSize(10).TextColor(t.Accent).Width(28)
+			} else {
+				ui.Text(c, "").Width(28)
+			}
+			if method != "" {
+				ui.Text(c, method).FontSize(11).Bold().TextColor(methodColor(c, method)).Width(52)
+			} else {
+				ui.Text(c, "").Width(52)
+			}
+			ui.Text(c, clipLine(name, 60)).FontSize(12).Bold().Grow(1).SingleLine()
+			ui.Text(c, status).FontSize(11).TextColor(color).Width(48)
+			ui.Text(c, time.UnixMilli(ex.SavedAt).Format("01-02 15:04:05")).FontSize(10.5).
+				TextColor(t.TextMuted).Width(110)
+			ui.Text(c, fmt.Sprintf("%dms", ex.DurationMS)).FontSize(10.5).TextColor(t.TextMuted).Width(64)
+			ui.Text(c, app.FormatBytes(ex.SizeBytes)).FontSize(10.5).TextColor(t.TextMuted).Width(76)
+			if current {
+				ui.Text(c, "当前").FontSize(10).TextColor(t.TextMuted)
+			} else if ui.Button(c, "打开历史").Clicked() {
+				ed.root.openHistoryFor(ex.RequestID, ex.HARPath)
+			}
+		})
+	}).Grow(1).Padding(8, 12).Gap(8)
+}

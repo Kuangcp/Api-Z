@@ -48,6 +48,10 @@ type SessionSnapshot struct {
 	Error       string
 	ModelVer    uint64
 	AguiVer     uint64
+	RunID       string
+	ThreadID    string
+	Model       string
+	Usage       httpclient.TokenUsage
 	SpoolPath   string
 	ContentType string
 	FileName    string
@@ -56,20 +60,26 @@ type SessionSnapshot struct {
 // Session is one request's stream and derived state. The request goroutine
 // writes it; the UI reads it through Snapshots and line accessors.
 type Session struct {
-	mu     sync.Mutex
-	paths  Paths
-	store  *Store
-	client *httpclient.Client
-	notify func()
+	mu        sync.Mutex
+	paths     Paths
+	store     *Store
+	client    *httpclient.Client
+	notify    func()
+	agentRuns *AgentRuns
 
-	id       string
-	spec     httpclient.Spec
-	cancel   context.CancelFunc
-	running  bool
-	done     bool
-	canceled bool
-	errMsg   string
-	specURL  string
+	id           string
+	spec         httpclient.Spec
+	runHint      RunHint
+	hint         RunHint
+	runID        string
+	threadID     string
+	requestModel string
+	cancel       context.CancelFunc
+	running      bool
+	done         bool
+	canceled     bool
+	errMsg       string
+	specURL      string
 
 	status      int
 	statusText  string
@@ -133,10 +143,50 @@ func (s *Session) SetNotify(fn func()) {
 	s.mu.Unlock()
 }
 
+// SetAgentRuns installs the shared cross-request tool-result index.
+func (s *Session) SetAgentRuns(runs *AgentRuns) {
+	s.mu.Lock()
+	s.agentRuns = runs
+	s.mu.Unlock()
+}
+
+// SetRunHint installs the request-derived grouping key before Start. The
+// response can refine it with a threadId/response id.
+func (s *Session) SetRunHint(hint RunHint) {
+	s.mu.Lock()
+	s.runHint = hint
+	s.mu.Unlock()
+}
+
+// AttachToolResult updates a tool card when a later request carries the
+// matching tool result.
+func (s *Session) AttachToolResult(toolCallID, result string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.agui == nil {
+		return false
+	}
+	return s.agui.ApplyToolResult(toolCallID, result)
+}
+
 func (s *Session) ID() string { return s.id }
 
 // Start runs spec. A previous run of this session is cancelled first.
 func (s *Session) Start(spec httpclient.Spec) {
+	s.start(spec, "request start", func(ctx context.Context, h httpclient.Handler) {
+		s.client.Execute(ctx, spec, h)
+	})
+}
+
+// StartFixture replays a recorded response through the same Session pipeline
+// (spool, SSE parser, AGUI/Model state, HAR) without touching the network.
+func (s *Session) StartFixture(spec httpclient.Spec, fx Fixture) {
+	s.start(spec, "fixture replay", func(ctx context.Context, h httpclient.Handler) {
+		fx.Replay(ctx, h)
+	})
+}
+
+func (s *Session) start(spec httpclient.Spec, logMsg string, run func(context.Context, httpclient.Handler)) {
 	s.mu.Lock()
 	if s.running {
 		s.mu.Unlock()
@@ -144,6 +194,16 @@ func (s *Session) Start(spec httpclient.Spec) {
 	}
 	now := time.Now()
 	s.spec = spec
+	hint := s.runHint
+	if hint.Empty() {
+		hint = RunHintFromSpec(spec)
+	}
+	s.runHint = RunHint{}
+	s.hint = hint
+	s.runID = ""
+	s.threadID = hint.ThreadID
+	s.requestModel = ModelFromBody(spec.Body)
+	runs := s.agentRuns
 	s.running = true
 	s.done = false
 	s.canceled = false
@@ -217,6 +277,17 @@ func (s *Session) Start(spec httpclient.Spec) {
 	}
 	s.mu.Unlock()
 
+	runID := RunGroupID(hint)
+	if runs != nil {
+		runID = runs.BeginRequest(s.id, hint)
+	}
+	if runID != "" {
+		s.mu.Lock()
+		s.runID = runID
+		s.threadID = hint.ThreadID
+		s.mu.Unlock()
+	}
+
 	if spec.ReadTimeout > 0 {
 		s.readTimer = time.AfterFunc(spec.ReadTimeout, func() {
 			s.mu.Lock()
@@ -234,7 +305,7 @@ func (s *Session) Start(spec httpclient.Spec) {
 		})
 	}
 
-	LogInfo("exec", "request start", "method", spec.Method, "url", RedactURL(spec.URL),
+	LogInfo("exec", logMsg, "method", spec.Method, "url", RedactURL(spec.URL),
 		"headers", len(spec.Headers), "body_bytes", len(spec.Body))
 	go func() {
 		defer func() {
@@ -243,7 +314,7 @@ func (s *Session) Start(spec httpclient.Spec) {
 				s.finishPanic(fmt.Sprintf("panic: %v", rec))
 			}
 		}()
-		s.client.Execute(ctx, spec, &sessionHandler{s: s})
+		run(ctx, &sessionHandler{s: s})
 	}()
 }
 
@@ -297,6 +368,10 @@ func (s *Session) Snapshot() SessionSnapshot {
 		Error:       s.errMsg,
 		ModelVer:    s.modelVersionLocked(),
 		AguiVer:     s.agui.Version(),
+		RunID:       s.runID,
+		ThreadID:    s.threadID,
+		Model:       firstNonEmpty(s.agui.Model(), s.requestModel),
+		Usage:       s.agui.Usage(),
 		SpoolPath:   s.spoolPath,
 		ContentType: s.contentType,
 		FileName:    s.fileName,
@@ -358,6 +433,26 @@ func (s *Session) CopyText() string {
 	return b.String()
 }
 
+func (s *Session) AgentMetrics() AgentMetrics {
+	s.mu.Lock()
+	agui := s.agui
+	requestModel := s.requestModel
+	s.mu.Unlock()
+	if agui == nil {
+		return AgentMetrics{}
+	}
+	metrics := AgentMetrics{
+		Model:     firstNonEmpty(agui.Model(), requestModel),
+		Tools:     agui.ToolSequence(),
+		ToolCalls: agui.ToolCalls(),
+		Usage:     agui.Usage(),
+	}
+	if agui.HasAgentOutput() {
+		metrics.Status = agui.RunStatus()
+	}
+	return metrics
+}
+
 func (s *Session) AguiSnapshot() httpclient.AguiSnapshot { return s.agui.Snapshot() }
 func (s *Session) AguiVersion() uint64                   { return s.agui.Version() }
 func (s *Session) ModelText() string                     { return s.model.Text() }
@@ -387,6 +482,15 @@ func (s *Session) SetModelPath(path string) {
 	}
 	s.mu.Unlock()
 	s.notifyNow()
+}
+
+// SSEEvents returns a shallow copy of the parsed event stream for recording.
+func (s *Session) SSEEvents() []httpclient.SSEEvent {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]httpclient.SSEEvent, len(s.sseEvents))
+	copy(out, s.sseEvents)
+	return out
 }
 
 // Spec returns the request as it was sent, for the Request view.
@@ -540,7 +644,30 @@ func (h *sessionHandler) OnDone(err error) {
 	if ev, ok := s.sse.Flush(time.Now()); ok {
 		s.finishEventLocked(ev)
 	}
-	if err != nil && !s.canceled && !strings.Contains(err.Error(), "context canceled") {
+	// Streams that end without [DONE]/RUN_FINISHED still leave their last
+	// message open; close it so the Agent view does not show "运行中".
+	streamErr := err != nil && !s.canceled && !strings.Contains(err.Error(), "context canceled")
+	if streamErr {
+		s.agui.FinishError(err.Error())
+	} else {
+		s.agui.Finish()
+	}
+	toolCalls := s.agui.UnresolvedToolCalls()
+	agentRunID, agentThreadID := s.agui.RunIdentity()
+	metrics := AgentMetrics{
+		Model:     firstNonEmpty(s.agui.Model(), s.requestModel),
+		Tools:     s.agui.ToolSequence(),
+		ToolCalls: s.agui.ToolCalls(),
+		Usage:     s.agui.Usage(),
+	}
+	runs := s.agentRuns
+	if runs != nil {
+		runs.IndexToolCalls(s, toolCalls)
+	}
+	store := s.store
+	requestID := s.id
+	hint := s.hint
+	if streamErr {
 		s.errMsg = err.Error()
 	}
 	s.running = false
@@ -572,6 +699,25 @@ func (h *sessionHandler) OnDone(err error) {
 	exchangeID := s.exchangeID
 	s.mu.Unlock()
 
+	agentHint := RunHintFromAgent(agentRunID, agentThreadID)
+	finalRunID, finalThreadID := RunGroupID(hint), hint.ThreadID
+	if runs != nil {
+		finalRunID, finalThreadID = runs.FinishRequest(requestID, agentHint, status, duration,
+			metrics, exchangeID, errMsg)
+	} else {
+		merged := MergeRunHints(hint, agentHint)
+		finalRunID, finalThreadID = RunGroupID(merged), merged.ThreadID
+	}
+	s.mu.Lock()
+	s.runID = finalRunID
+	s.threadID = finalThreadID
+	s.mu.Unlock()
+
+	if store != nil && len(toolCalls) > 0 {
+		if err := store.SaveAgentToolCalls(requestID, toolCalls); err != nil {
+			LogWarn("exec", "agent tool calls save failed", "request", requestID, "err", err.Error())
+		}
+	}
 	if errMsg != "" && !canceled {
 		LogWarn("exec", "request failed", "method", spec.Method, "url", RedactURL(spec.URL),
 			"status", status, "duration_ms", duration, "err", redactText(errMsg, spec.URL))
@@ -600,6 +746,8 @@ func (h *sessionHandler) OnDone(err error) {
 			TTFTMS:     ttft,
 			TPOTMS:     tpot,
 			EventCount: events,
+			RunID:      finalRunID,
+			ThreadID:   finalThreadID,
 		}); err != nil {
 			LogWarn("har", "write failed", "request", s.id, "err", err.Error())
 		} else if s.store != nil {
@@ -614,6 +762,8 @@ func (h *sessionHandler) OnDone(err error) {
 				TTFTMS:     ttft,
 				EventCount: events,
 				HARPath:    harPath,
+				RunID:      finalRunID,
+				ThreadID:   finalThreadID,
 			})
 		}
 	}
@@ -643,8 +793,47 @@ func (s *Session) finishPanic(msg string) {
 		_ = s.spool.Close()
 		s.spool = nil
 	}
+	s.agui.FinishError(msg)
+	toolCalls := s.agui.UnresolvedToolCalls()
+	agentRunID, agentThreadID := s.agui.RunIdentity()
+	metrics := AgentMetrics{
+		Model:     firstNonEmpty(s.agui.Model(), s.requestModel),
+		Tools:     s.agui.ToolSequence(),
+		ToolCalls: s.agui.ToolCalls(),
+		Usage:     s.agui.Usage(),
+	}
+	runs := s.agentRuns
+	hint := s.hint
+	if runs != nil {
+		runs.IndexToolCalls(s, toolCalls)
+	}
+	store := s.store
+	requestID := s.id
+	status := s.status
+	duration := s.durationMS()
+	exchangeID := s.exchangeID
 	ch := s.doneCh
 	s.mu.Unlock()
+
+	agentHint := RunHintFromAgent(agentRunID, agentThreadID)
+	finalRunID, finalThreadID := RunGroupID(hint), hint.ThreadID
+	if runs != nil {
+		finalRunID, finalThreadID = runs.FinishRequest(requestID, agentHint, status, duration,
+			metrics, exchangeID, msg)
+	} else {
+		merged := MergeRunHints(hint, agentHint)
+		finalRunID, finalThreadID = RunGroupID(merged), merged.ThreadID
+	}
+	s.mu.Lock()
+	s.runID = finalRunID
+	s.threadID = finalThreadID
+	s.mu.Unlock()
+
+	if store != nil && len(toolCalls) > 0 {
+		if err := store.SaveAgentToolCalls(requestID, toolCalls); err != nil {
+			LogWarn("exec", "agent tool calls save failed", "request", requestID, "err", err.Error())
+		}
+	}
 	s.notifyNow()
 	if ch != nil {
 		s.doneOnce.Do(func() { close(ch) })

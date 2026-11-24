@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"api-z/httpclient"
 )
 
 type Assertion struct {
@@ -13,6 +15,16 @@ type Assertion struct {
 	Path    string `json:"path,omitempty"`
 	Op      string `json:"op"` // eq/ne/contains/not_contains/exists/matches/gt/lt
 	Value   string `json:"value,omitempty"`
+}
+
+// AgentMetrics is the per-response Agent run context used by tool_sequence,
+// tool_count, tokens and run_status assertions.
+type AgentMetrics struct {
+	Model     string
+	Tools     []string
+	ToolCalls []httpclient.ToolCallRef
+	Usage     httpclient.TokenUsage
+	Status    string
 }
 
 type AssertionResult struct {
@@ -51,6 +63,10 @@ func MergeAssertions(metaJSON string, assertions []Assertion) string {
 }
 
 func EvaluateAssertions(assertions []Assertion, status int, headers []string, body string, durationMS int64) []AssertionResult {
+	return EvaluateAssertionsWithAgent(assertions, status, headers, body, durationMS, AgentMetrics{})
+}
+
+func EvaluateAssertionsWithAgent(assertions []Assertion, status int, headers []string, body string, durationMS int64, agent AgentMetrics) []AssertionResult {
 	headerText := strings.Join(headers, "\n")
 	out := make([]AssertionResult, 0, len(assertions))
 	for _, a := range assertions {
@@ -58,7 +74,7 @@ func EvaluateAssertions(assertions []Assertion, status int, headers []string, bo
 			continue
 		}
 		result := AssertionResult{Assertion: a}
-		actual, found := assertionActual(a, status, headerText, body, durationMS)
+		actual, found := assertionActual(a, status, headerText, body, durationMS, agent)
 		snippetSource := body
 		if strings.EqualFold(a.Source, "header") {
 			snippetSource = headerText
@@ -84,7 +100,7 @@ func EvaluateAssertions(assertions []Assertion, status int, headers []string, bo
 	return out
 }
 
-func assertionActual(a Assertion, status int, headers, body string, durationMS int64) (string, bool) {
+func assertionActual(a Assertion, status int, headers, body string, durationMS int64, agent AgentMetrics) (string, bool) {
 	switch strings.ToLower(a.Source) {
 	case "status":
 		return strconv.Itoa(status), true
@@ -103,6 +119,14 @@ func assertionActual(a Assertion, status int, headers, body string, durationMS i
 	case "jsonpath":
 		value, found := simpleJSONPath(body, a.Path)
 		return value, found
+	case "tool_sequence":
+		return strings.Join(agent.Tools, " -> "), len(agent.Tools) > 0
+	case "tool_count":
+		return strconv.Itoa(len(agent.Tools)), true
+	case "tokens":
+		return assertionTokens(agent.Usage, a.Path)
+	case "run_status":
+		return agent.Status, agent.Status != ""
 	default:
 		return "", false
 	}
@@ -114,6 +138,9 @@ func assertionActual(a Assertion, status int, headers, body string, durationMS i
 func assertionFailureSnippet(a Assertion, body, actual string) string {
 	const radius = 90
 	source := strings.ToLower(strings.TrimSpace(a.Source))
+	if source == "tool_sequence" || source == "tool_count" || source == "tokens" || source == "run_status" {
+		return ""
+	}
 	if source == "header" {
 		for _, line := range strings.Split(body, "\n") {
 			if strings.Contains(strings.ToLower(line), strings.ToLower(strings.TrimSpace(a.Path))) {
@@ -169,6 +196,32 @@ func truncateUTF8(s string, max int) string {
 		cut--
 	}
 	return s[:cut] + "…"
+}
+
+func assertionTokens(u httpclient.TokenUsage, path string) (string, bool) {
+	available := u.PromptTokens > 0 || u.CompletionTokens > 0 || u.TotalTokens > 0 ||
+		u.CachedTokens > 0 || u.ReasoningTokens > 0
+	if !available {
+		return "", false
+	}
+	switch strings.ToLower(strings.TrimSpace(path)) {
+	case "", "total", "total_tokens":
+		total := u.TotalTokens
+		if total == 0 {
+			total = u.PromptTokens + u.CompletionTokens
+		}
+		return strconv.Itoa(total), true
+	case "prompt", "input", "prompt_tokens", "input_tokens":
+		return strconv.Itoa(u.PromptTokens), true
+	case "completion", "output", "completion_tokens", "output_tokens":
+		return strconv.Itoa(u.CompletionTokens), true
+	case "cached", "cached_tokens":
+		return strconv.Itoa(u.CachedTokens), true
+	case "reasoning", "reasoning_tokens":
+		return strconv.Itoa(u.ReasoningTokens), true
+	default:
+		return "", false
+	}
 }
 
 func compareAssertion(a Assertion, actual string, found bool) (bool, error) {

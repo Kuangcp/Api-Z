@@ -65,7 +65,8 @@ func runCLI(args []string) int {
 	env, _ := store.LoadEnvironments()
 	report, err := app.RunCollection(context.Background(), store, tree, env, app.RunOptions{
 		Collection: *collection, Request: *request, EnvName: *envName, Timeout: *timeout,
-		Proxy: app.LoadProxyPrefs(app.ProxyPrefsPath(paths.ConfigDir)),
+		Proxy:   app.LoadProxyPrefs(app.ProxyPrefsPath(paths.ConfigDir)),
+		Pricing: app.LoadPricing(app.PricingPath(paths.ConfigDir)),
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "run:", err)
@@ -95,7 +96,11 @@ func printRunReport(report app.RunReport) {
 	if report.Environment != "" {
 		fmt.Printf("  Environment: %s", report.Environment)
 	}
-	fmt.Printf("  %dms\n", report.DurationMS)
+	fmt.Printf("  %dms", report.DurationMS)
+	if report.Cost > 0 {
+		fmt.Printf("  cost=%s", app.FormatCost(report.Cost, report.Currency))
+	}
+	fmt.Println()
 	for _, r := range report.Requests {
 		mark := "PASS"
 		if r.Skipped {
@@ -115,6 +120,15 @@ func printRunReport(report app.RunReport) {
 				}
 			}
 			fmt.Printf("  assertions=%d/%d", passed, len(r.Assertions))
+		}
+		if r.TotalTokens > 0 {
+			fmt.Printf("  tokens=%d", r.TotalTokens)
+		}
+		if len(r.Tools) > 0 {
+			fmt.Printf("  tools=%s", strings.Join(r.Tools, " -> "))
+		}
+		if r.Cost > 0 {
+			fmt.Printf("  cost=%s", app.FormatCost(r.Cost, r.Currency))
 		}
 		fmt.Println()
 		for _, a := range r.Assertions {
@@ -197,6 +211,15 @@ func runFailureDetail(r app.RunRequestResult) string {
 	fmt.Fprintf(&b, "status=%d duration=%dms url=%s\n", r.Status, r.DurationMS, r.URL)
 	if r.Error != "" {
 		b.WriteString("error: " + r.Error + "\n")
+	}
+	if len(r.Tools) > 0 {
+		fmt.Fprintf(&b, "tools: %s\n", strings.Join(r.Tools, " -> "))
+	}
+	if r.TotalTokens > 0 {
+		fmt.Fprintf(&b, "tokens: %d\n", r.TotalTokens)
+	}
+	if r.Cost > 0 {
+		fmt.Fprintf(&b, "cost: %s\n", app.FormatCost(r.Cost, r.Currency))
 	}
 	for _, a := range r.Assertions {
 		if a.Pass && a.Error == "" {

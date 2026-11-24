@@ -27,6 +27,8 @@ type HARInput struct {
 	TTFTMS     int64
 	TPOTMS     int64
 	EventCount int
+	RunID      string
+	ThreadID   string
 }
 
 type harFile struct {
@@ -58,6 +60,8 @@ type harAPIX struct {
 	RequestBodyText        string `json:"requestBodyText,omitempty"`
 	TTFTText               string `json:"ttftText,omitempty"`
 	TPOTText               string `json:"tpotText,omitempty"`
+	RunID                  string `json:"runId,omitempty"`
+	ThreadID               string `json:"threadId,omitempty"`
 }
 
 type harEntry struct {
@@ -174,6 +178,8 @@ func WriteHAR(path string, in HARInput) error {
 			RequestBodyText:        requestBody,
 			TTFTText:               formatOptionalMS(in.TTFTMS),
 			TPOTText:               formatOptionalMS(in.TPOTMS),
+			RunID:                  in.RunID,
+			ThreadID:               in.ThreadID,
 		},
 		Pages: []any{},
 		Entries: []harEntry{{
@@ -274,6 +280,8 @@ type HARResponse struct {
 	TTFTMS         int64
 	TPOTMS         int64
 	EventCount     int
+	RunID          string
+	ThreadID       string
 	HARPath        string
 	RequestMethod  string
 	RequestURL     string
@@ -290,7 +298,8 @@ func ReadHARResponse(path string) (HARResponse, error) {
 	if err := json.Unmarshal(b, &doc); err != nil {
 		return HARResponse{}, err
 	}
-	out := HARResponse{HARPath: path, IsSSE: doc.Log.APIX.IsSSEResponse, Cancelled: doc.Log.APIX.Cancelled}
+	out := HARResponse{HARPath: path, IsSSE: doc.Log.APIX.IsSSEResponse, Cancelled: doc.Log.APIX.Cancelled,
+		RunID: doc.Log.APIX.RunID, ThreadID: doc.Log.APIX.ThreadID}
 	if len(doc.Log.Entries) > 0 {
 		e := doc.Log.Entries[0]
 		out.Status = e.Response.Status

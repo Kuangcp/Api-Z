@@ -35,6 +35,15 @@ func (ed *Editor) responsePane(c *ui.Context) {
 		ed.aguiVer = snap.AguiVer
 		ed.aguiRows = buildAguiRows(ed.agui)
 	}
+	if ed.aguiFocusPending && ed.aguiFocus != "" {
+		for i, row := range ed.aguiRows {
+			if row.msg.ToolCallID == ed.aguiFocus {
+				ed.AguiList.ScrollTo(i, ui.Center)
+				ed.aguiFocusPending = false
+				break
+			}
+		}
+	}
 	if snap.ModelVer != ed.modelVer {
 		text := sess.ModelText()
 		ed.modelVer = snap.ModelVer
@@ -100,6 +109,8 @@ func (ed *Editor) responsePane(c *ui.Context) {
 			ed.modelView(c, snap)
 		case 2:
 			ed.aguiView(c, snap)
+		case 3:
+			ed.runView(c, snap)
 		}
 	})
 }
@@ -150,12 +161,55 @@ func (ed *Editor) responseToolbar(c *ui.Context, sess *app.Session, snap app.Ses
 			if snap.TPOTMS > 0 {
 				metrics = append(metrics, fmt.Sprintf("TPOT %dms", snap.TPOTMS))
 			}
-			ui.Text(c, strings.Join(metrics, " · ")).FontSize(11).TextColor(t.TextMuted).SingleLine()
+			if text := usageText(snap.Usage); text != "" {
+				metrics = append(metrics, text)
+			}
+			line := ui.Text(c, strings.Join(metrics, " · ")).FontSize(11).TextColor(t.TextMuted).SingleLine()
+			if tip := usageTooltip(snap.Usage); tip != "" {
+				line.Tooltip(tip)
+			}
+			if est, ok := ed.estimateCost(snap.Model, snap.Usage); ok {
+				ui.Text(c, app.FormatCost(est.TotalCost, est.Currency)).FontSize(11).
+					TextColor(t.TextMuted).Tooltip(costTooltip(est))
+			}
 		}
 		if snap.Truncated {
 			ui.Text(c, "已截断显示").FontSize(11).TextColor(t.Warning)
 		}
 		ui.Box(c).Grow(1)
+		if !mcpRequestIsMCP(ed) {
+			iconMenuButton(c, iconPlay, "Fixture", func(m *ui.Menu) {
+				if snap.Running {
+					m.Item("请求运行中，稍后可录制/回放").Disabled(true)
+					return
+				}
+				if snap.Done && snap.IsSSE {
+					if m.Item("保存当前响应为 Fixture").Chosen() {
+						if _, err := ed.saveResponseFixture(sess); err != nil {
+							c.Toast("保存 Fixture 失败: " + err.Error())
+						} else {
+							c.Toast("已保存 Fixture")
+						}
+					}
+				} else {
+					m.Item("当前响应不可录制（需完成的 SSE）").Disabled(true)
+				}
+				m.Separator()
+				list, err := app.ListFixtures(ed.root.paths)
+				if err != nil || len(list) == 0 {
+					m.Item("暂无 Fixture").Disabled(true)
+					return
+				}
+				for i, fx := range list {
+					if i >= 10 {
+						break
+					}
+					if m.Item("回放 " + fx.Name).Chosen() {
+						ed.replayFixture(fx)
+					}
+				}
+			}).Label("Fixture")
+		}
 		iconMenuButton(c, iconHistory, "历史", func(m *ui.Menu) {
 			list, err := ed.root.store.ListExchanges(ed.ID, 10)
 			if err != nil || len(list) == 0 {
@@ -202,9 +256,13 @@ func (ed *Editor) responseTabs(c *ui.Context, sess *app.Session, snap app.Sessio
 				}
 				if app.IsSSEContentType(snap.ContentType) {
 					modes := []string{"Raw", "Model", "AGUI"}
+					if snap.ThreadID != "" || (snap.RunID != "" && !strings.HasPrefix(snap.RunID, "pending:")) {
+						modes = append(modes, "Run")
+					}
 					mode := ed.StreamMode
 					if mode < 0 || mode >= len(modes) {
 						mode = 0
+						ed.StreamMode = 0
 					}
 					cur := modes[mode]
 					if ui.Select(c, &cur, modes).Label("响应视图").Width(110).Changed() {
@@ -245,7 +303,14 @@ func (ed *Editor) openHistory(path string) {
 	ed.histEvents = nil
 	ed.histLineEvent = nil
 	ed.histModelLines = nil
+	ed.histUsage = httpclient.TokenUsage{}
+	ed.histModel = app.ModelFromBody([]byte(resp.RequestBody))
 	ed.histAguiRows = nil
+	ed.histRunID = resp.RunID
+	ed.histRunRows = nil
+	if resp.RunID != "" && ed.root != nil && ed.root.store != nil {
+		ed.histRunRows, _ = ed.root.store.ListExchangesByRun(resp.RunID)
+	}
 	if resp.IsSSE && body != "" {
 		ed.parseHistorySSE()
 	}
@@ -274,11 +339,22 @@ func (ed *Editor) historyPane(c *ui.Context) {
 			if resp.TPOTMS > 0 {
 				ui.Text(c, fmt.Sprintf("TPOT %dms", resp.TPOTMS)).FontSize(11).TextColor(t.TextMuted)
 			}
+			if text := usageText(ed.histUsage); text != "" {
+				ui.Text(c, text).FontSize(11).TextColor(t.TextMuted).Tooltip(usageTooltip(ed.histUsage))
+			}
+			if est, ok := ed.estimateCost(ed.histModel, ed.histUsage); ok {
+				ui.Text(c, app.FormatCost(est.TotalCost, est.Currency)).FontSize(11).
+					TextColor(t.TextMuted).Tooltip(costTooltip(est))
+			}
 			if resp.IsSSE {
 				modes := []string{"Raw", "Model", "AGUI"}
+				if ed.histRunID != "" {
+					modes = append(modes, "Run")
+				}
 				mode := ed.histStreamMode
 				if mode < 0 || mode >= len(modes) {
 					mode = 0
+					ed.histStreamMode = 0
 				}
 				cur := modes[mode]
 				if ui.Select(c, &cur, modes).Label("历史响应视图").Width(110).Changed() {
@@ -351,6 +427,8 @@ func (ed *Editor) historyPane(c *ui.Context) {
 			ui.List(c, &ed.histAguiList, len(ed.histAguiRows), func(i int) {
 				ed.aguiRow(c, ed.histAguiRows[i], false)
 			}).Grow(1).Padding(10, 12).Gap(10)
+		case 3:
+			ed.histRunView(c)
 		default:
 			ed.historyRawView(c, resp)
 		}
@@ -735,7 +813,7 @@ func (ed *Editor) modelView(c *ui.Context, snap app.SessionSnapshot) {
 func (ed *Editor) aguiView(c *ui.Context, snap app.SessionSnapshot) {
 	t := c.Theme()
 	if len(ed.aguiRows) == 0 {
-		ui.Text(c, "没有 AG-UI 事件（SSE 的 data 行需含 AG-UI type）").Padding(12).TextColor(t.TextMuted)
+		ui.Text(c, "没有可识别的流事件（AG-UI，或 OpenAI Chat/Responses 的 SSE）").Padding(12).TextColor(t.TextMuted)
 		return
 	}
 	if snap.Running {
@@ -807,14 +885,20 @@ func (ed *Editor) aguiRow(c *ui.Context, row aguiRow, running bool) {
 			}
 		})
 	case httpclient.AguiToolCall:
-		ui.Column(c).Padding(8).Radius(8).Background(t.Surface).Border(1, t.Border).Gap(4).Children(func() {
+		card := ui.Column(c).Padding(8).Radius(8).Gap(4)
+		if ed.aguiFocus != "" && ed.aguiFocus == m.ToolCallID {
+			card.Border(1, t.Accent).Background(t.Accent.Alpha(0.08))
+		} else {
+			card.Border(1, t.Border).Background(t.Surface)
+		}
+		card.Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "工具").FontSize(10.5).TextColor(t.TextMuted)
 				ui.Text(c, defaultString(m.ToolName, "(unnamed)")).FontSize(12).Bold()
 				if m.DurationMS > 0 {
 					ui.Text(c, fmt.Sprintf("%dms", m.DurationMS)).FontSize(10.5).TextColor(t.TextMuted)
 				}
-				if !m.Complete {
+				if running && !m.Complete {
 					ui.Text(c, "运行中…").FontSize(10.5).TextColor(t.Warning)
 				}
 				ui.Spacer(c)
@@ -890,4 +974,40 @@ func defaultString(v, fallback string) string {
 		return fallback
 	}
 	return v
+}
+
+func usageText(u httpclient.TokenUsage) string {
+	if u.PromptTokens == 0 && u.CompletionTokens == 0 && u.TotalTokens == 0 &&
+		u.CachedTokens == 0 && u.ReasoningTokens == 0 {
+		return ""
+	}
+	total := u.TotalTokens
+	if total == 0 {
+		total = u.PromptTokens + u.CompletionTokens
+	}
+	if u.PromptTokens == 0 && u.CompletionTokens == 0 {
+		return fmt.Sprintf("Token %d", total)
+	}
+	if total > 0 {
+		return fmt.Sprintf("Token %d/%d (%d)", u.PromptTokens, u.CompletionTokens, total)
+	}
+	return fmt.Sprintf("Token %d/%d", u.PromptTokens, u.CompletionTokens)
+}
+
+func usageTooltip(u httpclient.TokenUsage) string {
+	if u.PromptTokens == 0 && u.CompletionTokens == 0 && u.TotalTokens == 0 &&
+		u.CachedTokens == 0 && u.ReasoningTokens == 0 {
+		return ""
+	}
+	parts := []string{fmt.Sprintf("输入 %d", u.PromptTokens), fmt.Sprintf("输出 %d", u.CompletionTokens)}
+	if u.TotalTokens > 0 {
+		parts = append(parts, fmt.Sprintf("总计 %d", u.TotalTokens))
+	}
+	if u.CachedTokens > 0 {
+		parts = append(parts, fmt.Sprintf("缓存命中 %d", u.CachedTokens))
+	}
+	if u.ReasoningTokens > 0 {
+		parts = append(parts, fmt.Sprintf("推理 %d", u.ReasoningTokens))
+	}
+	return strings.Join(parts, " · ")
 }
