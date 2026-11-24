@@ -141,27 +141,29 @@ type Editor struct {
 	saveMu  sync.Mutex
 	saveGen uint64
 
-	hist              *app.HARResponse
-	histLines         []string
-	histList          ui.ListState
-	histJSON          bool
-	histJSONEd        *editor.State
-	histStreamMode    int
-	histModelLines    []string
-	histModelList     ui.ListState
-	histUsage         httpclient.TokenUsage
-	histModel         string
-	histAguiRows      []aguiRow
-	histAguiList      ui.ListState
-	histRunID         string
-	histRunRows       []app.Exchange
-	histRunList       ui.ListState
-	histEvents        []httpclient.SSEEvent
-	histLineEvent     []int
-	histSelectedEvent int
-	histEventIdx      int
-	histEventEd       *editor.State
-	histEventSplit    float32
+	hist                 *app.HARResponse
+	histLines            []string
+	histList             ui.ListState
+	histJSON             bool
+	histJSONEd           *editor.State
+	histStreamMode       int
+	histModelLines       []string
+	histModelList        ui.ListState
+	histUsage            httpclient.TokenUsage
+	histModel            string
+	histAguiRows         []aguiRow
+	histAguiList         ui.ListState
+	histRunID            string
+	histRunRows          []app.Exchange
+	histRunSteps         map[string][]app.AgentRunStep
+	histRunList          ui.ListState
+	histAguiFocusPending bool
+	histEvents           []httpclient.SSEEvent
+	histLineEvent        []int
+	histSelectedEvent    int
+	histEventIdx         int
+	histEventEd          *editor.State
+	histEventSplit       float32
 }
 
 type aguiRow struct {

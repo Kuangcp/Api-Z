@@ -116,6 +116,17 @@ func (s *Store) migrateSchema() error {
 			PRIMARY KEY (request_id, tool_call_id)
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_agent_tool_calls_id ON agent_tool_calls(tool_call_id, created_at DESC)`,
+		`CREATE TABLE IF NOT EXISTS agent_run_steps (
+			exchange_id TEXT NOT NULL,
+			request_id TEXT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+			tool_call_id TEXT NOT NULL DEFAULT '',
+			tool_name TEXT NOT NULL DEFAULT '',
+			seq INTEGER NOT NULL,
+			created_at INTEGER NOT NULL,
+			PRIMARY KEY (exchange_id, seq)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_agent_run_steps_exchange ON agent_run_steps(exchange_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_agent_run_steps_request ON agent_run_steps(request_id)`,
 	}
 	for _, q := range stmts {
 		if _, err := s.db.Exec(q); err != nil {

@@ -77,7 +77,7 @@ go run . -migrate \
 - 变量补全：URL/Headers 输入 `{{` 弹出当前环境变量，Body 编辑器用 completion 菜单；插入 `{{key}}` 并保留光标。
 - 自动 Cookie jar（全局共享，持久化到 `cookies.json`；设置→请求可查看/新增/编辑/删除/保存）；Multipart 上传显示进度；发送 / 取消 / 120s 超时；状态码、耗时、大小、TTFT、TPOT、SSE 事件数；请求树显示运行中 Spinner；编辑不在输入时自动落盘；发送、切换 Request/Tab、关闭标签或应用时保存。
 - 响应：Body / Headers / Request 三页签（Headers 同时展示请求头与响应头，并随 HAR 历史保存）；Raw（虚拟化、自动跟随末尾；SSE 事件行显示小号 `HH:mm:ss.SSS` 时间戳与 payload（不显示 `data:` 协议前缀），事件间空行不占显示行；响应完成后保持跟随末尾，`Ctrl+F` 可搜索 Raw/历史响应正文，点击结果跳到对应行；点击事件高亮并在底部弹出可拖动高度的详情抽屉（复制/关闭为图标；JSON 事件格式化展示，非 JSON 显示原始 payload））、Model（自动识别 OpenAI Chat/Completions、Responses API、Anthropic Messages 的文本 delta 与顶层 `content`，不混入工具参数/思考事件；Model 页可填 JSONPath 提取路径（存 `meta_json.modelPath`），历史 Model 同样生效；Alt+Z 切换自动折行）、AG-UI / Agent（AG-UI 文本/工具调用/推理/中断卡片、interrupt 自定义 UI、MESSAGES_SNAPSHOT 完整还原；兼容 OpenAI Chat Completions、Responses 与 Anthropic Messages 原生 SSE 的文本、思考与并行工具调用分片；后续请求 body 中的 `tool_call_id`/`tool_use_id` 工具结果会回填到原请求的工具卡片，并持久化到 SQLite，历史回看重开仍能看到；响应工具栏显示 Token 输入/输出/总计，悬停可看缓存命中与推理 token）、JSON 美化（Content-Type 为 JSON 时默认自动打开，每个响应只自动展开一次，手动关闭后不再弹；响应断言在完成后自动评估（状态码/Header/Body/JSONPath/耗时，以及 Agent 工具序列/工具数/Token/运行状态），工具栏显示通过数，Body 下方「断言」页查看详情；支持文本/折叠树切换、后台解析、展开/收起全部与 5 万节点上限；Shift+滚轮可横向平铺查看 Raw/Model/Request/JSON 树长内容）；Request 展示实际发送快照并支持复制；二进制响应可推导文件名、保存到文件或用系统程序打开。
-- Run 时间线：按 `X-Thread-Id`/`X-Run-Id`、请求体 `threadId`/`conversation_id`/`session_id`、AG-UI `threadId` 与 OpenAI Responses `previous_response_id` 分组；SSE 响应区新增「Run」视图，按请求顺序展示状态、耗时、Token 与工具序列；每个工具步骤可跳转到对应请求的 AGUI 工具卡片并高亮/滚动定位，请求行可一键打开；run 键写入 HAR 与 `exchanges`，历史响应也可查看该 run 的请求级时间线。
+- Run 时间线：按 `X-Thread-Id`/`X-Run-Id`、请求体 `threadId`/`conversation_id`/`session_id`、AG-UI `threadId` 与 OpenAI Responses `previous_response_id` 分组；SSE 响应区新增「Run」视图，按请求顺序展示状态、耗时、Token 与工具序列；每个工具步骤可跳转到对应请求的 AGUI 工具卡片并高亮/滚动定位，请求行可一键打开；run 键写入 HAR 与 `exchanges`，历史响应也可查看该 run 的请求级时间线；工具的步骤级跳转在实时与历史 Run 视图中都可用。
 - 成本估算：设置「成本」页按模型配置每 100 万 token 的输入/输出/缓存单价，保存到 `<config>/pricing.json`；实时响应、历史、Run 视图以及 `api-z run` JSON/JUnit/MCP 结果都会显示估算成本，悬停可看输入/缓存/输出拆分。模型名先精确匹配，再按最长前缀匹配。
 - Fixture 回放：响应工具栏 Fixture 菜单把已完成的 SSE 响应按事件相对时序保存到 `<data>/fixtures/`，并可从最近列表回放；回放复用 Session/SSE/AGUI/usage/断言链路，不发真实请求，HAR 与历史照常写入。
 - WebSocket 调试：方法选 `WS`，支持 `ws://`/`wss://`、子协议、压缩、Origin、环境/Auth/Cookie/代理；连接后按标签独立保持，消息时间线虚拟化并支持横向滚动（Shift+滚轮或底部滚动条）对照长 JSON 内容，支持多行文本发送（1–6 行自动增高）、应用心跳与协议 Ping/Pong；工具栏用插座图标连接/断开，并可一键隐藏心跳与 Ping/Pong 帧；异常断开时在连接图标左侧显示关闭码，悬停查看原因；选中消息后文本 JSON 自动格式化高亮；输入框右侧历史按钮按当前 Request 保存最近 100 条发送内容，双击填入，支持单条删除与两次确认清空；全局片段（Snippets）按标签筛选填入。
@@ -125,6 +125,6 @@ main.go -> ui -> app -> httpclient
 - MCP Server 第一版不开放写操作；`send_request` 走 UI Session（可在标签/响应区看到），WS/MCP 请求暂不支持；`run_collection` 仍为 headless。
 - 全局 Snippets 存本地 `<config>/snippets/`（`index.json` + 一条一个 JSON 文件），并通过 Git 同步加密到 `api-z/snippets/`；跨设备按 `UpdatedAt` 合并。管理入口在设置「Snippets」页，WS 发送栏也可打开。
 - 历史回看只读 HAR，不支持重新执行。
-- Run 分组依赖显式 thread/run 标识（Header、请求体或 AG-UI/Responses 响应）；无标识的请求不进入 Run 视图。历史 Run 视图只展示请求级信息，步骤级跳转仅支持实时 Session。
+- Run 分组依赖显式 thread/run 标识（Header、请求体或 AG-UI/Responses 响应）；无标识的请求不进入 Run 视图。历史 Run 的步骤跳转只定位到响应中的 AGUI 工具卡片，不定位 Raw SSE 事件行。
 - OpenAI Responses 的 `previous_response_id` 链在应用重启后无法继续沿用内存映射，会从新 run 开始；历史 Run 视图仍可按已落盘的 `run_id` 查看。
 - 成本估算依赖用户配置的模型价格；未配置模型不显示成本。Anthropic 缓存写入按普通输入计价，缓存读取使用缓存单价；仅解析 SSE usage，非流式 JSON 响应暂不估算。

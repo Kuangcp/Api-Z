@@ -94,13 +94,27 @@ func TestRunTimelineViewAndHistory(t *testing.T) {
 	if aExchange.HARPath == "" {
 		t.Fatal("missing A exchange")
 	}
+	steps, err := store.ListRunSteps("thread:T1")
+	if err != nil || len(steps) != 2 {
+		t.Fatalf("run steps = %#v err = %v", steps, err)
+	}
 	ed := root.activeEditor()
 	ed.openHistory(aExchange.HARPath)
 	ed.histStreamMode = 3
 	tt.Frame()
-	for _, text := range []string{"Thread T1", "Agent A", "Agent B", "历史只展示请求级时间线"} {
+	for _, text := range []string{"Thread T1", "Agent A", "Agent B", "历史步骤可跳转", "get_weather", "search"} {
 		if !tt.HasText(text) {
 			t.Fatalf("history run view missing %q: %v", text, tt.Texts())
 		}
+	}
+	if err := tt.Click("跳转 search"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if ed := root.activeEditor(); ed.ID != bID || ed.histStreamMode != 2 || ed.aguiFocus != "call_search" {
+		t.Fatalf("history step jump = id:%s mode:%d focus:%q", ed.ID, ed.histStreamMode, ed.aguiFocus)
+	}
+	if !tt.HasText("search") {
+		t.Fatalf("history step target missing: %v", tt.Texts())
 	}
 }

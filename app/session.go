@@ -765,6 +765,9 @@ func (h *sessionHandler) OnDone(err error) {
 				RunID:      finalRunID,
 				ThreadID:   finalThreadID,
 			})
+			if err := s.store.SaveAgentRunSteps(exchangeID, s.id, metrics.ToolCalls); err != nil {
+				LogWarn("exec", "agent run steps save failed", "request", s.id, "err", err.Error())
+			}
 		}
 	}
 	h.s.notifyNow()

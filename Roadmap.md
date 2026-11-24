@@ -313,7 +313,7 @@ go run . -migrate -api-x-home ~/.local/share/api-x -data-dir /tmp/api-z-smoke
 - [x] P3 补：Agent 时间线 M2 补（run 键推导、跨请求 Run 视图、HAR/exchanges 持久化与历史 Run）
 - [x] P3 补：Anthropic Messages 原生流归一化（thinking / redacted_thinking / tool_use / input_json_delta）
 - [x] P3 补：按模型 Token 单价估算成本（设置页、实时/历史/Run、CLI/MCP 报告）
-- [x] P3 补：Run 视图工具步骤级跳转（打开目标请求、切到 AGUI、滚动并高亮工具卡片）
+- [x] P3 补：Run 视图工具步骤级跳转（实时/历史：打开目标请求或历史响应、切到 AGUI、滚动并高亮工具卡片）
 - [x] P4 OpenAPI、curl/代码片段、api-x HAR 历史读取
 - [ ] P5 MCP（SSE / streamable HTTP / stdio）
 - [x] P6 第一批：响应三页签/请求快照/二进制保存打开/显式保存点

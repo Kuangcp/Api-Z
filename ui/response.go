@@ -308,8 +308,13 @@ func (ed *Editor) openHistory(path string) {
 	ed.histAguiRows = nil
 	ed.histRunID = resp.RunID
 	ed.histRunRows = nil
+	ed.histRunSteps = nil
+	ed.aguiFocus = ""
+	ed.aguiFocusPending = false
+	ed.histAguiFocusPending = false
 	if resp.RunID != "" && ed.root != nil && ed.root.store != nil {
 		ed.histRunRows, _ = ed.root.store.ListExchangesByRun(resp.RunID)
+		ed.histRunSteps, _ = ed.root.store.ListRunSteps(resp.RunID)
 	}
 	if resp.IsSSE && body != "" {
 		ed.parseHistorySSE()
@@ -320,6 +325,15 @@ func (ed *Editor) openHistory(path string) {
 func (ed *Editor) historyPane(c *ui.Context) {
 	t := c.Theme()
 	resp := ed.hist
+	if ed.histAguiFocusPending && ed.aguiFocus != "" {
+		for i, row := range ed.histAguiRows {
+			if row.msg.ToolCallID == ed.aguiFocus {
+				ed.histAguiList.ScrollTo(i, ui.Center)
+				ed.histAguiFocusPending = false
+				break
+			}
+		}
+	}
 	ui.Column(c).Fill().Children(func() {
 		ui.Row(c).Padding(4, 8).Gap(10).AlignItems(ui.Center).
 			BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {

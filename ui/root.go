@@ -866,6 +866,15 @@ func (r *Root) openRunStep(requestID, toolCallID string) {
 	}
 }
 
+func (r *Root) openHistoryStep(requestID, harPath, toolCallID string) {
+	r.openHistoryFor(requestID, harPath)
+	if ed := r.editorByID(requestID); ed != nil && toolCallID != "" {
+		ed.histStreamMode = 2
+		ed.aguiFocus = toolCallID
+		ed.histAguiFocusPending = true
+	}
+}
+
 func (r *Root) openHistoryFor(requestID, harPath string) {
 	r.openRequest(requestID)
 	for _, ed := range r.tabs {

@@ -196,15 +196,34 @@ func (ed *Editor) histRunView(c *ui.Context) {
 	ui.Row(c).Padding(10, 12).Gap(12).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, label).FontSize(12).Bold()
 		ui.Text(c, fmt.Sprintf("%d 请求", len(ed.histRunRows))).FontSize(11).TextColor(t.TextMuted)
-		ui.Text(c, "历史只展示请求级时间线，工具/Token 请打开对应响应。").
+		ui.Text(c, "历史步骤可跳转到对应响应的 AGUI 工具卡片；Token 以响应为准。").
 			FontSize(10.5).TextColor(t.TextMuted)
 	})
 	if len(ed.histRunRows) == 0 {
 		ui.Text(c, "该 run 还没有其他历史响应").Padding(12).TextColor(t.TextMuted)
 		return
 	}
-	ui.List(c, &ed.histRunList, len(ed.histRunRows), func(i int) {
-		ex := ed.histRunRows[i]
+	type histRow struct {
+		ex      app.Exchange
+		step    app.AgentRunStep
+		isStep  bool
+		current bool
+	}
+	var rows []histRow
+	for _, ex := range ed.histRunRows {
+		current := ex.HARPath == resp.HARPath
+		rows = append(rows, histRow{ex: ex, current: current})
+		for _, step := range ed.histRunSteps[ex.ID] {
+			rows = append(rows, histRow{ex: ex, step: step, isStep: true, current: current})
+		}
+	}
+	ui.List(c, &ed.histRunList, len(rows), func(i int) {
+		row := rows[i]
+		if row.isStep {
+			ed.histRunStepRow(c, row.ex, row.step)
+			return
+		}
+		ex := row.ex
 		name, method := ex.RequestID, ""
 		if req, ok := ed.root.tree.Request(ex.RequestID); ok {
 			name, method = req.Name, req.Method
@@ -216,9 +235,8 @@ func (ed *Editor) histRunView(c *ui.Context) {
 		} else if ex.Status > 0 {
 			status, color = fmt.Sprintf("%d", ex.Status), t.Success
 		}
-		current := ex.HARPath == resp.HARPath
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if current {
+			if row.current {
 				ui.Text(c, "当前").FontSize(10).TextColor(t.Accent).Width(28)
 			} else {
 				ui.Text(c, "").Width(28)
@@ -234,11 +252,33 @@ func (ed *Editor) histRunView(c *ui.Context) {
 				TextColor(t.TextMuted).Width(110)
 			ui.Text(c, fmt.Sprintf("%dms", ex.DurationMS)).FontSize(10.5).TextColor(t.TextMuted).Width(64)
 			ui.Text(c, app.FormatBytes(ex.SizeBytes)).FontSize(10.5).TextColor(t.TextMuted).Width(76)
-			if current {
+			if row.current {
 				ui.Text(c, "当前").FontSize(10).TextColor(t.TextMuted)
 			} else if ui.Button(c, "打开历史").Clicked() {
 				ed.root.openHistoryFor(ex.RequestID, ex.HARPath)
 			}
 		})
 	}).Grow(1).Padding(8, 12).Gap(8)
+}
+
+func (ed *Editor) histRunStepRow(c *ui.Context, ex app.Exchange, step app.AgentRunStep) {
+	t := c.Theme()
+	name := defaultString(step.Name, step.ToolCallID)
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "").Width(80)
+		ui.Text(c, "↳").FontSize(12).TextColor(t.TextMuted).Width(16)
+		ui.Text(c, "工具").FontSize(10.5).TextColor(t.TextMuted)
+		ui.Text(c, clipLine(name, 60)).FontSize(11.5).Bold().TextColor(t.Text).SingleLine()
+		if step.ToolCallID != "" {
+			ui.Text(c, clipLine(step.ToolCallID, 40)).FontSize(10).TextColor(t.TextMuted).SingleLine()
+		}
+		ui.Spacer(c)
+		if ui.Button(c, "跳转 "+name).Clicked() {
+			if step.ToolCallID != "" {
+				ed.root.openHistoryStep(ex.RequestID, ex.HARPath, step.ToolCallID)
+			} else {
+				ed.root.openHistoryFor(ex.RequestID, ex.HARPath)
+			}
+		}
+	})
 }

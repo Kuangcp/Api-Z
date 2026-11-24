@@ -1,6 +1,6 @@
 # Agent 运行时间线设计
 
-状态：M1（OpenAI Chat Completions / Responses / Anthropic Messages）、M2（工具结果关联、run 键、跨请求 Run 视图与历史）、M3 历史回填/usage、M4 断言/Fixture 回放与成本估算均已实现；工具步骤级跳转（实时）已实现，历史步骤跳转与集合级 run 聚合未排期。日期：2026-11-24。
+状态：M1（OpenAI Chat Completions / Responses / Anthropic Messages）、M2（工具结果关联、run 键、跨请求 Run 视图与历史）、M3 历史回填/usage、M4 断言/Fixture 回放与成本估算均已实现；实时/历史工具步骤级跳转已实现，集合级 run 聚合未排期。日期：2026-11-24。
 
 ## 1. 现状：AG-UI 能渲染，不等于 Agent 时间线
 
@@ -142,12 +142,12 @@ sequenceDiagram
 - 历史步骤与 usage 在打开 HAR 时从事件重放重建，不新增全量副本；再把该 request 的已持久化工具结果应用到工具卡片。
 - 历史 Run 视图与实时共用 normalizer，避免两套解析。
 - 关闭/取消的请求保留已产生的步骤与错误节点。
-- Run 视图当前是请求级时间线；工具调用内部的逐事件跳转仍未实现。
+- 新增 `agent_run_steps(exchange_id, request_id, tool_call_id, tool_name, seq)`，保存每个响应的工具步骤；历史 Run 视图按 exchange 聚合并跳转到对应响应的 AGUI 工具卡片。
 
 ## 9. 分阶段
 
 1. **M1 单请求时间线**：OpenAI Chat / Responses / Anthropic 归一化已完成；Run 视图显示当前请求的步骤；Model 不再混入工具参数。
-2. **M2 跨请求归并**：tool_call_id 关联、run 键、实时/历史请求级时间线、打开请求与实时工具步骤级跳转已实现；历史步骤级跳转待补。
+2. **M2 跨请求归并**：tool_call_id 关联、run 键、实时/历史请求级时间线、打开请求/历史与工具步骤级跳转已实现。
 3. **M3 历史与指标**：tool call/result 持久化、历史回填、usage 与按模型单价成本估算已实现；运行汇总待补。
 4. **M4 可验证性**：单流 Agent 断言（工具序列/工具数/Token/运行状态）、SSE Fixture 录制与回放已实现；集合级 run 聚合断言与时间线 JSON 导出待补。
 
