@@ -532,7 +532,7 @@ func (ed *Editor) wsComposer(c *ui.Context, snap app.WSSnapshot) {
 				Lines(1, 6).Grow(1).Changed()
 			ui.Column(c).Gap(4).AlignItems(ui.End).Children(func() {
 				ui.Row(c).Gap(4).Children(func() {
-					snippetBtn := iconButtonPlain(c, iconClipboardList, "Snippets")
+					snippetBtn := iconButtonPlain(c, iconClipboardList, "片段")
 					if snippetBtn.Clicked() {
 						ed.wsSnippetOpen = !ed.wsSnippetOpen
 					}

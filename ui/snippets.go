@@ -119,14 +119,12 @@ func (r *Root) snippetManagerBody(c *ui.Context, height, listWidth float32) {
 	ui.Row(c).Gap(14).Height(height).Children(func() {
 		ui.Column(c).Width(listWidth).Height(height).Gap(6).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "Snippets").FontSize(14).Bold()
-				ui.Spacer(c)
+				ui.TextInput(c, &r.snippetQuery).Placeholder("搜索名称 / payload").
+					Label("搜索片段").Grow(1)
 				if ui.Button(c, "新建").Clicked() {
 					r.beginSnippetDraft("", "ws")
 				}
 			})
-			if ui.TextInput(c, &r.snippetQuery).Placeholder("搜索名称 / payload").Label("搜索 Snippets").Changed() {
-			}
 			filtered := app.FilterSnippets(r.snippets, r.snippetQuery, nil)
 			ui.Scroll(c).Grow(1).Children(func() {
 				for i := range filtered {
@@ -194,7 +192,7 @@ func (ed *Editor) wsSnippetPicker(c *ui.Context, anchor ui.Element) {
 	ui.Popover(c, anchor, &ed.wsSnippetOpen, func() {
 		ui.Column(c).Width(380).Height(420).Gap(4).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "Snippets").FontSize(12).Bold()
+				ui.Text(c, "片段").FontSize(12).Bold()
 				ui.Spacer(c)
 				if ui.Button(c, "管理…").Clicked() {
 					ed.wsSnippetOpen = false

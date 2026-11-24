@@ -92,7 +92,7 @@ shortcut:
 	if ed.wsSelected != -1 || tt.HasText("Payload") {
 		t.Fatalf("preview not closed: selected=%d texts=%v", ed.wsSelected, tt.Texts())
 	}
-	if err := tt.Click("Snippets"); err != nil {
+	if err := tt.Click("片段"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

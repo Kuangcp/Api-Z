@@ -343,7 +343,7 @@ func TestSnippetsSettingsSection(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if err := tt.Click("Snippets"); err != nil {
+	if err := tt.Click("片段"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
