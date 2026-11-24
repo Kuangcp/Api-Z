@@ -53,8 +53,26 @@ func TestSSERawTimestampsAndEventPanel(t *testing.T) {
 	if got := ed.eventEd.Buffer.String(); !strings.Contains(got, "\"ok\": true") {
 		t.Fatalf("event JSON = %q", got)
 	}
-	if !tt.HasText("Event #1") || !tt.HasText("复制 JSON") {
+	if !tt.HasText("Event #1") || !tt.HasText("JSON payload") ||
+		!tt.HasText("复制 payload") || !tt.HasText("关闭预览") {
 		t.Fatalf("event panel = %v", tt.Texts())
+	}
+	if err := tt.Click("复制 payload"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := tt.Clipboard(); got != `{"ok":true}` {
+		t.Fatalf("clipboard = %q", got)
+	}
+	if err := tt.Click("关闭预览"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if ed.SelectedEvent != -1 || ed.eventEd != nil {
+		t.Fatalf("panel not closed: sel=%d ed=%v", ed.SelectedEvent, ed.eventEd != nil)
+	}
+	if tt.HasText("JSON payload") {
+		t.Fatalf("panel still visible: %v", tt.Texts())
 	}
 }
 
@@ -142,7 +160,8 @@ func TestHistorySSEViewsAndEventPanel(t *testing.T) {
 	if ed.histEventEd == nil {
 		t.Fatal("history event panel not built")
 	}
-	if !tt.HasText("Event #1") || !tt.HasText("复制 JSON") {
+	if !tt.HasText("Event #1") || !tt.HasText("JSON payload") ||
+		!tt.HasText("复制 payload") || !tt.HasText("关闭预览") {
 		t.Fatalf("history event panel = %v", tt.Texts())
 	}
 	ed.histSelectedEvent = 1
@@ -159,5 +178,48 @@ func TestHistorySSEViewsAndEventPanel(t *testing.T) {
 	tt.Frame()
 	if len(ed.histAguiRows) == 0 || !tt.HasText("hello") {
 		t.Fatalf("history AGUI view = %v", tt.Texts())
+	}
+}
+
+func TestSSEEventPanelShowsRawPayload(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fl := w.(http.Flusher)
+		fmt.Fprint(w, "data: hello 世界\n\n")
+		fl.Flush()
+	}))
+	defer srv.Close()
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("Demo")
+	rid, _ := store.CreateRequest(cid, "", "SSE")
+	_ = store.SaveRequest(app.Request{ID: rid, Name: "SSE", Method: "GET", URL: srv.URL})
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.openRequest(rid)
+	ed := root.tabs[0]
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+	if err := tt.Click("发送"); err != nil {
+		t.Fatal(err)
+	}
+	root.session(rid).Wait()
+	tt.Frame()
+
+	if err := tt.Click("hello 世界"); err != nil {
+		t.Fatalf("click raw event: %v", err)
+	}
+	tt.Frame()
+	if ed.SelectedEvent != 0 || ed.eventEd != nil {
+		t.Fatalf("selected=%d editor=%v", ed.SelectedEvent, ed.eventEd)
+	}
+	if !tt.HasText("SSE payload") || !tt.HasText("复制 payload") || !tt.HasText("关闭预览") {
+		t.Fatalf("raw payload panel = %v", tt.Texts())
+	}
+	if err := tt.Click("复制 payload"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := tt.Clipboard(); got != "hello 世界" {
+		t.Fatalf("clipboard = %q", got)
 	}
 }

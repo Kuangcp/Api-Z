@@ -397,7 +397,7 @@ func (ed *Editor) historyRawView(c *ui.Context, resp *app.HARResponse) {
 	if resp.IsSSE && ed.histSelectedEvent >= 0 {
 		ed.ensureHistEventEditor()
 	}
-	if ed.histEventEd != nil {
+	if resp.IsSSE && ed.histSelectedEvent >= 0 {
 		ui.SplitVerticalPercent(c, &ed.histEventSplit, list, func() {
 			ed.histEventPanel(c)
 		}).Grow(1)
@@ -532,7 +532,7 @@ func (ed *Editor) rawView(c *ui.Context, sess *app.Session, snap app.SessionSnap
 				}
 			})
 		}
-		if snap.IsSSE && ed.SelectedEvent >= 0 && ed.eventEd != nil {
+		if snap.IsSSE && ed.SelectedEvent >= 0 {
 			ui.SplitVerticalPercent(c, &ed.EventSplit, list, func() {
 				ed.sseEventPanel(c, sess, snap)
 			}).Grow(1)
@@ -627,30 +627,47 @@ func (ed *Editor) ensureEventEditor(sess *app.Session, idx int) {
 
 func (ed *Editor) sseEventPanel(c *ui.Context, sess *app.Session, snap app.SessionSnapshot) {
 	t := c.Theme()
-	// A click on another event row during the split's first pane rebuild
-	// clears eventEd before the second pane is built.
-	if ed.eventEd == nil {
+	// The list runs first: clicking another row or closing the panel changes
+	// the selection in this same frame.
+	if ed.SelectedEvent < 0 {
+		ui.Column(c).Fill()
 		return
 	}
 	ev, ok := sess.Event(ed.SelectedEvent)
 	if !ok {
+		ui.Column(c).Fill()
 		return
 	}
-	ui.Column(c).Fill().BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
-		ui.Row(c).Padding(4, 8).Gap(8).AlignItems(ui.Center).Children(func() {
+	raw := strings.TrimSpace(ev.Data)
+	label := "SSE payload"
+	if ed.eventEd != nil {
+		label = "JSON payload"
+	}
+	ui.Column(c).Fill().Padding(6).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, label).FontSize(11).TextColor(t.TextMuted)
 			ui.Text(c, fmt.Sprintf("Event #%d", ed.SelectedEvent+1)).FontSize(11.5).Bold()
 			if !ev.At.IsZero() {
 				ui.Text(c, ev.At.Format("15:04:05.000")).Font("monospace").FontSize(11).
 					TextColor(t.TextMuted)
 			}
 			ui.Spacer(c)
-			if ui.Button(c, "复制 JSON").Clicked() {
-				c.WriteClipboard(ed.eventEd.Buffer.String())
-				c.Toast("已复制事件 JSON")
+			if iconButtonPlain(c, iconCopy, "复制 payload").Clicked() {
+				c.WriteClipboard(raw)
+				c.Toast("已复制 payload")
+			}
+			if iconButtonPlain(c, iconX, "关闭预览").Clicked() {
+				ed.SelectedEvent = -1
+				ed.eventIdx = -1
+				ed.eventEd = nil
 			}
 		})
-		ed.eventEd.Font = ed.root.bodyEditorFont()
-		editor.View(c, ed.eventEd).Grow(1).FillWidth()
+		if ed.eventEd != nil {
+			ed.eventEd.Font = ed.root.bodyEditorFont()
+			editor.View(c, ed.eventEd).Grow(1).FillWidth()
+			return
+		}
+		ui.Text(c, clipLine(raw, 8192)).Font("monospace").FontSize(11)
 	})
 }
 

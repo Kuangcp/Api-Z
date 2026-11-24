@@ -86,21 +86,38 @@ func (ed *Editor) ensureHistEventEditor() {
 }
 
 func (ed *Editor) histEventPanel(c *ui.Context) {
-	if ed.histEventEd == nil {
+	t := c.Theme()
+	if ed.histSelectedEvent < 0 || ed.histSelectedEvent >= len(ed.histEvents) {
+		ui.Column(c).Fill()
 		return
 	}
-	t := c.Theme()
-	ui.Column(c).Fill().BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
-		ui.Row(c).Padding(4, 8).Gap(8).AlignItems(ui.Center).Children(func() {
+	ev := ed.histEvents[ed.histSelectedEvent]
+	raw := strings.TrimSpace(ev.Data)
+	label := "SSE payload"
+	if ed.histEventEd != nil {
+		label = "JSON payload"
+	}
+	ui.Column(c).Fill().Padding(6).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, label).FontSize(11).TextColor(t.TextMuted)
 			ui.Text(c, fmt.Sprintf("Event #%d", ed.histSelectedEvent+1)).FontSize(11.5).Bold()
 			ui.Spacer(c)
-			if ui.Button(c, "复制 JSON").Clicked() {
-				c.WriteClipboard(ed.histEventEd.Buffer.String())
-				c.Toast("已复制事件 JSON")
+			if iconButtonPlain(c, iconCopy, "复制 payload").Clicked() {
+				c.WriteClipboard(raw)
+				c.Toast("已复制 payload")
+			}
+			if iconButtonPlain(c, iconX, "关闭预览").Clicked() {
+				ed.histSelectedEvent = -1
+				ed.histEventIdx = -1
+				ed.histEventEd = nil
 			}
 		})
-		ed.histEventEd.Font = ed.root.bodyEditorFont()
-		editor.View(c, ed.histEventEd).Grow(1).FillWidth()
+		if ed.histEventEd != nil {
+			ed.histEventEd.Font = ed.root.bodyEditorFont()
+			editor.View(c, ed.histEventEd).Grow(1).FillWidth()
+			return
+		}
+		ui.Text(c, clipLine(raw, 8192)).Font("monospace").FontSize(11)
 	})
 }
 
