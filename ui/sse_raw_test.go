@@ -223,3 +223,68 @@ func TestSSEEventPanelShowsRawPayload(t *testing.T) {
 		t.Fatalf("clipboard = %q", got)
 	}
 }
+
+func TestModelCustomExtractPathLiveAndHistory(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fl := w.(http.Flusher)
+		fmt.Fprint(w, "data: {\"payload\":{\"msg\":\"A\"}}\n\n")
+		fmt.Fprint(w, "data: {\"payload\":{\"msg\":\"B\"}}\n\n")
+		fl.Flush()
+	}))
+	defer srv.Close()
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("Demo")
+	rid, _ := store.CreateRequest(cid, "", "SSE")
+	_ = store.SaveRequest(app.Request{ID: rid, Name: "SSE", Method: "GET", URL: srv.URL})
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.openRequest(rid)
+	ed := root.tabs[0]
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+	if err := tt.Click("发送"); err != nil {
+		t.Fatal(err)
+	}
+	root.session(rid).Wait()
+	tt.Frame()
+
+	ed.StreamMode = 1
+	tt.Frame()
+	if strings.Contains(strings.Join(ed.modelLines, ""), "A") {
+		t.Fatalf("heuristic extracted custom payload: %v", ed.modelLines)
+	}
+	if !tt.HasText("提取路径") || !tt.HasText("应用") {
+		t.Fatalf("model path toolbar missing: %v", tt.Texts())
+	}
+	ed.ModelPath = "$.payload.msg"
+	ed.applyModelPath()
+	tt.Frame()
+	if got := root.session(rid).ModelText(); got != "AB" {
+		t.Fatalf("live model text = %q", got)
+	}
+	if !tt.HasText("AB") {
+		t.Fatalf("model view = %v", ed.modelLines)
+	}
+	req, _, _ := store.GetRequest(rid)
+	if got := app.ModelExtractPath(req.MetaJSON); got != "$.payload.msg" {
+		t.Fatalf("persisted path = %q", got)
+	}
+
+	exchanges, _ := store.ListExchanges(rid, 1)
+	if len(exchanges) != 1 {
+		t.Fatalf("exchanges = %d", len(exchanges))
+	}
+	ed.openHistory(exchanges[0].HARPath)
+	ed.histStreamMode = 1
+	tt.Frame()
+	ed.ModelPath = "$.payload.msg"
+	ed.applyModelPath()
+	tt.Frame()
+	if got := strings.Join(ed.histModelLines, ""); got != "AB" {
+		t.Fatalf("history model text = %q", got)
+	}
+	if !tt.HasText("AB") {
+		t.Fatalf("history model view = %v", ed.histModelLines)
+	}
+}

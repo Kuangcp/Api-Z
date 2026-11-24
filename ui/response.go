@@ -331,6 +331,7 @@ func (ed *Editor) historyPane(c *ui.Context) {
 		}
 		switch ed.histStreamMode {
 		case 1:
+			ed.modelPathToolbar(c)
 			ui.List(c, &ed.histModelList, len(ed.histModelLines), func(i int) {
 				line := ed.histModelLines[i]
 				if line == "" {
@@ -671,8 +672,42 @@ func (ed *Editor) sseEventPanel(c *ui.Context, sess *app.Session, snap app.Sessi
 	})
 }
 
+func (ed *Editor) modelPathToolbar(c *ui.Context) {
+	t := c.Theme()
+	ui.Row(c).Padding(4, 8).Gap(8).AlignItems(ui.Center).
+		BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+		ui.Text(c, "提取路径").FontSize(11).TextColor(t.TextMuted)
+		ui.TextInput(c, &ed.ModelPath).
+			Placeholder("$.choices[0].delta.content；留空=自动识别").
+			Label("Model 提取路径").Grow(1)
+		if ui.Button(c, "应用").Clicked() {
+			ed.applyModelPath()
+		}
+		ui.Text(c, "支持 $.a.b[0].c").FontSize(10.5).TextColor(t.TextMuted)
+	})
+}
+
+func (ed *Editor) applyModelPath() {
+	ed.ModelPath = strings.TrimSpace(ed.ModelPath)
+	if !ed.Virtual {
+		ed.Dirty = true
+		if err := ed.Save(); err != nil {
+			ed.root.err = "保存提取路径失败: " + err.Error()
+			return
+		}
+	}
+	if ed.hist != nil {
+		ed.rebuildHistoryModel()
+	} else {
+		ed.root.session(ed.ID).SetModelPath(ed.ModelPath)
+	}
+	ed.root.err = ""
+	ed.root.status = "Model 提取路径已应用"
+}
+
 func (ed *Editor) modelView(c *ui.Context, snap app.SessionSnapshot) {
 	t := c.Theme()
+	ed.modelPathToolbar(c)
 	if len(ed.modelLines) == 0 {
 		ui.Text(c, "没有可提取的模型文本（SSE 的 JSON delta）").Padding(12).TextColor(t.TextMuted)
 		return

@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
+	"api-z/app"
 	"api-z/httpclient"
 )
 
@@ -21,6 +22,7 @@ func (ed *Editor) parseHistorySSE() {
 	}
 	var parser httpclient.SSEParser
 	model := &httpclient.ModelState{}
+	model.SetExtractor(app.ModelTextExtractor(ed.ModelPath))
 	agui := httpclient.NewAguiState()
 	var pending []int
 	finish := func(ev httpclient.SSEEvent) {
@@ -61,6 +63,18 @@ func (ed *Editor) parseHistorySSE() {
 	ed.histLineEvent = compactEvents
 	ed.histModelLines = strings.Split(model.Text(), "\n")
 	ed.histAguiRows = buildAguiRows(agui.Snapshot())
+}
+
+// rebuildHistoryModel reapplies the configured extraction path to the parsed
+// history events without re-reading the HAR.
+func (ed *Editor) rebuildHistoryModel() {
+	model := &httpclient.ModelState{}
+	model.SetExtractor(app.ModelTextExtractor(ed.ModelPath))
+	for _, ev := range ed.histEvents {
+		model.Apply(ev)
+	}
+	ed.histModelLines = strings.Split(model.Text(), "\n")
+	ed.histModelList.FollowEnd = true
 }
 
 func (ed *Editor) ensureHistEventEditor() {

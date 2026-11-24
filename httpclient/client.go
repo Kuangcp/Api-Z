@@ -41,6 +41,9 @@ type Spec struct {
 	RequestTimeout    time.Duration
 	// ReadTimeout bounds the wait for the response headers/first byte.
 	ReadTimeout time.Duration
+	// ModelPath is a JSONPath subset used by the Model view to extract text
+	// from each SSE data event. Empty keeps the provider heuristics.
+	ModelPath string
 }
 
 // Handler receives a response as it arrives. Its methods are called from the

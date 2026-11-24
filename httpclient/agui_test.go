@@ -64,6 +64,29 @@ func TestAguiIncremental(t *testing.T) {
 	}
 }
 
+func TestModelStateProviderFormats(t *testing.T) {
+	cases := []struct {
+		name string
+		data string
+		want string
+	}{
+		{"openai chat", `{"choices":[{"delta":{"content":"chat"}}]}`, "chat"},
+		{"openai completions", `{"choices":[{"text":"completion"}]}`, "completion"},
+		{"openai responses", `{"type":"response.output_text.delta","delta":"responses"}`, "responses"},
+		{"anthropic messages", `{"type":"content_block_delta","delta":{"type":"text_delta","text":"anthropic"}}`, "anthropic"},
+		{"custom content", `{"time":"14:48:44.801","id":"xdfsdfd2","event":"message","content":"大量"}`, "大量"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := &ModelState{}
+			m.Apply(SSEEvent{Data: tc.data})
+			if got := m.Text(); got != tc.want {
+				t.Fatalf("model text = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestAguiInterrupt(t *testing.T) {
 	st := NewAguiState()
 	st.Apply(SSEEvent{Data: `{"type":"RUN_FINISHED","outcome":{"type":"interrupt","interrupts":[{"id":"i1","reason":"confirm","message":"continue?","metadata":{"toolName":"deploy","ui":{"type":"form","content":"{\"field\":\"env\"}"}}}]}}`})

@@ -100,9 +100,11 @@ type Session struct {
 	carry        []byte
 	truncated    bool
 
-	sse   httpclient.SSEParser
-	agui  *httpclient.AguiState
-	model *httpclient.ModelState
+	sse        httpclient.SSEParser
+	agui       *httpclient.AguiState
+	model      *httpclient.ModelState
+	modelPath  string
+	modelEpoch uint64
 
 	lastNotify time.Time
 	doneCh     chan struct{}
@@ -173,6 +175,11 @@ func (s *Session) Start(spec httpclient.Spec) {
 	s.sse = httpclient.SSEParser{}
 	s.agui = httpclient.NewAguiState()
 	s.model = &httpclient.ModelState{}
+	s.modelEpoch++
+	s.modelPath = strings.TrimSpace(spec.ModelPath)
+	if extractor := ModelTextExtractor(s.modelPath); extractor != nil {
+		s.model.SetExtractor(extractor)
+	}
 	s.doneCh = make(chan struct{})
 	s.doneOnce = sync.Once{}
 	s.exchangeID = s.id + "-" + fmt.Sprintf("%d", now.UnixMilli())
@@ -288,7 +295,7 @@ func (s *Session) Snapshot() SessionSnapshot {
 		LineCount:   s.lineCount(),
 		Partial:     string(s.carry),
 		Error:       s.errMsg,
-		ModelVer:    s.model.Version(),
+		ModelVer:    s.modelVersionLocked(),
 		AguiVer:     s.agui.Version(),
 		SpoolPath:   s.spoolPath,
 		ContentType: s.contentType,
@@ -354,7 +361,33 @@ func (s *Session) CopyText() string {
 func (s *Session) AguiSnapshot() httpclient.AguiSnapshot { return s.agui.Snapshot() }
 func (s *Session) AguiVersion() uint64                   { return s.agui.Version() }
 func (s *Session) ModelText() string                     { return s.model.Text() }
-func (s *Session) ModelVersion() uint64                  { return s.model.Version() }
+
+// modelVersionLocked mixes the reset epoch into the event count so a new run
+// or a path change always invalidates the view's cached lines.
+func (s *Session) modelVersionLocked() uint64 {
+	return s.modelEpoch<<32 | s.model.Version()
+}
+
+func (s *Session) ModelVersion() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.modelVersionLocked()
+}
+
+// SetModelPath switches the Model view between automatic provider heuristics
+// and a JSONPath extraction. Events already received are replayed so the view
+// updates immediately.
+func (s *Session) SetModelPath(path string) {
+	s.mu.Lock()
+	s.modelPath = strings.TrimSpace(path)
+	s.modelEpoch++
+	s.model.SetExtractor(ModelTextExtractor(s.modelPath))
+	for _, ev := range s.sseEvents {
+		s.model.Apply(ev)
+	}
+	s.mu.Unlock()
+	s.notifyNow()
+}
 
 // Spec returns the request as it was sent, for the Request view.
 func (s *Session) Spec() (httpclient.Spec, bool) {

@@ -476,19 +476,40 @@ type ModelState struct {
 	text    strings.Builder
 	version uint64
 	count   int
+	extract func(data []byte) string
+}
+
+// SetExtractor overrides the built-in provider heuristics with fn. It resets
+// the accumulated text and bumps Version so views reload. A nil fn restores
+// automatic extraction; replay events afterwards to rebuild the text.
+func (m *ModelState) SetExtractor(fn func(data []byte) string) {
+	m.mu.Lock()
+	m.extract = fn
+	m.text.Reset()
+	m.count = 0
+	m.version++
+	m.mu.Unlock()
 }
 
 func (m *ModelState) Apply(ev SSEEvent) {
 	if ev.Data == "" || ev.Data == "[DONE]" {
 		return
 	}
-	obj := map[string]any{}
-	dec := json.NewDecoder(strings.NewReader(ev.Data))
-	dec.UseNumber()
-	if err := dec.Decode(&obj); err != nil {
-		return
+	m.mu.Lock()
+	extract := m.extract
+	m.mu.Unlock()
+	var text string
+	if extract != nil {
+		text = extract([]byte(ev.Data))
+	} else {
+		obj := map[string]any{}
+		dec := json.NewDecoder(strings.NewReader(ev.Data))
+		dec.UseNumber()
+		if err := dec.Decode(&obj); err != nil {
+			return
+		}
+		text = firstText(obj)
 	}
-	text := firstText(obj)
 	if text == "" {
 		return
 	}
