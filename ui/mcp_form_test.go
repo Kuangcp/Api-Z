@@ -2,7 +2,10 @@ package ui
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 
 	"api-z/app"
 )
@@ -62,5 +65,60 @@ func TestMCPFormTypes(t *testing.T) {
 	if args["text"] != "a" || args["count"] != float64(3) || args["enabled"] != true ||
 		args["mode"] != "fast" || args["nested"].(map[string]any)["x"] != float64(2) {
 		t.Fatalf("arguments = %#v body=%s", args, ed.Body)
+	}
+}
+
+func TestMCPFormInvalidJSONKeepsFocus(t *testing.T) {
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("Demo")
+	rid, _ := store.CreateRequest(cid, "", "Drug")
+	schema := json.RawMessage(`{
+		"type":"object",
+		"properties":{"drug":{"type":"array","items":{"type":"string"}}},
+		"required":["drug"]
+	}`)
+	cfg := app.MCPRequestConfig{
+		Kind: "tool", SyncKey: "tool:search_drugs", Method: "tools/call",
+		Name: "search_drugs", Schema: schema,
+	}
+	body := `{"jsonrpc":"2.0","method":"tools/call","params":{"name":"search_drugs","arguments":{}}}`
+	_ = store.SaveRequest(app.Request{
+		ID: rid, Name: "Drug", Method: "MCP", URL: "http://127.0.0.1:1/mcp",
+		BodyText: body, MetaJSON: app.MCPRequestMetaJSON(cfg),
+	})
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.openRequest(rid)
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+
+	field, ok := tt.AccessByRole(ui.RoleTextField, "drug")
+	if !ok {
+		t.Fatalf("drug field not found: %#v", tt.AccessAll())
+	}
+	tt.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
+	tt.Frame()
+	if !tt.Focused("drug") {
+		t.Fatal("drug field did not take focus")
+	}
+	tt.Type("[")
+	tt.Frame()
+	ed := root.tabs[0]
+	if !strings.Contains(ed.mcpForm.Err, "drug 不是合法 JSON") {
+		t.Fatalf("form error = %q", ed.mcpForm.Err)
+	}
+	if !tt.Focused("drug") {
+		t.Fatal("focus left the field when JSON became invalid")
+	}
+	tt.Type(`"a"]`)
+	tt.Frame()
+	if ed.mcpForm.Err != "" {
+		t.Fatalf("form error after fixing JSON = %q", ed.mcpForm.Err)
+	}
+	if !tt.Focused("drug") {
+		t.Fatal("focus left the field after JSON became valid")
+	}
+	if !strings.Contains(ed.Body, `"drug": [`) || !strings.Contains(ed.Body, `"a"`) {
+		t.Fatalf("body = %s", ed.Body)
 	}
 }

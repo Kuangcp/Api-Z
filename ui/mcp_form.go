@@ -63,9 +63,12 @@ func (ed *Editor) mcpArgsPane(c *ui.Context) {
 
 func (ed *Editor) mcpFormEditor(c *ui.Context, t *ui.Theme) {
 	ed.ensureMCPForm()
-	if ed.mcpForm.Err != "" {
-		ui.Text(c, ed.mcpForm.Err).FontSize(11.5).TextColor(t.Danger)
-	}
+	// Keep one error line in the tree on every frame. Inserting/removing the
+	// line shifts the following elements and drops keyboard focus from the
+	// field being edited (e.g. while typing "[" into an array argument).
+	ui.Row(c).Height(20).Children(func() {
+		ui.Text(c, ed.mcpForm.Err).FontSize(11.5).TextColor(t.Danger).SingleLine()
+	})
 	if len(ed.mcpForm.Fields) == 0 {
 		ui.Text(c, "该 MCP 请求没有声明的参数，可直接切换到 JSON 编辑。").
 			FontSize(12).TextColor(t.TextMuted).Padding(8)
@@ -95,11 +98,11 @@ func (ed *Editor) mcpFormEditor(c *ui.Context, t *ui.Theme) {
 							ed.applyMCPForm()
 						}
 					case "json":
-						if ui.TextArea(c, &field.Value).Font("monospace").Height(70).Grow(1).Changed() {
+						if ui.TextArea(c, &field.Value).Label(field.Name).Font("monospace").Height(70).Grow(1).Changed() {
 							ed.applyMCPForm()
 						}
 					default:
-						if ui.TextInput(c, &field.Value).Grow(1).Changed() {
+						if ui.TextInput(c, &field.Value).Label(field.Name).Grow(1).Changed() {
 							ed.applyMCPForm()
 						}
 					}
