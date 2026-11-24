@@ -80,6 +80,7 @@ type Root struct {
 	requestPercent float32
 	status         string
 	err            string
+	toastMsg       string
 
 	dialog     dialogKind
 	dialogOpen bool
@@ -330,6 +331,10 @@ func (r *Root) SetAppIconPNG(png []byte) {
 
 func (r *Root) View(c *ui.Context) {
 	r.applyTheme(c)
+	if r.toastMsg != "" {
+		c.Toast(r.toastMsg)
+		r.toastMsg = ""
+	}
 	r.handleRecording(c)
 	r.handleShortcuts(c)
 	t := c.Theme()

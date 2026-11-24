@@ -145,16 +145,15 @@ func (r *Root) refreshOpenAPIAsync(collectionID string) {
 	// Save dirty editors first so the merge sees the user's latest edits and
 	// their autosaves cannot race the refresh with an older snapshot.
 	if err := r.saveDirtyEditors(); err != nil {
-		r.err = "刷新前保存请求失败: " + err.Error()
+		msg := "刷新前保存请求失败: " + err.Error()
+		r.err = msg
+		r.toastMsg = msg
 		return
 	}
 	win := r.win
 	if win == nil {
-		if stats, err := r.refreshOpenAPICollection(collectionID); err == nil {
-			r.afterOpenAPIRefresh(collectionID, stats, nil)
-		} else {
-			r.err = "OpenAPI 刷新失败: " + err.Error()
-		}
+		stats, err := r.refreshOpenAPICollection(collectionID)
+		r.afterOpenAPIRefresh(collectionID, stats, err)
 		return
 	}
 	app.SafeGo("ui", func() {
@@ -177,7 +176,9 @@ func (r *Root) saveDirtyEditors() error {
 
 func (r *Root) afterOpenAPIRefresh(collectionID string, stats app.OpenAPIMergeStats, err error) {
 	if err != nil {
-		r.err = "OpenAPI 刷新失败: " + err.Error()
+		msg := "OpenAPI 刷新失败: " + err.Error()
+		r.err = msg
+		r.toastMsg = msg
 		return
 	}
 	selected := r.selected
@@ -188,7 +189,9 @@ func (r *Root) afterOpenAPIRefresh(collectionID string, stats app.OpenAPIMergeSt
 		r.selected = selected
 	}
 	r.syncEditorsAfterOpenAPIRefresh(collectionID)
-	r.status = fmt.Sprintf("OpenAPI 已刷新：新增 %d / 更新 %d 个接口", stats.Added, stats.Updated)
+	msg := fmt.Sprintf("OpenAPI 已刷新：新增 %d / 更新 %d 个接口", stats.Added, stats.Updated)
+	r.status = msg
+	r.toastMsg = msg
 	r.err = ""
 }
 

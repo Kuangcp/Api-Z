@@ -68,6 +68,9 @@ func TestOpenAPIImportAndRefreshUI(t *testing.T) {
 	}
 	root.refreshOpenAPIAsync(id)
 	tt.Frame()
+	if !tt.HasText("OpenAPI 已刷新：新增") {
+		t.Fatalf("missing refresh toast: %v", tt.Texts())
+	}
 	tree, _ = store.LoadTree()
 	for _, r := range tree.Requests {
 		if r.ID == req.ID && r.URL != "http://local/edited" {
@@ -76,6 +79,35 @@ func TestOpenAPIImportAndRefreshUI(t *testing.T) {
 	}
 	if source, _ := app.CollectionOpenAPIInfo(tree.Collections[0].MetaJSON); source != srv.URL {
 		t.Fatalf("source = %q", source)
+	}
+}
+
+func TestOpenAPIRefreshFailureToast(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, uiOpenAPIFixture)
+	}))
+	paths := app.PathsAt(t.TempDir(), t.TempDir())
+	_ = paths.Ensure()
+	store, _ := app.OpenStore(paths.DBPath)
+	defer store.Close()
+	root := NewRoot(paths, store, app.Tree{}, app.EnvState{Version: 1})
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+	id, _, err := root.importOpenAPIText(uiOpenAPIFixture, srv.URL, "Demo", &app.OpenAPIRoot{Mode: app.OpenAPIRootBaseURL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root.reloadTree()
+	srv.Close()
+
+	root.refreshOpenAPIAsync(id)
+	tt.Frame()
+	if !tt.HasText("OpenAPI 刷新失败:") {
+		t.Fatalf("missing failure toast: %v", tt.Texts())
+	}
+	if root.toastMsg != "" {
+		t.Fatalf("toast not consumed: %q", root.toastMsg)
 	}
 }
 
