@@ -240,8 +240,16 @@ func (ed *Editor) mcpResponseView(c *ui.Context, sess *app.Session, snap app.Ses
 		}).Grow(1)
 	}
 	if ed.mcpMsgEd != nil {
-		selectedMsg := ed.mcpMsgs[ed.mcpMsgSel]
 		ui.SplitVerticalPercent(c, &ed.mcpMsgSplit, list, func() {
+			// The list runs first: clicking the selected row clears the
+			// selection in this same frame, so re-read the state instead of
+			// dereferencing the editor captured before the split.
+			if ed.mcpMsgEd == nil || ed.mcpMsgSel < 0 || ed.mcpMsgSel >= len(ed.mcpMsgs) {
+				ui.Column(c).Fill()
+				return
+			}
+			msgEd := ed.mcpMsgEd
+			selectedMsg := ed.mcpMsgs[ed.mcpMsgSel]
 			ui.Column(c).Fill().BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
 				ui.Row(c).Padding(4, 8).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, "MCP JSON").FontSize(11.5).Bold()
@@ -255,12 +263,12 @@ func (ed *Editor) mcpResponseView(c *ui.Context, sess *app.Session, snap app.Ses
 						}
 					}
 					if ui.Button(c, "复制 JSON").Clicked() {
-						c.WriteClipboard(ed.mcpMsgEd.Buffer.String())
+						c.WriteClipboard(msgEd.Buffer.String())
 						c.Toast("已复制 MCP JSON")
 					}
 				})
-				ed.mcpMsgEd.Font = ed.root.bodyEditorFont()
-				editor.View(c, ed.mcpMsgEd).Grow(1).FillWidth()
+				msgEd.Font = ed.root.bodyEditorFont()
+				editor.View(c, msgEd).Grow(1).FillWidth()
 			})
 		}).Grow(1)
 	} else {
