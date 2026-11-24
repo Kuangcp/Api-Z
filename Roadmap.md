@@ -200,6 +200,8 @@ api-z 使用自己的数据目录与 SQLite（WAL）：
 
 - [x] P5.1a HTTP 闭环：mcp-go 握手/版本协商、catalog 树、原始 JSON-RPC 调用、MCP cURL。
 - [x] P5.1b MCP 协议日志、集合设置编辑、刷新失败丢弃会话。
+- [x] P5.1c 新建 MCP 集合填 Bearer Token（写入集合 Auth）；401 刷新失败提示到「集合设置 → 认证」。
+- [x] P5.1d MCP 绑定下沉到文件夹：catalog 渲染为内存虚拟叶子，不写 Request；MCP 文件夹禁止新增/拖入/拖出。
 - [x] P5.2a inputSchema 参数表单：string/number/integer/boolean/enum/object/array，参数与 JSON 双向同步。
 - [x] P5.2b MCP 响应消息时间线：通知/结果/错误 JSON 查看与 Raw 切换。
 - [x] P5.2c resource templates 与 MRTR `input_required` 摘要展示。

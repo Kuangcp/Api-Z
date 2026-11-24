@@ -111,7 +111,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 ## UI 约定
 
 - 界面文案一律中文；不做 i18n。
-- 颜色一律取 `c.Theme()`；禁止硬编码颜色（数据源/方法色除外，方法色集中在 `methodColor`）。
+- 颜色一律取 `c.Theme()`；禁止硬编码颜色（方法色除外，集中 `methodColor`：MCP 紫、WS 青，按 `Theme().Dark` 取浅/深两档）。
 - 主题跟随系统；不要自行 SetTheme 覆盖桌面偏好。
 - 请求/响应默认左右 `ui.SplitPercent`（`Root.requestPercent`）；请求区在左、响应区在右。
 - Body 用 mygo `ui/editor`；`Multipart` 用 `ui/kv_editor.go` 的 Key/Value 表格，Value 以 `@` 开头表示本地文件，发送走 `app.BuildSpecE` 生成 `Spec.Multipart` 与 boundary，`httpclient` 通过 io.Pipe 流式上传并用 `UploadProgressHandler` 上报进度；cURL 导出用 `Spec.CurlBody` 的 `-F`；Request/HAR 用 `app.MultipartSummary` 展示 part 摘要，不读取文件内容；`无 Body` 时编辑器只读并 `.Disabled(true)`，正文保留但 `buildSpec` 不发送 body（JSON 高亮、行号、查找）。顶部「类型」选择会 upsert/remove Content-Type；JSON 提供格式化按钮。`表单` 用 `ui/kv_editor.go` 的 Key/Value 表格（无启用开关），文本模式存 URL-encoded body，发送前由 `app.NormalizeFormBody` 统一编码，避免把未编码值直接发出。Params 表格直接解析/写回 `ed.URL` 的 query（`app.ParseURLQuery` / `app.SetURLQuery`），地址栏始终保留完整 URL；禁用行只写入 `params_text`，发送时忽略。Headers 仍用文本/表格双模式：表格行带启用开关、增删与 `! ` 禁用语义，文本仍是唯一持久化格式。
@@ -132,7 +132,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - 图标用 Lucide 描线，集中放在 `ui/icons.go`，通过 `iconButton` / `iconButtonPlain` / `iconMenuButton` 使用；图标按钮必须有 `Label`（读屏）和 `Tooltip`，禁止手写零散 SVG。
 - 应用图标源文件 `assets/icon.svg`，`tools/genicon.sh` 用 rsvg-convert 生成 `icon-128/256/512.png`；`main.go` 嵌入 256 图标。不要手改 PNG。
 - OpenAPI 解析/合并/导出走 `app/openapi.go` + `app/openapi_store.go` + `app/openapi_export.go`：tag→folder、确定性 ID、`METHOD normalizePath` syncKey。刷新只 upsert，不删除；保留本地 URL/Headers/Params/Body/Auth，只更新 name/method/meta/folder/sort。导出生成 OpenAPI 3.1，保留方法/路径/query/header/body/auth，生成重复 path+method 时用后缀避免覆盖。导入时把 JSON requestBody schema 解析进 `meta_json.openapi.bodySchema/bodyContentType`，Body 区可切换 schema 表单；表单字段修改后写回正文。响应 schema 存 `openapi.responseSchema/responseContentType`，响应完成后由 `app.ValidateJSONSchema` 校验类型/必填/数组项/额外字段，结果进入断言页、CLI 与 JUnit。文件夹 ID 不得跨集合复用。
-- MCP 固定使用 `github.com/mark3labs/mcp-go` v1.6.0（协议/版本协商/session/catalog/stdio 交给库）；`mcp/session.go` 是边界适配，mcp-go 类型不得进入 SQLite/UI。集合 meta 的 `mcp` 存 endpoint/transport/protocol/resolvedVersion；请求 meta 的 `mcp` 存 kind/syncKey/method/name/uri/schema。catalog 走 `app.MergeMCPCatalog`，保留本地 body/headers/auth；MCP 请求 `method=MCP`，body 是完整 JSON-RPC 模板，发送走 `app.BuildMCPRequestSpec` 注入协议/会话头与 `_meta`，不能走普通 `method=MCP` 的 HTTP 请求；除 MCP 目录生成请求外，也允许手动 Request 填 endpoint/Headers/Body 并设为 MCP，mcp 会话按 request id 缓存。原始调用复用 `Session`/HAR；协议日志由 mcp-go transport 包装器采集，原始调用另记 send 帧；集合设置可改 endpoint/协议并重建会话；tools/prompts 使用 inputSchema 参数表单并与 JSON body 双向同步；MCP 响应默认走 `ui/mcp_response.go` 消息时间线（SSE 增量事件/非 SSE 完成后解析；`input_required` 标为“输入”并可编辑 inputResponses/requestState 重试），可切 Raw；resource templates 与 resources 共用 Resources 文件夹；stdio 暂不启动进程。
+- MCP 客户端固定使用 `github.com/mark3labs/mcp-go` v1.6.0（协议/版本协商/session/catalog 交给库）；`mcp/session.go` 是边界适配，mcp-go 类型不得进入 SQLite/UI。**MCP 绑定在文件夹**：folder meta 的 `mcp` 存 endpoint/transport/protocol/resolvedVersion/serverInfo/capabilities/refreshedAt，集合 meta 不再存 `mcp`。创建集合内的 MCP 文件夹可填 Bearer 令牌，写进 folder Auth（`app.MergeAuth`）；刷新 401 时提示到「文件夹设置 → 认证」。catalog 只存 `Root.mcpCatalogs[folderID]`（内存），不生成 requests/folders 记录；树用 `rowMCPItem` 渲染虚拟叶子（id 由 folder+syncKey 哈希），点击打开 `Editor.Virtual`（`Save`/`saveEditor`/MRU/session.json 全部跳过），发送仍走 `app.BuildMCPRequestSpec` 注入协议/会话头与 `_meta`，HAR/exchanges 按虚拟 id 记录。MCP 文件夹禁止新增请求、解析 cURL、拖入或作为移动目标；叶子不可拖拽/重命名/删除；删除/解绑文件夹时 `pruneMCPState`/`forgetMCPFolder` 清目录与会话。手动 Request 仍可设 `method=MCP` + endpoint + JSON-RPC body（空 body 报“请求体为空”并给出示例）。
 - 请求树滚轮在 `treeWheelScroll` 中按 4 行走（Precise 触控板保留原生像素滚动）；`visibleRows` 必须走 `rowsSignature` 缓存，禁止每帧全量扫描所有 Request/重新排序；修改内存中的请求字段（如方法）后调用 `invalidateTreeRows`。请求名方法列固定 4 字符宽。
 - 树/列表选中、hover、空态要有明确视觉；破坏性操作必须二次确认（`ui/tree_actions.go` 的删除弹窗）。
 - 窗口为无边框自绘标题栏（`Root.titleBar`，38 DIP）：左侧应用图标 + Api-Z，右侧环境级联菜单/设置与窗口按钮；整条 `DragWindow`。窗口底色用 `WindowBackgroundColor(themePrefs)`，圆角用 `WindowCornerRadius`。
@@ -143,6 +143,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - 请求保存不要 `reloadTree()`：`app.Store.SaveRequestVersion` 返回 `updated_at`，`Root.refreshRequestRow` 原地更新树行并失效 rows cache。只有增删/移动/导入/同步/刷新等结构变化才全量 reload。
 - `reloadTree()` 会 `reconcileEditors()`：干净、无活动流的标签按 `updated_at` 从 DB 重载；Dirty 或正在运行的请求保留内存。
 - 集合/文件夹设置走 `ui/node_settings.go` + `Store.UpdateNodeMeta`：Auth 用 `app.MergeAuth`，OpenAPI 绑定用 `app.SetCollectionOpenAPI`（保留 auth/color 等其它 meta）；设置弹窗不要直接改数据库。
+- 集合/文件夹 Auth 的密文字段统一用 `(*Root).authFieldInput`（眼睛 + 复制图标），不要各写一套；文件夹 meta 的 `description` 由设置「说明」页写入（`app.SetFolderDescription`），树中文件夹行通过 `Tooltip` 展示，别渲染成额外行。
 - 左侧集合 Tab 由 `ui/collection_tabs.go` 管理：`Root.activeCollection` / `colMRU`，树只渲染当前集合；Tab 放不下时保留最近使用项，其余进「更多集合」下拉。新增集合/导入/OpenAPI 刷新/打开其他集合的请求后必须调用 `activateCollection`。
 - 切换编辑器 Tab（点击/Ctrl+Tab/关闭后激活相邻 Tab）前先保存当前 Editor，并调用 `Root.focusRequest`：切集合、选中 Request、展开并滚动树。
 - 多标签最近切换用 `Root.mru`：`Ctrl+Tab` 打开最近请求浮窗（最多 20 个），连续 Ctrl+Tab/Shift+Ctrl+Tab 移动选择，松开 Ctrl、Enter/点击打开；`recentOverlay` 与全局搜索复用 `requestResultRow`；全局搜索用 `Ctrl+K`，匹配请求名/URL/方法/Params/Body；空查询显示 `Root.mru` 中的最近请求，队列上限 50、持久化到 `<config>/recent.json`，打开/发送请求都会 `touchMRU`；从搜索结果打开请求后必须调用 `revealRequestInTree`。

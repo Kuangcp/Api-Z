@@ -20,16 +20,19 @@ const (
 	rowCollection = iota
 	rowFolder
 	rowRequest
+	rowMCPItem
 )
 
 type treeRow struct {
-	kind   int
-	depth  int
-	id     string
-	name   string
-	method string
-	url    string
-	open   bool
+	kind    int
+	depth   int
+	id      string
+	name    string
+	method  string
+	url     string
+	open    bool
+	mcpItem app.MCPItem
+	folder  string
 }
 
 type dialogKind int
@@ -122,6 +125,8 @@ type Root struct {
 	nodeSettingsMCP         bool
 	nodeSettingsMCPEndpoint string
 	nodeSettingsMCPProtocol string
+	nodeSettingsDesc        string
+	nodeSettingsShown       map[string]bool
 	appIcon                 ui.ImageSource
 
 	themePrefs   app.ThemePrefs
@@ -183,9 +188,13 @@ type Root struct {
 	openAPIErr    string
 
 	mcpService       *app.MCPService
+	mcpCatalogs      map[string]app.MCPCatalog
+	mcpRev           int
 	mcpOpen          bool
 	mcpName          string
 	mcpURL           string
+	mcpToken         string
+	mcpTokenShown    bool
 	mcpProtocol      string
 	mcpBusy          bool
 	mcpErr           string
@@ -237,6 +246,7 @@ func NewRoot(paths app.Paths, store *app.Store, tree app.Tree, env app.EnvState)
 		syncPath:         app.SyncPrefsPath(paths.ConfigDir),
 		requestPrefsPath: app.RequestPrefsPath(paths.ConfigDir),
 		mcpService:       app.NewMCPService(),
+		mcpCatalogs:      map[string]app.MCPCatalog{},
 	}
 	r.client.RestoreCookies(app.LoadCookies(r.cookiePath))
 	r.reloadSnippets()
@@ -407,7 +417,7 @@ func (r *Root) sidebar(c *ui.Context) {
 				if m.Item("HAR 文件…").Chosen() {
 					r.importHARDialog()
 				}
-				if m.Item("MCP Server…").Chosen() {
+				if m.Item("MCP 文件夹…").Chosen() {
 					r.openMCPDialog()
 				}
 				if m.Item("cURL…").Chosen() {
@@ -466,7 +476,7 @@ func (r *Root) treeRow(c *ui.Context, row treeRow) {
 		return e
 	}
 	indent := 4 + float32(row.depth)*14
-	if row.kind == rowRequest {
+	if row.kind == rowRequest || row.kind == rowMCPItem {
 		indent += 6
 	}
 	btn := ui.ButtonBase(c).Label(rowLabel(row)).Justify(ui.Start).
@@ -503,6 +513,13 @@ func (r *Root) treeRow(c *ui.Context, row treeRow) {
 			ui.Icon(c, folder).FontSize(14).TextColor(t.TextMuted)
 			ui.Box(c).Width(5)
 			text(row.name, r.treeTextSize(12.5)).SingleLine().Grow(1)
+			if f, ok := r.folderByID(strings.TrimPrefix(row.id, "f:")); ok {
+				if cat, bound := r.mcpCatalogs[f.ID]; bound {
+					text(fmt.Sprintf("MCP %d", len(cat.Items)), 9.5).TextColor(methodColor(c, "MCP"))
+				} else if _, bound := app.FolderMCPInfo(f.MetaJSON); bound {
+					text("MCP", 9.5).TextColor(methodColor(c, "MCP"))
+				}
+			}
 		case rowRequest:
 			if r.requestRunning(row.id) {
 				ui.Spinner(c).FontSize(11).Label("请求中")
@@ -513,8 +530,26 @@ func (r *Root) treeRow(c *ui.Context, row treeRow) {
 				TextColor(methodColor(c, row.method)).Width(r.treeMethodWidth()).SingleLine()
 			ui.Box(c).Width(3)
 			text(row.name, r.treeTextSize(12.5)).SingleLine().Grow(1)
+		case rowMCPItem:
+			if r.requestRunning(row.id) {
+				ui.Spinner(c).FontSize(11).Label("请求中")
+			} else {
+				ui.Text(c, " ").FontSize(10)
+			}
+			text("MCP", r.treeMethodSize()).Bold().
+				TextColor(methodColor(c, "MCP")).Width(r.treeMethodWidth()).SingleLine()
+			ui.Box(c).Width(3)
+			text(row.name, r.treeTextSize(12.5)).SingleLine().Grow(1)
+			text(mcpItemKindLabel(row.mcpItem.Kind), 10).TextColor(t.TextMuted)
 		}
 	})
+	if row.kind == rowFolder {
+		if f, ok := r.folderByID(strings.TrimPrefix(row.id, "f:")); ok {
+			if desc := app.FolderDescription(f.MetaJSON); desc != "" {
+				btn.Tooltip(desc)
+			}
+		}
+	}
 	if btn.Clicked() {
 		r.selected = row.id
 		switch row.kind {
@@ -524,6 +559,8 @@ func (r *Root) treeRow(c *ui.Context, row treeRow) {
 			r.expanded[row.id] = !r.expanded[row.id]
 		case rowRequest:
 			r.openRequest(row.id)
+		case rowMCPItem:
+			r.openMCPItem(row.folder, row.mcpItem)
 		}
 	}
 	if row.kind == rowRequest && btn.DoubleClicked() {
@@ -532,9 +569,11 @@ func (r *Root) treeRow(c *ui.Context, row treeRow) {
 	btn.ContextMenu(func(m *ui.Menu) {
 		r.treeContextMenu(c, m, row)
 	})
-	kind, id := r.nodeIdentity(row)
-	attachTreeDrag(btn, kind, id)
-	r.attachTreeDrop(c, btn, row)
+	if row.kind != rowMCPItem {
+		kind, id := r.nodeIdentity(row)
+		attachTreeDrag(btn, kind, id)
+		r.attachTreeDrop(c, btn, row)
+	}
 }
 
 // methodLabel keeps the method column compact: at most four characters.
@@ -547,19 +586,32 @@ func methodLabel(method string) string {
 }
 
 func rowLabel(row treeRow) string {
-	if row.kind == rowRequest {
+	switch row.kind {
+	case rowRequest, rowMCPItem:
 		return row.method + " " + row.name
+	default:
+		return row.name
 	}
-	return row.name
 }
 
+// methodColor keeps protocol identities stable across themes: MCP is purple
+// and WS cyan, everywhere a method is rendered (editor, tree, tabs, search,
+// response Request view).
 func methodColor(c *ui.Context, method string) ui.Color {
 	t := c.Theme()
 	switch strings.ToUpper(method) {
 	case "GET":
 		return t.Success
 	case "WS":
-		return t.Accent
+		if t.Dark {
+			return ui.Hex("#22d3ee")
+		}
+		return ui.Hex("#0891b2")
+	case "MCP":
+		if t.Dark {
+			return ui.Hex("#a78bfa")
+		}
+		return ui.Hex("#7c3aed")
 	case "POST":
 		return t.Accent
 	case "PUT", "PATCH":
@@ -598,6 +650,8 @@ func (r *Root) rowsSignature(search string) string {
 	b.WriteString(r.activeCollection)
 	b.WriteByte('|')
 	b.WriteString(search)
+	b.WriteByte('|')
+	b.WriteString(fmt.Sprint(r.mcpRev))
 	b.WriteByte('|')
 	for _, c := range r.tree.Collections {
 		if r.expanded["c:"+c.ID] {
@@ -671,6 +725,18 @@ func (r *Root) folderRows(collectionID string, f app.Folder, depth int, search s
 				matched = true
 			}
 		}
+		if cat, ok := r.mcpCatalogs[f.ID]; ok {
+			for _, item := range cat.Items {
+				if !matches(search, item.DisplayName(), item.Description+" "+item.Identity) {
+					continue
+				}
+				matched = true
+				rows = append(rows, treeRow{
+					kind: rowMCPItem, depth: depth + 1, id: mcpVirtualRequestID(f.ID, item),
+					name: item.DisplayName(), method: "MCP", folder: f.ID, mcpItem: item,
+				})
+			}
+		}
 		for _, req := range r.requestsIn(collectionID, f.ID) {
 			if !matches(search, req.Name, req.URL+" "+req.Method) {
 				continue
@@ -720,6 +786,8 @@ func (r *Root) reloadTree() {
 	r.tree = tree
 	r.invalidateTreeRows()
 	r.ensureActiveCollection()
+	r.pruneMCPState()
+	r.pruneVirtualTabs()
 	r.reconcileEditors()
 }
 
@@ -747,7 +815,7 @@ func (r *Root) refreshRequestRow(ed *Editor) {
 // state; the next explicit save wins for local edits.
 func (r *Root) reconcileEditors() {
 	for _, ed := range r.tabs {
-		if ed.Dirty || editorHasActiveStream(ed) {
+		if ed.Virtual || ed.Dirty || editorHasActiveStream(ed) {
 			continue
 		}
 		req, ok := r.tree.Request(ed.ID)
@@ -776,6 +844,10 @@ func editorHasActiveStream(ed *Editor) bool {
 }
 
 func (r *Root) openRequest(id string) {
+	if folderID, item, ok := r.mcpItemForID(id); ok {
+		r.openMCPItem(folderID, item)
+		return
+	}
 	if cur := r.activeEditor(); cur != nil && cur.ID != id {
 		r.saveEditor(cur)
 	}
@@ -842,6 +914,12 @@ func (r *Root) treeWheelScroll(ev ui.InputEvent, count int) bool {
 }
 
 func (r *Root) focusRequest(id string) {
+	for _, ed := range r.tabs {
+		if ed.Virtual && ed.ID == id {
+			r.revealMCPItem(ed.FolderID, ed.ID)
+			return
+		}
+	}
 	req, ok := r.tree.Request(id)
 	if !ok {
 		return
@@ -893,7 +971,7 @@ func (r *Root) rememberActiveRequest() {
 		return
 	}
 	id := ""
-	if r.active >= 0 && r.active < len(r.tabs) {
+	if r.active >= 0 && r.active < len(r.tabs) && !r.tabs[r.active].Virtual {
 		id = r.tabs[r.active].ID
 	}
 	_ = app.SaveSessionPrefs(r.sessionPath, app.SessionPrefs{LastRequest: id})
@@ -943,7 +1021,7 @@ func (r *Root) tabBar(c *ui.Context) {
 		for i, ed := range r.tabs {
 			i, ed := i, ed
 			label := ed.Method + " " + ed.Name
-			if ed.Dirty {
+			if ed.Dirty && !ed.Virtual {
 				label = "● " + label
 			}
 			btn := ui.ButtonBase(c).Label(label).Padding(3, 10).Radius(5)
@@ -963,14 +1041,16 @@ func (r *Root) tabBar(c *ui.Context) {
 				}
 				r.active = i
 				r.focusRequest(ed.ID)
-				r.touchMRU(ed.ID)
+				if !ed.Virtual {
+					r.touchMRU(ed.ID)
+				}
 				r.rememberActiveRequest()
 			}
 			btn.ContextMenu(func(m *ui.Menu) {
 				if m.Item("关闭").Chosen() {
 					r.closeTabAt(i)
 				}
-				if m.Item("保存").Chosen() {
+				if !ed.Virtual && m.Item("保存").Chosen() {
 					r.saveEditor(ed)
 				}
 			})
@@ -981,7 +1061,7 @@ func (r *Root) tabBar(c *ui.Context) {
 }
 
 func (r *Root) saveEditor(ed *Editor) {
-	if ed == nil || !ed.Dirty {
+	if ed == nil || ed.Virtual || !ed.Dirty {
 		return
 	}
 	if err := ed.Save(); err != nil {

@@ -1,12 +1,10 @@
 package app
 
 import (
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"strings"
 	"sync/atomic"
-	"time"
 
 	mcpsdk "github.com/mark3labs/mcp-go/mcp"
 
@@ -35,13 +33,7 @@ type MCPRequestConfig struct {
 	Mode      string          `json:"mode,omitempty"`
 }
 
-type MCPMergeStats struct {
-	Folders int
-	Added   int
-	Updated int
-}
-
-func CollectionMCPInfo(metaJSON string) (MCPServerConfig, bool) {
+func FolderMCPInfo(metaJSON string) (MCPServerConfig, bool) {
 	var meta struct {
 		MCP MCPServerConfig `json:"mcp"`
 	}
@@ -54,7 +46,7 @@ func CollectionMCPInfo(metaJSON string) (MCPServerConfig, bool) {
 	return meta.MCP, true
 }
 
-func SetCollectionMCP(metaJSON string, cfg MCPServerConfig) string {
+func SetFolderMCP(metaJSON string, cfg MCPServerConfig) string {
 	meta := map[string]json.RawMessage{}
 	_ = json.Unmarshal([]byte(strings.TrimSpace(metaJSON)), &meta)
 	if meta == nil {
@@ -98,18 +90,81 @@ func mcpRequestMeta(metaJSON string, cfg MCPRequestConfig) string {
 	return string(out)
 }
 
-func DefaultMCPBody(item mcp.Item) string {
+// MCPItem kinds mirror mcp-go's catalog kinds, re-exported so the UI layer
+// does not import the protocol package.
+const (
+	MCPKindTool             = "tool"
+	MCPKindResource         = "resource"
+	MCPKindResourceTemplate = "resource_template"
+	MCPKindPrompt           = "prompt"
+)
+
+// MCPItem is one catalog entry. Catalog entries are never persisted as
+// requests: they live in memory and render as virtual leaves under the folder
+// that owns the MCP binding.
+type MCPItem struct {
+	Kind        string
+	Identity    string
+	Name        string
+	Title       string
+	Description string
+	URI         string
+	MIMEType    string
+	Schema      json.RawMessage
+	Arguments   []mcp.PromptArg
+}
+
+// MCPCatalog is the in-memory view of one server's catalog.
+type MCPCatalog struct {
+	Items           []MCPItem
+	ProtocolVersion string
+	ServerInfo      mcp.ServerInfo
+	Capabilities    json.RawMessage
+}
+
+func newMCPItem(item mcp.Item) MCPItem {
+	return MCPItem{
+		Kind: string(item.Kind), Identity: item.Identity, Name: item.Name, Title: item.Title,
+		Description: item.Description, URI: item.URI, MIMEType: item.MIMEType,
+		Schema: item.Schema, Arguments: item.Arguments,
+	}
+}
+
+func (it MCPItem) DisplayName() string {
+	if strings.TrimSpace(it.Name) != "" {
+		return it.Name
+	}
+	if it.URI != "" {
+		return it.URI
+	}
+	return it.Identity
+}
+
+func (it MCPItem) SyncKey() string { return it.Kind + ":" + it.Identity }
+
+func (it MCPItem) Method() string { return mcpMethodForKind(it.Kind) }
+
+func (it MCPItem) RequestConfig() MCPRequestConfig {
+	cfg := MCPRequestConfig{
+		Kind: it.Kind, SyncKey: it.SyncKey(), Method: it.Method(),
+		Name: it.DisplayName(), URI: it.URI, Schema: it.Schema,
+		Arguments: it.Arguments, Mode: "json",
+	}
+	return cfg
+}
+
+func (it MCPItem) DefaultBody() string {
 	var doc map[string]any
-	switch item.Kind {
-	case mcp.KindTool:
+	switch it.Kind {
+	case MCPKindTool:
 		doc = map[string]any{"jsonrpc": "2.0", "method": "tools/call",
-			"params": map[string]any{"name": item.Identity, "arguments": map[string]any{}}}
-	case mcp.KindResource, mcp.KindResourceTemplate:
+			"params": map[string]any{"name": it.Identity, "arguments": map[string]any{}}}
+	case MCPKindResource, MCPKindResourceTemplate:
 		doc = map[string]any{"jsonrpc": "2.0", "method": "resources/read",
-			"params": map[string]any{"uri": item.URI}}
-	case mcp.KindPrompt:
+			"params": map[string]any{"uri": it.URI}}
+	case MCPKindPrompt:
 		doc = map[string]any{"jsonrpc": "2.0", "method": "prompts/get",
-			"params": map[string]any{"name": item.Identity, "arguments": map[string]any{}}}
+			"params": map[string]any{"name": it.Identity, "arguments": map[string]any{}}}
 	default:
 		return "{}"
 	}
@@ -117,173 +172,21 @@ func DefaultMCPBody(item mcp.Item) string {
 	return string(b)
 }
 
-func mcpRequestConfig(item mcp.Item) MCPRequestConfig {
-	cfg := MCPRequestConfig{
-		Kind: string(item.Kind), SyncKey: string(item.Kind) + ":" + item.Identity,
-		Method: mcpMethodForKind(item.Kind), Name: item.Name, URI: item.URI,
-		Schema: item.Schema, Arguments: item.Arguments, Mode: "json",
-	}
-	if cfg.Name == "" {
-		cfg.Name = item.Identity
-	}
-	return cfg
-}
-
-func mcpMethodForKind(kind mcp.Kind) string {
+func mcpMethodForKind(kind string) string {
 	switch kind {
-	case mcp.KindResource, mcp.KindResourceTemplate:
+	case MCPKindResource, MCPKindResourceTemplate:
 		return "resources/read"
-	case mcp.KindPrompt:
+	case MCPKindPrompt:
 		return "prompts/get"
 	default:
 		return "tools/call"
 	}
 }
 
-func mcpFolderKind(kind mcp.Kind) mcp.Kind {
-	if kind == mcp.KindResourceTemplate {
-		return mcp.KindResource
-	}
-	return kind
-}
-
-func mcpFolderName(kind mcp.Kind) string {
-	switch kind {
-	case mcp.KindResource, mcp.KindResourceTemplate:
-		return "Resources"
-	case mcp.KindPrompt:
-		return "Prompts"
-	default:
-		return "Tools"
-	}
-}
-
-func mcpRequestKindOrder(kind mcp.Kind) int {
-	switch kind {
-	case mcp.KindTool:
-		return 0
-	case mcp.KindResource, mcp.KindResourceTemplate:
-		return 1
-	case mcp.KindPrompt:
-		return 2
-	default:
-		return 3
-	}
-}
-
-// MergeMCPCatalog upserts Tools/Resources/Prompts folders and catalog requests.
-// Existing requests keep their local body, headers and auth; names, schema and
-// placement are refreshed. Removed catalog entries are left in place.
-func (s *Store) MergeMCPCatalog(collectionID string, server MCPServerConfig, cat mcp.Catalog) (MCPMergeStats, error) {
-	var stats MCPMergeStats
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
-	if err != nil {
-		return stats, err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	var oldMeta string
-	if err := tx.QueryRow(`SELECT meta_json FROM collections WHERE id = ?`, collectionID).Scan(&oldMeta); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return stats, errors.New("集合不存在")
-		}
-		return stats, err
-	}
-	server.RefreshedAt = time.Now().UnixMilli()
-	server.ResolvedVersion = cat.ProtocolVersion
-	server.ServerInfo = cat.ServerInfo
-	server.Capabilities = cat.Capabilities
-	if server.Transport == "" {
-		server.Transport = "http"
-	}
-	if _, err := tx.Exec(`UPDATE collections SET meta_json = ?, updated_at = ? WHERE id = ?`,
-		SetCollectionMCP(oldMeta, server), time.Now().UnixMilli(), collectionID); err != nil {
-		return stats, err
-	}
-
-	folderIDs := map[mcp.Kind]string{}
-	for _, kind := range []mcp.Kind{mcp.KindTool, mcp.KindResource, mcp.KindPrompt} {
-		folderID := openAPIDeterministicID("mcp:" + collectionID + ":folder:" + string(kind))
-		folderName := mcpFolderName(kind)
-		meta := marshalMeta(map[string]any{"mcp": map[string]any{"kind": "folder", "name": folderName}})
-		var owner string
-		err := tx.QueryRow(`SELECT collection_id FROM folders WHERE id = ?`, folderID).Scan(&owner)
-		switch {
-		case err == nil && owner == collectionID:
-			if _, err := tx.Exec(`UPDATE folders SET name = ?, updated_at = ?, meta_json = ? WHERE id = ?`,
-				folderName, time.Now().UnixMilli(), meta, folderID); err != nil {
-				return stats, err
-			}
-		case err == nil:
-			folderID = newID()
-			if _, err := tx.Exec(`INSERT INTO folders(id, collection_id, parent_folder_id, name, sort_order,
-				created_at, updated_at, meta_json) VALUES(?, ?, NULL, ?, ?, ?, ?, ?)`,
-				folderID, collectionID, folderName, mcpRequestKindOrder(kind), time.Now().UnixMilli(), time.Now().UnixMilli(), meta); err != nil {
-				return stats, err
-			}
-		case errors.Is(err, sql.ErrNoRows):
-			if _, err := tx.Exec(`INSERT INTO folders(id, collection_id, parent_folder_id, name, sort_order,
-				created_at, updated_at, meta_json) VALUES(?, ?, NULL, ?, ?, ?, ?, ?)`,
-				folderID, collectionID, folderName, mcpRequestKindOrder(kind), time.Now().UnixMilli(), time.Now().UnixMilli(), meta); err != nil {
-				return stats, err
-			}
-		default:
-			return stats, err
-		}
-		folderIDs[kind] = folderID
-		stats.Folders++
-	}
-
-	sortByKind := map[mcp.Kind]int{}
-	for _, item := range cat.Items {
-		cfg := mcpRequestConfig(item)
-		reqID := openAPIDeterministicID("mcp:" + collectionID + ":request:" + cfg.SyncKey)
-		var owner, oldMetaJSON, oldBody, oldHeaders string
-		err := tx.QueryRow(`SELECT collection_id, meta_json, body_text, headers_text FROM requests WHERE id = ?`, reqID).
-			Scan(&owner, &oldMetaJSON, &oldBody, &oldHeaders)
-		if err == nil && owner == collectionID {
-			meta := mcpRequestMeta(oldMetaJSON, cfg)
-			if _, err := tx.Exec(`UPDATE requests SET folder_id = ?, name = ?, method = 'MCP', url = ?,
-				sort_order = ?, updated_at = ?, meta_json = ? WHERE id = ?`,
-				folderIDs[mcpFolderKind(item.Kind)], cfg.Name, server.Endpoint, sortByKind[item.Kind], time.Now().UnixMilli(), meta, reqID); err != nil {
-				return stats, err
-			}
-			stats.Updated++
-		} else {
-			if err == nil && owner != collectionID {
-				reqID = newID()
-			} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
-				return stats, err
-			}
-			body, headers := "", ""
-			if owner == collectionID {
-				body, headers = oldBody, oldHeaders
-			}
-			if strings.TrimSpace(body) == "" {
-				body = DefaultMCPBody(item)
-			}
-			if strings.TrimSpace(headers) == "" {
-				headers = "Accept: application/json, text/event-stream\nContent-Type: application/json"
-			}
-			meta := mcpRequestMeta("", cfg)
-			now := time.Now().UnixMilli()
-			if _, err := tx.Exec(`INSERT INTO requests(id, collection_id, folder_id, name, method, url,
-				headers_text, params_text, body_text, sort_order, created_at, updated_at, meta_json)
-				VALUES(?, ?, ?, ?, 'MCP', ?, ?, '', ?, ?, ?, ?, ?)`,
-				reqID, collectionID, folderIDs[mcpFolderKind(item.Kind)], cfg.Name, server.Endpoint,
-				headers, body, sortByKind[item.Kind], now, now, meta); err != nil {
-				return stats, err
-			}
-			stats.Added++
-		}
-		sortByKind[item.Kind]++
-	}
-	if err := tx.Commit(); err != nil {
-		return stats, err
-	}
-	return stats, nil
+// MCPRequestMetaJSON stamps the MCP request metadata the editor uses for the
+// parameter form and kind labels.
+func MCPRequestMetaJSON(cfg MCPRequestConfig) string {
+	return mcpRequestMeta("", cfg)
 }
 
 var mcpCallID atomic.Int64
@@ -319,8 +222,13 @@ func BuildMCPRequestSpec(endpoint, protocolVersion, sessionID, bodyText, headers
 }
 
 func prepareMCPBody(body, fallbackMethod, protocolVersion string) (string, string, json.RawMessage, error) {
+	trimmed := strings.TrimSpace(body)
+	if trimmed == "" {
+		return "", "", nil, errors.New("MCP 请求体为空：请在 Body 填写 JSON-RPC（如 {\"jsonrpc\":\"2.0\",\"method\":\"tools/list\"}），" +
+			"或右键集合 → 刷新 MCP 目录自动生成请求")
+	}
 	var doc map[string]any
-	if err := json.Unmarshal([]byte(strings.TrimSpace(body)), &doc); err != nil {
+	if err := json.Unmarshal([]byte(trimmed), &doc); err != nil {
 		return "", "", nil, errors.New("MCP 请求体不是合法 JSON: " + err.Error())
 	}
 	if doc == nil {
@@ -394,4 +302,34 @@ func setMCPHeader(headers, name, value string) string {
 		lines = append(lines, name+": "+value)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// FolderDescription is the free-form note shown when hovering the folder in
+// the request tree. It is independent of any MCP binding.
+func FolderDescription(metaJSON string) string {
+	var meta struct {
+		Description string `json:"description"`
+	}
+	_ = json.Unmarshal([]byte(strings.TrimSpace(metaJSON)), &meta)
+	return meta.Description
+}
+
+func SetFolderDescription(metaJSON, description string) string {
+	meta := map[string]json.RawMessage{}
+	_ = json.Unmarshal([]byte(strings.TrimSpace(metaJSON)), &meta)
+	if meta == nil {
+		meta = map[string]json.RawMessage{}
+	}
+	description = strings.TrimSpace(description)
+	if description == "" {
+		delete(meta, "description")
+	} else {
+		raw, _ := json.Marshal(description)
+		meta["description"] = raw
+	}
+	out, err := json.Marshal(meta)
+	if err != nil {
+		return metaJSON
+	}
+	return string(out)
 }

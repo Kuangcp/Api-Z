@@ -15,6 +15,9 @@ const (
 	NodeCollection = "collection"
 	NodeFolder     = "folder"
 	NodeRequest    = "request"
+	// NodeMCPItem marks a memory-only catalog leaf in the tree; it is never
+	// stored in SQLite.
+	NodeMCPItem = "mcp_item"
 )
 
 func (s *Store) CreateFolder(collectionID, parentID, name string) (string, error) {

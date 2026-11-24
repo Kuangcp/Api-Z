@@ -56,6 +56,15 @@ func (t Tree) Collection(id string) (Collection, bool) {
 	return Collection{}, false
 }
 
+func (t Tree) Folder(id string) (Folder, bool) {
+	for _, f := range t.Folders {
+		if f.ID == id {
+			return f, true
+		}
+	}
+	return Folder{}, false
+}
+
 func (t Tree) Request(id string) (Request, bool) {
 	for _, r := range t.Requests {
 		if r.ID == id {
@@ -338,4 +347,49 @@ func (s EnvState) Clean() EnvState {
 		out.ActiveEnvironmentID = out.Environments[0].ID
 	}
 	return out
+}
+
+// EffectiveFolderAuth resolves folder -> parents -> collection for nodes that
+// are not requests, such as an MCP folder binding.
+func (t Tree) EffectiveFolderAuth(folderID string) Auth {
+	var folder Folder
+	found := false
+	for _, f := range t.Folders {
+		if f.ID == folderID {
+			folder, found = f, true
+			break
+		}
+	}
+	if !found {
+		return Auth{Type: "noauth"}
+	}
+	if a := ParseAuth(folder.MetaJSON); a.Type != "inherit" {
+		return a
+	}
+	for parent := folder.ParentID; parent != ""; {
+		found := false
+		for _, f := range t.Folders {
+			if f.ID != parent {
+				continue
+			}
+			found = true
+			if a := ParseAuth(f.MetaJSON); a.Type != "inherit" {
+				return a
+			}
+			parent = f.ParentID
+			break
+		}
+		if !found {
+			break
+		}
+	}
+	for _, c := range t.Collections {
+		if c.ID == folder.CollectionID {
+			if a := ParseAuth(c.MetaJSON); a.Type != "inherit" {
+				return a
+			}
+			break
+		}
+	}
+	return Auth{Type: "noauth"}
 }

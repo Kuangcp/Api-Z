@@ -32,6 +32,11 @@ type Editor struct {
 	Auth         app.Auth
 	authVisible  map[string]bool
 
+	// Virtual marks a catalog leaf opened from an MCP folder. It is never
+	// written back to SQLite; the folder binding owns the configuration.
+	Virtual bool
+	McpItem app.MCPItem
+
 	Dirty  bool
 	ReqTab int
 
@@ -320,6 +325,9 @@ func (ed *Editor) reloadRequest(req app.Request) {
 }
 
 func (ed *Editor) Save() error {
+	if ed.Virtual {
+		return nil
+	}
 	req, gen := ed.snapshotRequest()
 	if err := ed.writeSnapshot(req, gen); err != nil {
 		return err
@@ -331,7 +339,7 @@ func (ed *Editor) Save() error {
 
 // saveNow writes pending edits synchronously for explicit save points.
 func (ed *Editor) saveNow() error {
-	if !ed.Dirty {
+	if ed.Virtual || !ed.Dirty {
 		return nil
 	}
 	req, gen := ed.snapshotRequest()

@@ -40,34 +40,53 @@ func (r *Root) treeContextMenu(c *ui.Context, m *ui.Menu, row treeRow) {
 					r.refreshOpenAPIAsync(id)
 				}
 			}
-			if _, ok := app.CollectionMCPInfo(col.MetaJSON); ok {
-				if m.Item("刷新 MCP 目录").Chosen() {
-					r.refreshMCPAsync(id)
-				}
-				if m.Item("MCP 协议日志").Chosen() {
-					r.openMCPLog(id)
-				}
-			}
 		}
 		m.Separator()
 	case app.NodeFolder:
 		folder, _ := r.folderByID(id)
-		if m.Item("新建子文件夹").Chosen() {
-			r.createFolder(folder.CollectionID, folder.ID)
+		_, mcpBound := app.FolderMCPInfo(folder.MetaJSON)
+		if !mcpBound {
+			if m.Item("新建子文件夹").Chosen() {
+				r.createFolder(folder.CollectionID, folder.ID)
+			}
+			if m.Item("新建请求").Chosen() {
+				r.createRequest(folder.CollectionID, folder.ID)
+			}
+			if m.Item("解析 cURL").Chosen() {
+				r.importCurlAt(c, app.NodeFolder, id)
+			}
 		}
-		if m.Item("新建请求").Chosen() {
-			r.createRequest(folder.CollectionID, folder.ID)
+		if mcpBound {
+			if m.Item("刷新 MCP 目录").Chosen() {
+				r.refreshMCPFolderAsync(id)
+			}
+			if m.Item("MCP 协议日志").Chosen() {
+				r.openMCPLog(mcpFolderKey(id))
+			}
 		}
 		if m.Item("移动到文件夹…").Chosen() {
 			r.beginMove(app.NodeFolder, id, folder.Name)
-		}
-		if m.Item("解析 cURL").Chosen() {
-			r.importCurlAt(c, app.NodeFolder, id)
 		}
 		if m.Item("设置…").Chosen() {
 			r.openNodeSettings(app.NodeFolder, id)
 		}
 		m.Separator()
+	case app.NodeMCPItem:
+		if m.Item("打开").Chosen() {
+			if folderID, item, ok := r.mcpItemForID(id); ok {
+				r.openMCPItem(folderID, item)
+			}
+		}
+		if m.Item("复制 JSON-RPC").Chosen() {
+			if ed := r.editorByID(id); ed != nil {
+				c.WriteClipboard(ed.Body)
+				c.Toast("已复制 JSON-RPC")
+			} else if _, item, ok := r.mcpItemForID(id); ok {
+				c.WriteClipboard(item.DefaultBody())
+				c.Toast("已复制 JSON-RPC")
+			}
+		}
+		return
 	case app.NodeRequest:
 		req, _ := r.tree.Request(id)
 		if m.Item("复制请求").Chosen() {
@@ -205,6 +224,8 @@ func (r *Root) nodeIdentity(row treeRow) (string, string) {
 		return app.NodeCollection, strings.TrimPrefix(row.id, "c:")
 	case rowFolder:
 		return app.NodeFolder, strings.TrimPrefix(row.id, "f:")
+	case rowMCPItem:
+		return app.NodeMCPItem, row.id
 	default:
 		return app.NodeRequest, row.id
 	}
@@ -254,6 +275,14 @@ func (r *Root) createFolder(collectionID, parentID string) {
 }
 
 func (r *Root) createRequest(collectionID, folderID string) {
+	if folderID != "" {
+		if folder, ok := r.folderByID(folderID); ok {
+			if _, bound := app.FolderMCPInfo(folder.MetaJSON); bound {
+				r.err = "MCP 文件夹只能刷新目录，不能新增普通请求"
+				return
+			}
+		}
+	}
 	id, err := r.store.CreateRequest(collectionID, folderID, "新请求")
 	if err != nil {
 		r.err = "新建请求失败: " + err.Error()
@@ -351,10 +380,6 @@ func (r *Root) applyDelete() {
 	switch r.dlgKind {
 	case app.NodeCollection:
 		err = r.store.DeleteCollection(r.dlgID)
-		if err == nil {
-			r.mcpService.Drop(r.dlgID)
-			r.mcpService.ClearLogs(r.dlgID)
-		}
 	case app.NodeFolder:
 		err = r.store.DeleteFolder(r.dlgID)
 	case app.NodeRequest:
@@ -421,7 +446,7 @@ func (r *Root) closeTabsForRemoved() {
 	}
 	kept := make([]*Editor, 0, len(r.tabs))
 	for _, ed := range r.tabs {
-		if exists[ed.ID] {
+		if ed.Virtual || exists[ed.ID] {
 			kept = append(kept, ed)
 			continue
 		}
@@ -772,6 +797,10 @@ func (r *Root) newRequestFromSelection() {
 			r.createRequest(f.CollectionID, f.ID)
 		}
 	case sel != "":
+		if _, _, ok := r.mcpItemForID(sel); ok {
+			r.err = "MCP 目录项不是 Request，不能作为新建请求的位置"
+			return
+		}
 		if req, ok := r.tree.Request(sel); ok {
 			r.createRequest(req.CollectionID, req.FolderID)
 		}

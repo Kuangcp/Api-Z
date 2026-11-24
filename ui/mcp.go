@@ -39,6 +39,8 @@ func (r *Root) openMCPDialog() {
 	r.mcpOpen = true
 	r.mcpName = "MCP Server"
 	r.mcpURL = ""
+	r.mcpToken = ""
+	r.mcpTokenShown = false
 	r.mcpProtocol = "自动"
 	r.mcpBusy = false
 	r.mcpErr = ""
@@ -50,9 +52,9 @@ func (r *Root) mcpDialog(c *ui.Context) {
 	}
 	t := c.Theme()
 	ui.Modal(c, &r.mcpOpen, func() {
-		ui.Text(c, "新建 MCP Server").FontSize(15).Bold()
+		ui.Text(c, "新建 MCP 文件夹").FontSize(15).Bold()
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "集合名称").Width(72).TextColor(t.TextMuted)
+			ui.Text(c, "文件夹名称").Width(72).TextColor(t.TextMuted)
 			ui.TextInput(c, &r.mcpName).Grow(1)
 		})
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -64,6 +66,30 @@ func (r *Root) mcpDialog(c *ui.Context) {
 			ui.Select(c, &r.mcpProtocol, mcpProtocolLabels).Label("MCP 协议版本").Width(180)
 			ui.Text(c, "自动 = 优先现代 2026-07-28，失败后回退旧版握手").FontSize(11).TextColor(t.TextMuted)
 		})
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "访问令牌").Width(72).TextColor(t.TextMuted)
+			input := ui.TextInput(c, &r.mcpToken).Label("访问令牌").
+				Placeholder("可选；Bearer Token，写入文件夹认证").Grow(1)
+			if !r.mcpTokenShown {
+				input = input.Password()
+			}
+			eyeLabel, eyeIcon := "隐藏 访问令牌", iconEyeOff
+			if !r.mcpTokenShown {
+				eyeLabel, eyeIcon = "显示 访问令牌", iconEye
+			}
+			if iconButtonPlain(c, eyeIcon, eyeLabel).Clicked() {
+				r.mcpTokenShown = !r.mcpTokenShown
+			}
+			copyBtn := iconButtonPlain(c, iconCopy, "复制 访问令牌").Disabled(r.mcpToken == "")
+			if copyBtn.Clicked() {
+				c.WriteClipboard(r.mcpToken)
+				c.Toast("已复制 访问令牌")
+			}
+		})
+		ui.Text(c, "在左侧当前集合内新建文件夹并绑定 MCP；叶子资源只存在于内存，不写入请求表。").
+			FontSize(11).TextColor(t.TextMuted)
+		ui.Text(c, "多数远端 MCP 网关需要 Authorization: Bearer；留空则不附加认证，创建后也可在文件夹设置 → 认证 (Auth) 修改。").
+			FontSize(11).TextColor(t.TextMuted)
 		ui.Text(c, "Transport：Streamable HTTP。stdio 作为后续扩展，当前不启动子进程。").
 			FontSize(11).TextColor(t.TextMuted)
 		if r.mcpErr != "" {
@@ -77,48 +103,21 @@ func (r *Root) mcpDialog(c *ui.Context) {
 				r.startMCPImport()
 			}
 		})
-	}).Width(720).Height(430)
+	}).Width(720).Height(470)
 }
 
-func (r *Root) startMCPImport() {
-	name := strings.TrimSpace(r.mcpName)
-	if name == "" {
-		name = "MCP Server"
-	}
-	endpoint := app.NormalizeOpenAPIURL(r.mcpURL)
-	if endpoint == "" {
-		r.mcpErr = "请填写 MCP 地址"
-		return
-	}
-	cfg := app.MCPServerConfig{Endpoint: endpoint, Transport: "http", Protocol: mcpProtocolValue(r.mcpProtocol)}
-	cid, err := r.store.CreateCollection(name)
-	if err != nil {
-		r.mcpErr = "创建集合失败: " + err.Error()
-		return
-	}
-	if err := r.store.UpdateNodeMeta(app.NodeCollection, cid, app.SetCollectionMCP("{}", cfg)); err != nil {
-		_ = r.store.DeleteCollection(cid)
-		r.mcpErr = "保存 MCP 配置失败: " + err.Error()
-		return
-	}
-	r.mcpOpen = false
-	r.expanded["c:"+cid] = true
-	r.reloadTree()
-	r.activateCollection(cid)
-	r.status = "MCP 集合已创建，正在读取目录…"
-	r.refreshMCPAsync(cid)
-}
-
-func (r *Root) mcpServerFor(collectionID string) (app.MCPServerConfig, map[string]string, bool) {
-	col, ok := r.tree.Collection(collectionID)
+// mcpFolderFor resolves a folder's MCP binding plus the headers derived from
+// the folder auth chain and the active environment.
+func (r *Root) mcpFolderFor(folderID string) (app.MCPServerConfig, map[string]string, bool) {
+	folder, ok := r.folderByID(folderID)
 	if !ok {
 		return app.MCPServerConfig{}, nil, false
 	}
-	cfg, ok := app.CollectionMCPInfo(col.MetaJSON)
+	cfg, ok := app.FolderMCPInfo(folder.MetaJSON)
 	if !ok {
 		return app.MCPServerConfig{}, nil, false
 	}
-	auth := app.ParseAuth(col.MetaJSON)
+	auth := r.tree.EffectiveFolderAuth(folderID)
 	spec := app.BuildSpec("POST", cfg.Endpoint, "", "", "", auth, r.env.Map())
 	cfg.Endpoint = spec.URL
 	headers := make(map[string]string, len(spec.Headers))
@@ -128,62 +127,146 @@ func (r *Root) mcpServerFor(collectionID string) (app.MCPServerConfig, map[strin
 	return cfg, headers, true
 }
 
-func (r *Root) refreshMCPAsync(collectionID string) {
+func mcpFolderKey(folderID string) string { return "folder:" + folderID }
+
+func (r *Root) startMCPImport() {
+	name := strings.TrimSpace(r.mcpName)
+	if name == "" {
+		name = "MCP"
+	}
+	endpoint := app.NormalizeOpenAPIURL(r.mcpURL)
+	if endpoint == "" {
+		r.mcpErr = "请填写 MCP 地址"
+		return
+	}
+	cid := r.activeCollection
+	if cid == "" && len(r.tree.Collections) > 0 {
+		cid = r.tree.Collections[0].ID
+	}
+	if cid == "" {
+		r.mcpErr = "请先创建或选择一个集合，MCP 绑定放在集合内的文件夹上"
+		return
+	}
+	folderID, err := r.store.CreateFolder(cid, "", name)
+	if err != nil {
+		r.mcpErr = "创建文件夹失败: " + err.Error()
+		return
+	}
+	cfg := app.MCPServerConfig{Endpoint: endpoint, Transport: "http", Protocol: mcpProtocolValue(r.mcpProtocol)}
+	meta := app.SetFolderMCP("{}", cfg)
+	if token := strings.TrimSpace(r.mcpToken); token != "" {
+		meta = app.MergeAuth(meta, app.Auth{
+			Type: "bearer",
+			Bearer: []app.AuthProperty{
+				{Key: "token", Value: token, Type: "string"},
+			},
+		})
+	}
+	if err := r.store.UpdateNodeMeta(app.NodeFolder, folderID, meta); err != nil {
+		_ = r.store.DeleteFolder(folderID)
+		r.mcpErr = "保存 MCP 配置失败: " + err.Error()
+		return
+	}
+	r.mcpOpen = false
+	r.expanded["c:"+cid] = true
+	r.expanded["f:"+folderID] = true
+	r.reloadTree()
+	r.activateCollection(cid)
+	r.selected = "f:" + folderID
+	r.status = "MCP 文件夹已创建，正在读取目录…"
+	r.refreshMCPFolderAsync(folderID)
+}
+
+func (r *Root) refreshMCPFolderAsync(folderID string) {
 	if r.mcpBusy {
 		r.status = "已有 MCP 目录刷新正在进行"
 		return
 	}
-	cfg, headers, ok := r.mcpServerFor(collectionID)
+	cfg, headers, ok := r.mcpFolderFor(folderID)
 	if !ok {
-		r.err = "当前集合没有绑定 MCP 地址"
+		r.err = "当前文件夹没有绑定 MCP 地址"
 		return
 	}
+	key := mcpFolderKey(folderID)
 	r.mcpBusy = true
 	r.err = ""
 	win := r.win
 	if win == nil {
-		r.finishMCPRefreshSync(collectionID, cfg, headers)
+		r.finishMCPRefreshSync(folderID, key, cfg, headers)
 		return
 	}
 	app.SafeGo("ui", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
-		cat, err := r.mcpService.Refresh(ctx, collectionID, cfg, headers)
-		var stats app.MCPMergeStats
-		if err == nil {
-			stats, err = r.store.MergeMCPCatalog(collectionID, cfg, cat)
-		}
-		win.Update(func() { r.finishMCPRefresh(collectionID, stats, err) })
+		cat, err := r.mcpService.Refresh(ctx, key, cfg, headers)
+		win.Update(func() { r.finishMCPFolderRefresh(folderID, cfg, cat, err) })
 	})
 }
 
-func (r *Root) finishMCPRefreshSync(collectionID string, cfg app.MCPServerConfig, headers map[string]string) {
+func (r *Root) finishMCPRefreshSync(folderID, key string, cfg app.MCPServerConfig, headers map[string]string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	cat, err := r.mcpService.Refresh(ctx, collectionID, cfg, headers)
-	var stats app.MCPMergeStats
-	if err == nil {
-		stats, err = r.store.MergeMCPCatalog(collectionID, cfg, cat)
-	}
-	r.finishMCPRefresh(collectionID, stats, err)
+	cat, err := r.mcpService.Refresh(ctx, key, cfg, headers)
+	r.finishMCPFolderRefresh(folderID, cfg, cat, err)
 }
 
-func (r *Root) finishMCPRefresh(collectionID string, stats app.MCPMergeStats, err error) {
+// mcpRefreshError turns the transport-level auth failure into an instruction;
+// mcp-go only reports "authorization required" without saying where to fix it.
+func mcpRefreshError(err error) string {
+	msg := err.Error()
+	lower := strings.ToLower(msg)
+	if strings.Contains(lower, "authorization required") || strings.Contains(lower, "unauthorized") ||
+		strings.Contains(lower, "401") || strings.Contains(lower, "403") {
+		return "MCP 目录刷新失败：服务端要求认证。请在文件夹设置 → 认证 (Auth) 填 Bearer Token，" +
+			"或删除文件夹后带访问令牌重建。原始错误: " + msg
+	}
+	return "MCP 目录刷新失败: " + msg
+}
+
+func (r *Root) finishMCPFolderRefresh(folderID string, cfg app.MCPServerConfig, cat app.MCPCatalog, err error) {
 	r.mcpBusy = false
+	r.err = ""
 	if err != nil {
-		r.err = "MCP 目录刷新失败: " + err.Error()
+		r.err = mcpRefreshError(err)
 		return
 	}
-	r.expanded["c:"+collectionID] = true
-	r.reloadTree()
-	for _, f := range r.tree.Folders {
-		if f.CollectionID == collectionID {
-			r.expanded["f:"+f.ID] = true
+	r.mcpCatalogs[folderID] = cat
+	r.mcpRev++
+	if folder, ok := r.folderByID(folderID); ok {
+		cfg.ResolvedVersion = cat.ProtocolVersion
+		cfg.ServerInfo = cat.ServerInfo
+		cfg.Capabilities = cat.Capabilities
+		cfg.RefreshedAt = time.Now().UnixMilli()
+		if err := r.store.UpdateNodeMeta(app.NodeFolder, folderID, app.SetFolderMCP(folder.MetaJSON, cfg)); err != nil {
+			r.err = "保存 MCP 协议信息失败: " + err.Error()
 		}
 	}
-	r.activateCollection(collectionID)
-	r.status = fmt.Sprintf("MCP 目录已刷新：新增 %d / 更新 %d 个条目", stats.Added, stats.Updated)
-	r.err = ""
+	r.expanded["f:"+folderID] = true
+	r.reloadTree()
+	if folder, ok := r.folderByID(folderID); ok {
+		r.activateCollection(folder.CollectionID)
+	}
+	r.selected = "f:" + folderID
+	r.status = fmt.Sprintf("MCP 目录已刷新：%d 个条目", len(cat.Items))
+}
+
+// pruneMCPState drops cached catalogs/sessions for folders that no longer
+// exist. Catalog leaves are memory-only, so a deleted folder takes them away.
+func (r *Root) pruneMCPState() {
+	if len(r.mcpCatalogs) == 0 {
+		return
+	}
+	alive := make(map[string]bool, len(r.tree.Folders))
+	for _, f := range r.tree.Folders {
+		alive[f.ID] = true
+	}
+	for id := range r.mcpCatalogs {
+		if !alive[id] {
+			delete(r.mcpCatalogs, id)
+			r.mcpService.Drop(mcpFolderKey(id))
+			r.mcpRev++
+		}
+	}
 }
 
 func mcpRequestIsMCP(ed *Editor) bool {
@@ -219,9 +302,6 @@ func (ed *Editor) mcpInfo() (app.MCPRequestConfig, bool) {
 }
 
 func (r *Root) mcpTargetForRequest(req app.Request) (string, app.MCPServerConfig, map[string]string, bool) {
-	if cfg, headers, ok := r.mcpServerFor(req.CollectionID); ok {
-		return req.CollectionID, cfg, headers, true
-	}
 	endpoint := app.NormalizeOpenAPIURL(req.URL)
 	if endpoint == "" {
 		return "", app.MCPServerConfig{}, nil, false
@@ -236,15 +316,18 @@ func (r *Root) mcpTargetForRequest(req app.Request) (string, app.MCPServerConfig
 }
 
 func (ed *Editor) mcpTarget() (string, app.MCPServerConfig, map[string]string, bool) {
-	req, ok := ed.root.tree.Request(ed.ID)
-	if !ok {
+	if ed.Virtual {
+		cfg, headers, ok := ed.root.mcpFolderFor(ed.FolderID)
+		if !ok {
+			return "", app.MCPServerConfig{}, nil, false
+		}
+		return mcpFolderKey(ed.FolderID), cfg, headers, true
+	}
+	if _, ok := ed.root.tree.Request(ed.ID); !ok {
 		return "", app.MCPServerConfig{}, nil, false
 	}
 	// The editor may have unsaved URL/header edits; use its current values
 	// for a manually created MCP request.
-	if _, _, ok := ed.root.mcpServerFor(req.CollectionID); ok {
-		return ed.root.mcpTargetForRequest(req)
-	}
 	endpoint := app.NormalizeOpenAPIURL(ed.URL)
 	if endpoint == "" {
 		return "", app.MCPServerConfig{}, nil, false
@@ -302,10 +385,7 @@ func (ed *Editor) sendMCP(info app.MCPRequestConfig) {
 }
 
 func (ed *Editor) startMCPWithInfo(info app.MCPRequestConfig, sess app.MCPSessionInfo, key string) {
-	auth := ed.Auth
-	if strings.EqualFold(auth.Type, "inherit") || auth.Type == "" {
-		auth = ed.root.tree.EffectiveAuth(ed.ID)
-	}
+	auth := ed.mcpAuth()
 	ed.syncBody()
 	spec, err := app.BuildMCPRequestSpec(sess.Endpoint, sess.ProtocolVersion, sess.SessionID,
 		ed.Body, ed.Headers, info, auth, ed.root.env.Map())
@@ -336,6 +416,19 @@ func (ed *Editor) startMCPWithInfo(info app.MCPRequestConfig, sess app.MCPSessio
 	ed.root.status = "请求中: MCP " + app.RedactURL(spec.URL)
 }
 
+// mcpAuth resolves the auth used for one MCP call: a virtual leaf inherits
+// the folder binding's chain, a manual request uses its own or inherited auth.
+func (ed *Editor) mcpAuth() app.Auth {
+	if ed.Virtual {
+		return ed.root.tree.EffectiveFolderAuth(ed.FolderID)
+	}
+	auth := ed.Auth
+	if strings.EqualFold(auth.Type, "inherit") || auth.Type == "" {
+		auth = ed.root.tree.EffectiveAuth(ed.ID)
+	}
+	return auth
+}
+
 func (ed *Editor) mcpSpec() (httpclient.Spec, error) {
 	info, ok := ed.mcpInfo()
 	if !ok {
@@ -349,10 +442,7 @@ func (ed *Editor) mcpSpec() (httpclient.Spec, error) {
 	if !ok {
 		return httpclient.Spec{}, fmt.Errorf("请先发送一次请求或刷新 MCP 目录以建立会话")
 	}
-	auth := ed.Auth
-	if strings.EqualFold(auth.Type, "inherit") || auth.Type == "" {
-		auth = ed.root.tree.EffectiveAuth(ed.ID)
-	}
+	auth := ed.mcpAuth()
 	ed.syncBody()
 	return app.BuildMCPRequestSpec(sess.Endpoint, sess.ProtocolVersion, sess.SessionID,
 		ed.Body, ed.Headers, info, auth, ed.root.env.Map())
@@ -376,9 +466,9 @@ func (r *Root) mcpSpecForRequest(req app.Request) (httpclient.Spec, error) {
 		req.BodyText, req.HeadersText, info, auth, r.env.Map())
 }
 
-func (r *Root) openMCPLog(collectionID string) {
+func (r *Root) openMCPLog(key string) {
 	r.mcpLogOpen = true
-	r.mcpLogCollection = collectionID
+	r.mcpLogCollection = key
 	r.mcpLogSel = -1
 	r.mcpLogEd = nil
 	r.mcpLogList.FollowEnd = true
@@ -411,7 +501,7 @@ func (r *Root) mcpLogModal(c *ui.Context) {
 		ui.Text(c, "握手、catalog 与原始调用的 JSON-RPC。原始调用响应请查看 Response/HAR。").
 			FontSize(11).TextColor(t.TextMuted)
 		if len(logs) == 0 {
-			ui.Text(c, "暂无协议日志；先刷新 MCP 目录或发送请求。").
+			ui.Text(c, "暂无协议日志；先刷新文件夹的 MCP 目录或发送请求。").
 				FontSize(12).TextColor(t.TextMuted).Padding(12)
 		} else {
 			ui.List(c, &r.mcpLogList, len(logs), func(i int) {

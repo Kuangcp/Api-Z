@@ -40,6 +40,15 @@ func (r *Root) openNodeSettings(kind, id string) {
 	r.nodeSettingsSource = ""
 	r.nodeSettingsRootMode = 0
 	r.nodeSettingsEnvKey = ""
+	mcpCfg, hasMCP := app.FolderMCPInfo(meta)
+	r.nodeSettingsMCP = hasMCP
+	r.nodeSettingsMCPEndpoint = mcpCfg.Endpoint
+	r.nodeSettingsMCPProtocol = mcpProtocolLabel(mcpCfg.Protocol)
+	r.nodeSettingsDesc = ""
+	r.nodeSettingsShown = map[string]bool{}
+	if kind == app.NodeFolder {
+		r.nodeSettingsDesc = app.FolderDescription(meta)
+	}
 	if kind == app.NodeCollection {
 		source, root := app.CollectionOpenAPIInfo(meta)
 		r.nodeSettingsSource = source
@@ -47,10 +56,9 @@ func (r *Root) openNodeSettings(kind, id string) {
 			r.nodeSettingsRootMode = 1
 			r.nodeSettingsEnvKey = root.EnvKey
 		}
-		mcpCfg, hasMCP := app.CollectionMCPInfo(meta)
-		r.nodeSettingsMCP = hasMCP
-		r.nodeSettingsMCPEndpoint = mcpCfg.Endpoint
-		r.nodeSettingsMCPProtocol = mcpProtocolLabel(mcpCfg.Protocol)
+		r.nodeSettingsMCP = false
+		r.nodeSettingsMCPEndpoint = ""
+		r.nodeSettingsMCPProtocol = "自动"
 	}
 	if r.nodeSettingsRootMode == 1 && r.nodeSettingsEnvKey == "" {
 		if keys := r.envKeyOptions(); len(keys) > 0 {
@@ -73,7 +81,9 @@ func (r *Root) nodeSettingsModal(c *ui.Context) {
 		ui.Text(c, title).FontSize(15).Bold()
 		labels := []string{"认证 (Auth)"}
 		if isCollection {
-			labels = append(labels, "OpenAPI", "MCP")
+			labels = append(labels, "OpenAPI")
+		} else {
+			labels = append(labels, "MCP", "说明")
 		}
 		if r.nodeSettingsSection >= len(labels) {
 			r.nodeSettingsSection = 0
@@ -85,8 +95,10 @@ func (r *Root) nodeSettingsModal(c *ui.Context) {
 				r.nodeAuthEditor(c, t)
 			case isCollection && r.nodeSettingsSection == 1:
 				r.nodeOpenAPIEditor(c, t)
-			case isCollection && r.nodeSettingsSection == 2:
+			case !isCollection && r.nodeSettingsSection == 1:
 				r.nodeMCPEditor(c, t)
+			case !isCollection && r.nodeSettingsSection == 2:
+				r.nodeDescriptionEditor(c, t)
 			}
 		})
 		if r.nodeSettingsErr != "" {
@@ -126,25 +138,25 @@ func (r *Root) nodeAuthEditor(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, "不附加认证，并阻止子节点继续继承。").
 				FontSize(12).TextColor(t.TextMuted)
 		case "bearer":
-			authFieldInput(c, "Token", "token", &r.nodeSettingsAuth.Bearer, true)
+			r.authFieldInput(c, "Token", "token", &r.nodeSettingsAuth.Bearer, true)
 			ui.Text(c, "发送时附加 Authorization: Bearer <token>。").FontSize(11).TextColor(t.TextMuted)
 		case "basic":
-			authFieldInput(c, "用户名", "username", &r.nodeSettingsAuth.Basic, false)
-			authFieldInput(c, "密码", "password", &r.nodeSettingsAuth.Basic, true)
+			r.authFieldInput(c, "用户名", "username", &r.nodeSettingsAuth.Basic, false)
+			r.authFieldInput(c, "密码", "password", &r.nodeSettingsAuth.Basic, true)
 			ui.Text(c, "发送时附加 Authorization: Basic base64(username:password)。").
 				FontSize(11).TextColor(t.TextMuted)
 		case "jwt":
-			authFieldInput(c, "Secret", "secret", &r.nodeSettingsAuth.JWT, true)
-			authFieldInput(c, "Issuer", "iss", &r.nodeSettingsAuth.JWT, false)
-			authFieldInput(c, "Subject", "sub", &r.nodeSettingsAuth.JWT, false)
-			authFieldInput(c, "Audience", "aud", &r.nodeSettingsAuth.JWT, false)
-			authFieldInput(c, "有效期（秒）", "expires", &r.nodeSettingsAuth.JWT, false)
-			authFieldInput(c, "附加 Claims JSON", "claims", &r.nodeSettingsAuth.JWT, false)
+			r.authFieldInput(c, "Secret", "secret", &r.nodeSettingsAuth.JWT, true)
+			r.authFieldInput(c, "Issuer", "iss", &r.nodeSettingsAuth.JWT, false)
+			r.authFieldInput(c, "Subject", "sub", &r.nodeSettingsAuth.JWT, false)
+			r.authFieldInput(c, "Audience", "aud", &r.nodeSettingsAuth.JWT, false)
+			r.authFieldInput(c, "有效期（秒）", "expires", &r.nodeSettingsAuth.JWT, false)
+			r.authFieldInput(c, "附加 Claims JSON", "claims", &r.nodeSettingsAuth.JWT, false)
 			ui.Text(c, "发送时生成 HS256 JWT 并附加 Authorization: Bearer <token>。").
 				FontSize(11).TextColor(t.TextMuted)
 		case "apikey":
-			authFieldInput(c, "Key", "key", &r.nodeSettingsAuth.APIKey, false)
-			authFieldInput(c, "Value", "value", &r.nodeSettingsAuth.APIKey, true)
+			r.authFieldInput(c, "Key", "key", &r.nodeSettingsAuth.APIKey, false)
+			r.authFieldInput(c, "Value", "value", &r.nodeSettingsAuth.APIKey, true)
 			in := authValue(r.nodeSettingsAuth.APIKey, "in")
 			if in == "" {
 				in = "header"
@@ -223,6 +235,23 @@ func (r *Root) nodeMCPEditor(c *ui.Context, t *ui.Theme) {
 			ui.Select(c, &r.nodeSettingsMCPProtocol, mcpProtocolLabels).
 				Label("MCP 协议版本").Width(200)
 		})
+		if r.nodeSettingsID != "" {
+			ui.Text(c, "目录状态: "+r.mcpStatusLine(r.nodeSettingsID)).
+				FontSize(11.5).TextColor(t.TextMuted)
+		}
+		ui.Text(c, "目录条目只存在于内存，不生成 Request 记录；重启后需要重新刷新。").
+			FontSize(11).TextColor(t.TextMuted)
+	})
+}
+
+func (r *Root) nodeDescriptionEditor(c *ui.Context, t *ui.Theme) {
+	ui.Column(c).Gap(6).Children(func() {
+		ui.Text(c, "说明").FontSize(12).TextColor(t.TextMuted)
+		ui.TextArea(c, &r.nodeSettingsDesc).Label("文件夹说明").
+			Placeholder("这个文件夹的用途、MCP 工具怎么用… 悬浮文件夹时显示").
+			Height(220).Grow(1)
+		ui.Text(c, "所有文件夹都可填写；保存后把鼠标悬浮到左侧文件夹上即可查看。").
+			FontSize(11).TextColor(t.TextMuted)
 	})
 }
 
@@ -244,7 +273,7 @@ func (r *Root) saveNodeSettings() {
 		}
 		meta = folder.MetaJSON
 	}
-	oldMCP, _ := app.CollectionMCPInfo(meta)
+	oldMCP, _ := app.FolderMCPInfo(meta)
 	oldAuth := app.ParseAuth(meta)
 	r.nodeSettingsAuth = normalizeAuth(r.nodeSettingsAuth)
 	meta = app.MergeAuth(meta, r.nodeSettingsAuth)
@@ -263,14 +292,16 @@ func (r *Root) saveNodeSettings() {
 			root = &app.OpenAPIRoot{Mode: app.OpenAPIRootBaseURL}
 		}
 		meta = app.SetCollectionOpenAPI(meta, source, root)
+	} else {
 		mcpCfg := app.MCPServerConfig{
 			Endpoint:  strings.TrimSpace(r.nodeSettingsMCPEndpoint),
 			Transport: "http",
 			Protocol:  mcpProtocolValue(r.nodeSettingsMCPProtocol),
 		}
-		meta = app.SetCollectionMCP(meta, mcpCfg)
-		newMCP, _ := app.CollectionMCPInfo(meta)
+		meta = app.SetFolderMCP(meta, mcpCfg)
+		newMCP, _ := app.FolderMCPInfo(meta)
 		mcpChanged = oldMCP.Endpoint != newMCP.Endpoint || oldMCP.Protocol != newMCP.Protocol
+		meta = app.SetFolderDescription(meta, r.nodeSettingsDesc)
 	}
 	if err := r.store.UpdateNodeMeta(r.nodeSettingsKind, r.nodeSettingsID, meta); err != nil {
 		r.nodeSettingsErr = "保存失败: " + err.Error()
@@ -282,16 +313,15 @@ func (r *Root) saveNodeSettings() {
 	r.selected = selectionID(kind, id)
 	r.status = "设置已保存"
 	r.err = ""
-	if kind == app.NodeCollection && (mcpChanged || authChanged) {
-		r.mcpService.Drop(id)
-		if cfg, ok := app.CollectionMCPInfo(meta); ok {
-			_ = cfg
-			if mcpChanged {
-				r.mcpService.ClearLogs(id)
-			}
-			r.refreshMCPAsync(id)
-		} else if mcpChanged {
-			r.mcpService.ClearLogs(id)
+	if kind == app.NodeFolder && (mcpChanged || authChanged) {
+		key := mcpFolderKey(id)
+		r.mcpService.Drop(key)
+		if mcpChanged {
+			r.mcpService.ClearLogs(key)
+			r.forgetMCPFolder(id)
+		}
+		if _, ok := app.FolderMCPInfo(meta); ok {
+			r.refreshMCPFolderAsync(id)
 		}
 	}
 }
@@ -308,14 +338,29 @@ func normalizeAuth(a app.Auth) app.Auth {
 	return a
 }
 
-func authFieldInput(c *ui.Context, label, key string, list *[]app.AuthProperty, secret bool) {
+func (r *Root) authFieldInput(c *ui.Context, label, key string, list *[]app.AuthProperty, secret bool) {
 	t := c.Theme()
 	val := authValue(*list, key)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, label).Width(nodeSettingsLabelWidth).TextColor(t.TextMuted)
-		input := ui.TextInput(c, &val).Grow(1)
+		input := ui.TextInput(c, &val).Label(label).Grow(1)
 		if secret {
-			input = input.Password()
+			shown := r.nodeSettingsShown[key]
+			if !shown {
+				input = input.Password()
+			}
+			eyeLabel, eyeIcon := "隐藏 "+label, iconEyeOff
+			if !shown {
+				eyeLabel, eyeIcon = "显示 "+label, iconEye
+			}
+			if iconButtonPlain(c, eyeIcon, eyeLabel).Clicked() {
+				r.nodeSettingsShown[key] = !shown
+			}
+			copyBtn := iconButtonPlain(c, iconCopy, "复制 "+label).Disabled(val == "")
+			if copyBtn.Clicked() {
+				c.WriteClipboard(val)
+				c.Toast("已复制 " + label)
+			}
 		}
 		if input.Changed() {
 			setAuthValue(list, key, val)

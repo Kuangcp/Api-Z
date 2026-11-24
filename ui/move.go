@@ -77,6 +77,9 @@ func (r *Root) moveDestinations() []moveDest {
 	})
 	byParent := map[string][]app.Folder{}
 	for _, f := range r.tree.Folders {
+		if _, bound := app.FolderMCPInfo(f.MetaJSON); bound {
+			continue
+		}
 		byParent[f.ParentID] = append(byParent[f.ParentID], f)
 	}
 	for k := range byParent {

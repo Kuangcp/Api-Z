@@ -33,7 +33,8 @@ type mcpSessionEntry struct {
 	key     string
 }
 
-// MCPService caches one logical MCP connection per collection. Catalog calls
+// MCPService caches one logical MCP connection per key (a folder binding or a
+// manually configured request). Catalog calls
 // use mcp-go for version negotiation and session handling; raw request calls
 // reuse the negotiated version/session through BuildMCPRequestSpec.
 type MCPService struct {
@@ -102,18 +103,31 @@ func (s *MCPService) Info(ctx context.Context, collectionID string, cfg MCPServe
 	return sessionInfo(sess), nil
 }
 
-func (s *MCPService) Refresh(ctx context.Context, collectionID string, cfg MCPServerConfig, headers map[string]string) (mcp.Catalog, error) {
-	sess, err := s.session(ctx, collectionID, cfg, headers)
+func (s *MCPService) Refresh(ctx context.Context, key string, cfg MCPServerConfig, headers map[string]string) (MCPCatalog, error) {
+	sess, err := s.session(ctx, key, cfg, headers)
 	if err != nil {
-		return mcp.Catalog{}, err
+		return MCPCatalog{}, err
 	}
 	cat, err := sess.Catalog(ctx)
 	if err != nil {
 		// A broken/expired session must be recreated on the next refresh.
-		s.dropIf(collectionID, sess)
-		return cat, err
+		s.dropIf(key, sess)
+		return MCPCatalog{}, err
 	}
-	return cat, nil
+	return newMCPCatalog(cat), nil
+}
+
+func newMCPCatalog(cat mcp.Catalog) MCPCatalog {
+	out := MCPCatalog{
+		ProtocolVersion: cat.ProtocolVersion,
+		ServerInfo:      cat.ServerInfo,
+		Capabilities:    cat.Capabilities,
+		Items:           make([]MCPItem, 0, len(cat.Items)),
+	}
+	for _, item := range cat.Items {
+		out.Items = append(out.Items, newMCPItem(item))
+	}
+	return out
 }
 
 func (s *MCPService) dropIf(collectionID string, sess *mcp.Session) {

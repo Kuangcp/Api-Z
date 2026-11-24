@@ -47,7 +47,7 @@ func (r *Root) attachTreeDrop(c *ui.Context, row ui.Element, target treeRow) {
 
 func (r *Root) treeDropSpot(row ui.Element, target treeRow, drag treeDrag) dropSpot {
 	kind, id := r.nodeIdentity(target)
-	if id == "" || drag.ID == id {
+	if kind == app.NodeMCPItem || id == "" || drag.ID == id {
 		return dropNone
 	}
 	switch kind {
@@ -56,7 +56,14 @@ func (r *Root) treeDropSpot(row ui.Element, target treeRow, drag treeDrag) dropS
 			return dropInto
 		}
 	case app.NodeFolder:
+		bound := false
+		if folder, ok := r.folderByID(id); ok {
+			_, bound = app.FolderMCPInfo(folder.MetaJSON)
+		}
 		if drag.Kind == app.NodeRequest {
+			if bound {
+				return dropNone
+			}
 			return dropInto
 		}
 		if drag.Kind != app.NodeFolder || r.folderSubtree(drag.ID)[id] {
@@ -75,6 +82,8 @@ func (r *Root) treeDropSpot(row ui.Element, target treeRow, drag treeDrag) dropS
 			return dropBefore
 		case y > h*0.72:
 			return dropAfter
+		case bound:
+			return dropNone
 		default:
 			return dropInto
 		}

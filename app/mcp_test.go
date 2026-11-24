@@ -4,11 +4,9 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-
-	"api-z/mcp"
 )
 
-func TestMergeMCPCatalog(t *testing.T) {
+func TestFolderMCPMetaRoundTrip(t *testing.T) {
 	paths := PathsAt(t.TempDir(), t.TempDir())
 	_ = paths.Ensure()
 	store, err := OpenStore(paths.DBPath)
@@ -17,58 +15,52 @@ func TestMergeMCPCatalog(t *testing.T) {
 	}
 	defer store.Close()
 	cid, _ := store.CreateCollection("MCP")
+	fid, _ := store.CreateFolder(cid, "", "drug-stat")
 	cfg := MCPServerConfig{Endpoint: "http://127.0.0.1:1/mcp", Transport: "http"}
-	_ = store.UpdateNodeMeta(NodeCollection, cid, SetCollectionMCP("{}", cfg))
-	cat := mcp.Catalog{
-		ProtocolVersion: "2025-11-25",
-		ServerInfo:      mcp.ServerInfo{Name: "Demo", Version: "1"},
-		Items: []mcp.Item{
-			{Kind: mcp.KindTool, Identity: "echo", Name: "echo", Schema: json.RawMessage(`{"type":"object","properties":{"text":{"type":"string"}}}`)},
-			{Kind: mcp.KindResource, Identity: "file:///a", Name: "a", URI: "file:///a"},
-			{Kind: mcp.KindResourceTemplate, Identity: "file:///{path}", Name: "file", URI: "file:///{path}"},
-			{Kind: mcp.KindPrompt, Identity: "sum", Name: "sum"},
-		},
-	}
-	stats, err := store.MergeMCPCatalog(cid, cfg, cat)
-	if err != nil {
+	meta := SetFolderMCP("{}", cfg)
+	meta = MergeAuth(meta, Auth{Type: "bearer", Bearer: []AuthProperty{{Key: "token", Value: "secret"}}})
+	meta = SetFolderDescription(meta, "  药物统计 MCP：先用 resolve_entity 确认实体  ")
+	if err := store.UpdateNodeMeta(NodeFolder, fid, meta); err != nil {
 		t.Fatal(err)
-	}
-	if stats.Folders != 3 || stats.Added != 4 {
-		t.Fatalf("stats = %#v", stats)
 	}
 	tree, _ := store.LoadTree()
-	if len(tree.Folders) != 3 || len(tree.Requests) != 4 {
-		t.Fatalf("tree = %#v", tree)
+	folder, ok := tree.Folder(fid)
+	if !ok {
+		t.Fatal("folder missing")
 	}
-	var tool Request
-	for _, r := range tree.Requests {
-		if r.Name == "echo" {
-			tool = r
-		}
+	got, ok := FolderMCPInfo(folder.MetaJSON)
+	if !ok || got.Endpoint != cfg.Endpoint || got.Transport != "http" {
+		t.Fatalf("mcp = %#v / %#v", got, ok)
 	}
-	if tool.Method != "MCP" || !strings.Contains(tool.URL, "/mcp") ||
-		!strings.Contains(tool.MetaJSON, `"syncKey":"tool:echo"`) ||
-		!strings.Contains(tool.BodyText, "tools/call") {
-		t.Fatalf("tool = %#v", tool)
+	auth := tree.EffectiveFolderAuth(fid)
+	if auth.Type != "bearer" || auth.Property(auth.Bearer, "token") != "secret" {
+		t.Fatalf("folder auth = %#v", auth)
 	}
-	// Local edits survive a refresh.
-	tool.BodyText = `{"jsonrpc":"2.0","method":"tools/call","params":{"name":"echo","arguments":{"text":"local"}}}`
-	_ = store.SaveRequest(tool)
-	cat.Items[0].Description = "changed"
-	stats, err = store.MergeMCPCatalog(cid, cfg, cat)
-	if err != nil {
-		t.Fatal(err)
+	if desc := FolderDescription(folder.MetaJSON); desc != "药物统计 MCP：先用 resolve_entity 确认实体" {
+		t.Fatalf("folder description = %q", desc)
 	}
-	if stats.Updated != 4 {
-		t.Fatalf("refresh stats = %#v", stats)
+	if desc := FolderDescription(SetFolderDescription(folder.MetaJSON, "  ")); desc != "" {
+		t.Fatalf("description not cleared: %q", desc)
 	}
-	got, _, _ := store.GetRequest(tool.ID)
-	if !strings.Contains(got.BodyText, `"local"`) {
-		t.Fatalf("local body lost: %q", got.BodyText)
+
+	item := MCPItem{Kind: MCPKindTool, Identity: "echo", Name: "echo",
+		Schema: json.RawMessage(`{"type":"object","properties":{"text":{"type":"string"}}}`)}
+	reqCfg := item.RequestConfig()
+	if reqCfg.Method != "tools/call" || reqCfg.SyncKey != "tool:echo" {
+		t.Fatalf("request config = %#v", reqCfg)
 	}
-	col, _ := tree.Collection(cid)
-	if info, ok := CollectionMCPInfo(col.MetaJSON); !ok || info.ResolvedVersion != "2025-11-25" || info.ServerInfo.Name != "Demo" {
-		t.Fatalf("collection mcp meta = %#v / %#v", info, col.MetaJSON)
+	metaJSON := MCPRequestMetaJSON(reqCfg)
+	back, ok := MCPRequestInfo(metaJSON)
+	if !ok || back.Method != "tools/call" || back.Name != "echo" || len(back.Schema) == 0 {
+		t.Fatalf("request meta = %#v / %q", back, metaJSON)
+	}
+	body := item.DefaultBody()
+	if !strings.Contains(body, "tools/call") || !strings.Contains(body, `"echo"`) {
+		t.Fatalf("default body = %q", body)
+	}
+	// Removing the endpoint unbinds the folder.
+	if unbound, ok := FolderMCPInfo(SetFolderMCP(meta, MCPServerConfig{})); ok || unbound.Endpoint != "" {
+		t.Fatalf("unbind = %#v / %v", unbound, ok)
 	}
 }
 
@@ -116,5 +108,16 @@ func TestBuildMCPRequestSpec(t *testing.T) {
 	}
 	if HeaderValue(hs, "Mcp-Session-Id") != "sess-1" || HeaderValue(hs, "Mcp-Method") != "" {
 		t.Fatalf("legacy headers = %#v", hs)
+	}
+}
+
+func TestBuildMCPRequestSpecEmptyBody(t *testing.T) {
+	_, err := BuildMCPRequestSpec("http://example.com/mcp", "2025-11-25", "",
+		"  ", "", MCPRequestConfig{Kind: "raw", Method: "tools/list"}, Auth{Type: "noauth"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "MCP 请求体为空") {
+		t.Fatalf("empty body error = %v", err)
+	}
+	if !strings.Contains(err.Error(), "tools/list") {
+		t.Fatalf("empty body error lacks example: %v", err)
 	}
 }
