@@ -30,6 +30,9 @@ type mcpFormState struct {
 	Err    string
 }
 
+// mcpEnumUnset is the select option that removes an optional enum argument.
+const mcpEnumUnset = "（不设置）"
+
 func (ed *Editor) mcpArgsPane(c *ui.Context) {
 	t := c.Theme()
 	ed.syncBody()
@@ -90,7 +93,14 @@ func (ed *Editor) mcpFormEditor(c *ui.Context, t *ui.Theme) {
 						TextColor(t.Text).SingleLine()
 					switch field.Kind {
 					case "enum":
-						if ui.Select(c, &field.Value, field.Enum).Label(field.Name).Grow(1).Changed() {
+						options := field.Enum
+						if !field.Required {
+							if field.Value == "" {
+								field.Value = mcpEnumUnset
+							}
+							options = append([]string{mcpEnumUnset}, field.Enum...)
+						}
+						if ui.Select(c, &field.Value, options).Label(field.Name).Grow(1).Changed() {
 							ed.applyMCPForm()
 						}
 					case "boolean":
@@ -212,7 +222,9 @@ func mcpFields(info app.MCPRequestConfig, args map[string]any) ([]mcpFormField, 
 			for _, v := range prop.Enum {
 				f.Enum = append(f.Enum, fmt.Sprint(v))
 			}
-			if f.Value == "" && len(f.Enum) > 0 {
+			// Optional enums must stay unselected; only required ones get a
+			// default so a call is still valid without touching the form.
+			if f.Required && f.Value == "" && len(f.Enum) > 0 {
 				f.Value = f.Enum[0]
 			}
 		}
@@ -291,6 +303,12 @@ func (ed *Editor) applyMCPForm() {
 				return
 			}
 			args[f.Name] = n
+		case "enum":
+			if f.Value == mcpEnumUnset || strings.TrimSpace(f.Value) == "" {
+				delete(args, f.Name)
+				continue
+			}
+			args[f.Name] = f.Value
 		case "json":
 			if strings.TrimSpace(f.Value) == "" {
 				delete(args, f.Name)
