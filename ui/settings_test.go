@@ -33,6 +33,9 @@ func TestSettingsThemeAndKeymap(t *testing.T) {
 	if !root.settingsOpen || !tt.HasText("主题") || !tt.HasText("快捷键") || !tt.HasText("启用 GPU 渲染") {
 		t.Fatalf("settings not shown: %v", tt.Texts())
 	}
+	if !tt.HasText(app.VersionLabel()) {
+		t.Fatalf("settings version missing: %v", tt.Texts())
+	}
 	if err := tt.Click("启用 GPU 渲染"); err != nil {
 		t.Fatal(err)
 	}

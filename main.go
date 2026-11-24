@@ -42,7 +42,7 @@ func main() {
 	)
 	flag.Parse()
 	if *showVersion {
-		fmt.Println("api-z 0.1.0")
+		fmt.Println(app.VersionLabel())
 		return
 	}
 

@@ -44,6 +44,10 @@ func TestWSConnectSendAndSnippetsUI(t *testing.T) {
 	tt.Frame()
 	ed.send()
 	waitUIWS(t, ed, app.WSStateOpen)
+	tt.Frame()
+	if !tt.HasText("WebSocket 已连接") {
+		t.Fatalf("connected WS icon missing: %v", tt.Texts())
+	}
 	ed.wsInput = "hello"
 	ed.sendWSText()
 	deadline := time.Now().Add(2 * time.Second)
@@ -104,6 +108,10 @@ shortcut:
 	}
 	ed.closeWS()
 	ed.wsSess.Wait()
+	tt.Frame()
+	if tt.HasText("WebSocket 已连接") {
+		t.Fatalf("connected WS icon survived close: %v", tt.Texts())
+	}
 }
 
 func TestWSShiftWheelHorizontal(t *testing.T) {
@@ -252,6 +260,10 @@ func TestWSHideHeartbeatToggleUI(t *testing.T) {
 	}
 	ed.closeWS()
 	ed.wsSess.Wait()
+	tt.Frame()
+	if tt.HasText("WebSocket 已连接") {
+		t.Fatalf("connected WS icon survived close: %v", tt.Texts())
+	}
 }
 
 func TestWSFailedNoConnectedPlaceholder(t *testing.T) {
@@ -308,6 +320,10 @@ func TestWSHistoryPickerInsertsOnDoubleClick(t *testing.T) {
 	tt.Frame()
 	ed.send()
 	waitUIWS(t, ed, app.WSStateOpen)
+	tt.Frame()
+	if !tt.HasText("WebSocket 已连接") {
+		t.Fatalf("connected WS icon missing: %v", tt.Texts())
+	}
 	ed.wsInput = "hello"
 	ed.sendWSText()
 	tt.Frame()
@@ -365,6 +381,10 @@ func TestWSHistoryPickerInsertsOnDoubleClick(t *testing.T) {
 	}
 	ed.closeWS()
 	ed.wsSess.Wait()
+	tt.Frame()
+	if tt.HasText("WebSocket 已连接") {
+		t.Fatalf("connected WS icon survived close: %v", tt.Texts())
+	}
 }
 
 func waitUIWS(t *testing.T, ed *Editor, want string) {

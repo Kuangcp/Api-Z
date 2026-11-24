@@ -77,7 +77,9 @@ func (r *Root) settingsModal(c *ui.Context) {
 		if r.settingsErr != "" {
 			ui.Text(c, r.settingsErr).FontSize(12).TextColor(t.Danger)
 		}
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, app.VersionLabel()).FontSize(11).TextColor(t.TextMuted).Selectable()
+			ui.Spacer(c)
 			if r.settingsTab == 1 {
 				if ui.Button(c, "恢复默认字体与缩放").Clicked() {
 					r.resetFontPrefs()

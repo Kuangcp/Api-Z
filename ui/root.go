@@ -528,6 +528,11 @@ func (r *Root) treeRow(c *ui.Context, row treeRow) {
 			}
 			text(methodLabel(row.method), r.treeMethodSize()).Bold().
 				TextColor(methodColor(c, row.method)).Width(r.treeMethodWidth()).SingleLine()
+			if strings.EqualFold(row.method, "WS") && r.wsConnected(row.id) {
+				ui.Icon(c, iconPlug).FontSize(11).TextColor(t.Success).
+					Label("WebSocket 已连接").Tooltip("WebSocket 已连接")
+				ui.Box(c).Width(2)
+			}
 			ui.Box(c).Width(3)
 			text(row.name, r.treeTextSize(12.5)).SingleLine().Grow(1)
 		case rowMCPItem:
@@ -980,6 +985,11 @@ func (r *Root) rememberActiveRequest() {
 func (r *Root) requestRunning(id string) bool {
 	s := r.sessions[id]
 	return s != nil && s.Running()
+}
+
+func (r *Root) wsConnected(id string) bool {
+	ed := r.editorByID(id)
+	return ed != nil && ed.wsSess != nil && ed.wsSess.Snapshot().State == app.WSStateOpen
 }
 
 func (r *Root) session(id string) *app.Session {
