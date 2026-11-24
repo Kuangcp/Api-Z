@@ -495,11 +495,12 @@ func (ed *Editor) requestHeader(c *ui.Context) {
 
 func (ed *Editor) authPane(c *ui.Context) {
 	t := c.Theme()
-	types := []string{"inherit", "noauth", "bearer", "basic", "apikey", "jwt"}
 	ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "认证类型").Width(140).TextColor(t.TextMuted)
-			if ui.Select(c, &ed.Auth.Type, types).Width(180).Changed() {
+			option := authTypeOption(ed.Auth.Type)
+			if ui.Select(c, &option, authTypeOptions).Width(180).Changed() {
+				ed.Auth.Type = authTypeFromOption(option)
 				ed.Dirty = true
 			}
 		})
@@ -515,8 +516,13 @@ func (ed *Editor) authPane(c *ui.Context) {
 				ui.Text(c, "发送时自动注入；切换到其他类型可覆盖。").
 					FontSize(11).TextColor(t.TextMuted)
 			}
-		case "noauth":
-			ui.Text(c, "不附加认证头，也不会继承父级认证。").TextColor(t.TextMuted)
+		case "noauth", "noAuth":
+			ui.Text(c, "不附加认证头，也不会继承父级认证，不发送 Cookie。").TextColor(t.TextMuted)
+		case "cookie":
+			ui.Text(c, "发送时使用 Cookie 管理中匹配目标域名的已保存 Cookie；不附加认证头。").
+				FontSize(12).TextColor(t.TextMuted)
+			ui.Text(c, "未选择 Cookie 的请求不会自动携带或保存 Cookie。").
+				FontSize(11).TextColor(t.TextMuted)
 		case "bearer":
 			ed.authField(c, "Token", "token", &ed.Auth.Bearer, true)
 			ui.Text(c, "发送时附加 Authorization: Bearer <token>。").
@@ -598,8 +604,10 @@ func authTypeLabel(typ string) string {
 		return "API Key"
 	case "jwt":
 		return "JWT"
-	case "noauth":
-		return "无认证"
+	case "cookie":
+		return "Cookie"
+	case "noauth", "noAuth":
+		return "noAuth"
 	default:
 		return "Inherit"
 	}

@@ -31,5 +31,6 @@ func BuildWSDialOptions(rawURL, headersText, paramsText string, auth Auth, vars 
 		Compression:      ws.Compression,
 		HandshakeTimeout: time.Duration(ws.HandshakeMS) * time.Millisecond,
 		ReadLimit:        ws.ReadLimitBytes,
+		UseCookies:       spec.UseCookies,
 	}, nil
 }

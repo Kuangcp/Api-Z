@@ -117,10 +117,12 @@ func (r *Root) nodeSettingsModal(c *ui.Context) {
 
 func (r *Root) nodeAuthEditor(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).Gap(8).Children(func() {
-		types := []string{"inherit", "noauth", "bearer", "basic", "apikey", "jwt"}
+		types := authTypeOptions
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "认证类型").Width(nodeSettingsLabelWidth).TextColor(t.TextMuted)
-			if ui.Select(c, &r.nodeSettingsAuth.Type, types).Label("认证类型").Width(220).Changed() {
+			option := authTypeOption(r.nodeSettingsAuth.Type)
+			if ui.Select(c, &option, types).Label("认证类型").Width(220).Changed() {
+				r.nodeSettingsAuth.Type = authTypeFromOption(option)
 				r.nodeSettingsAuth = normalizeAuth(r.nodeSettingsAuth)
 			}
 		})
@@ -134,9 +136,14 @@ func (r *Root) nodeAuthEditor(c *ui.Context, t *ui.Theme) {
 						FontSize(11.5).TextColor(t.TextMuted)
 				}
 			}
-		case "noauth":
-			ui.Text(c, "不附加认证，并阻止子节点继续继承。").
+		case "noauth", "noAuth":
+			ui.Text(c, "不附加认证，并阻止子节点继续继承；不发送 Cookie。").
 				FontSize(12).TextColor(t.TextMuted)
+		case "cookie":
+			ui.Text(c, "使用 Cookie 管理中匹配请求域名的已保存 Cookie；不附加认证头。").
+				FontSize(12).TextColor(t.TextMuted)
+			ui.Text(c, "子节点可继承；未选择 Cookie 的请求不会自动携带或保存 Cookie。").
+				FontSize(11).TextColor(t.TextMuted)
 		case "bearer":
 			r.authFieldInput(c, "Token", "token", &r.nodeSettingsAuth.Bearer, true)
 			ui.Text(c, "发送时附加 Authorization: Bearer <token>。").FontSize(11).TextColor(t.TextMuted)

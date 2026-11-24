@@ -43,6 +43,8 @@ type WSDialOptions struct {
 	Compression      bool
 	HandshakeTimeout time.Duration
 	ReadLimit        int64
+	// UseCookies lets the client jar send saved cookies during the handshake.
+	UseCookies bool
 }
 
 type WSHandshakeInfo struct {
@@ -108,8 +110,12 @@ func (c *Client) DialWS(ctx context.Context, opts WSDialOptions) (*WSConn, error
 		default:
 		}
 	}
+	httpClient := c.hc
+	if !opts.UseCookies {
+		httpClient = httpClientWithoutJar(httpClient)
+	}
 	conn, resp, err := websocket.Dial(ctx, opts.URL, &websocket.DialOptions{
-		HTTPClient:      c.hc,
+		HTTPClient:      httpClient,
 		HTTPHeader:      headers,
 		Subprotocols:    opts.Subprotocols,
 		CompressionMode: mode,

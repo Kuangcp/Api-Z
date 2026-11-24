@@ -121,7 +121,7 @@ func ApplyVariables(text string, vars map[string]string) string {
 // handled by ResolveAuthQuery.
 func ResolveAuth(auth Auth, vars map[string]string) []Header {
 	switch strings.ToLower(auth.Type) {
-	case "", "inherit", "noauth":
+	case "", "inherit", "noauth", "cookie":
 		return nil
 	case "basic":
 		user := ApplyVariables(auth.Property(auth.Basic, "username"), vars)
@@ -273,5 +273,6 @@ func BuildSpecE(method, rawURL, headersText, paramsText, bodyText string, auth A
 		Multipart:         multipartFields,
 		MultipartBoundary: multipartBoundary,
 		RequestTimeout:    120 * time.Second,
+		UseCookies:        strings.EqualFold(auth.Type, "cookie"),
 	}, nil
 }

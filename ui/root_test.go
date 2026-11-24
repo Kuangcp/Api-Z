@@ -12,7 +12,41 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"api-z/app"
+	"api-z/httpclient"
 )
+
+func TestRequestCookieAuthSendsSavedCookies(t *testing.T) {
+	seen := make(chan string, 2)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen <- r.Header.Get("Cookie")
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"ok":true}`)
+	}))
+	defer srv.Close()
+
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("Demo")
+	rid, _ := store.CreateRequest(cid, "", "Echo")
+	_ = store.SaveRequest(app.Request{ID: rid, Name: "Echo", Method: "GET", URL: srv.URL})
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.client.ReplaceCookies([]httpclient.CookieRecord{{URL: srv.URL + "/", Name: "sid", Value: "abc", Path: "/"}})
+	root.openRequest(rid)
+	ed := root.tabs[0]
+	ed.Auth = app.Auth{Type: "cookie"}
+	ed.send()
+	root.session(rid).Wait()
+	if got := <-seen; !strings.Contains(got, "sid=abc") {
+		t.Fatalf("cookie auth Cookie header = %q", got)
+	}
+
+	ed.Auth = app.Auth{Type: "noauth"}
+	ed.send()
+	root.session(rid).Wait()
+	if got := <-seen; got != "" {
+		t.Fatalf("noAuth sent cookies: %q", got)
+	}
+}
 
 func TestRootRequestLoop(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

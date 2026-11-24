@@ -26,7 +26,7 @@ func (r *Root) reloadCookieDraft() {
 
 func (r *Root) cookieSettings(c *ui.Context, t *ui.Theme) {
 	ui.Text(c, "Cookie 管理").FontSize(13).Bold()
-	ui.Text(c, "自动收发会话 Cookie；按 URL 归属，应用关闭时保存。修改后点「保存 Cookie」生效。").
+	ui.Text(c, "请求 Auth 选择 Cookie 时才自动收发会话 Cookie；按 URL 归属，应用关闭时保存。修改后点「保存 Cookie」生效。").
 		FontSize(11).TextColor(t.TextMuted)
 	if !r.cookieDirty {
 		r.reloadCookieDraft()

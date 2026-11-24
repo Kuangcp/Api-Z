@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 )
@@ -20,6 +21,32 @@ func (h *cookieHandler) OnHeaders(status int, header http.Header, contentType st
 }
 func (h *cookieHandler) OnChunk(p []byte) {}
 func (h *cookieHandler) OnDone(err error) { close(h.done) }
+
+func TestClientCookiesRequireOptIn(t *testing.T) {
+	var seen []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Header.Get("Cookie"))
+		fmt.Fprint(w, "ok")
+	}))
+	defer srv.Close()
+
+	client := NewClient()
+	client.ReplaceCookies([]CookieRecord{{URL: srv.URL + "/", Name: "sid", Value: "abc", Path: "/"}})
+	run := func(useCookies bool) {
+		h := &cookieHandler{done: make(chan struct{})}
+		client.Execute(context.Background(), Spec{Method: "GET", URL: srv.URL + "/", UseCookies: useCookies}, h)
+		select {
+		case <-h.done:
+		case <-time.After(time.Second):
+			t.Fatal("request timed out")
+		}
+	}
+	run(false)
+	run(true)
+	if len(seen) != 2 || seen[0] != "" || !strings.Contains(seen[1], "sid=abc") {
+		t.Fatalf("Cookie headers = %#v", seen)
+	}
+}
 
 func TestClientCookieJar(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -37,14 +64,14 @@ func TestClientCookieJar(t *testing.T) {
 
 	client := NewClient()
 	h1 := &cookieHandler{done: make(chan struct{})}
-	client.Execute(context.Background(), Spec{Method: "GET", URL: srv.URL + "/set"}, h1)
+	client.Execute(context.Background(), Spec{Method: "GET", URL: srv.URL + "/set", UseCookies: true}, h1)
 	select {
 	case <-h1.done:
 	case <-time.After(time.Second):
 		t.Fatal("first request timed out")
 	}
 	h2 := &cookieHandler{done: make(chan struct{})}
-	client.Execute(context.Background(), Spec{Method: "GET", URL: srv.URL + "/get"}, h2)
+	client.Execute(context.Background(), Spec{Method: "GET", URL: srv.URL + "/get", UseCookies: true}, h2)
 	select {
 	case <-h2.done:
 	case <-time.After(time.Second):

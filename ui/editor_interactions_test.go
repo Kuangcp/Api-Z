@@ -180,6 +180,36 @@ func TestAuthAPIKeyInteraction(t *testing.T) {
 	}
 }
 
+func TestAuthCookieAndNoAuthOptions(t *testing.T) {
+	_, ed, tt := openEditorTest(t, "", "")
+	if err := tt.Click("Auth"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("inherit"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("noAuth"); err != nil {
+		t.Fatalf("auth options: %v", tt.Texts())
+	}
+	tt.Frame()
+	if ed.Auth.Type != "noauth" {
+		t.Fatalf("noAuth stored type = %q", ed.Auth.Type)
+	}
+	if err := tt.Click("noAuth"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("cookie"); err != nil {
+		t.Fatalf("auth options: %v", tt.Texts())
+	}
+	tt.Frame()
+	if ed.Auth.Type != "cookie" || !tt.HasText("Cookie 管理中匹配目标域名") {
+		t.Fatalf("cookie auth = %#v texts=%v", ed.Auth, tt.Texts())
+	}
+}
+
 func TestKVParseCommit(t *testing.T) {
 	rows, raw := parseKV("A: 1\n! B: 2\nbad line\nC:")
 	if len(rows) != 3 || rows[1].Enabled || rows[1].Key != "B" || rows[2].Value != "" {

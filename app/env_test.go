@@ -37,6 +37,19 @@ func TestEnvironmentColorHintAndClean(t *testing.T) {
 	}
 }
 
+func TestBuildSpecCookieAuth(t *testing.T) {
+	cookie := BuildSpec("GET", "https://example.com/x", "", "", "", Auth{Type: "cookie"}, nil)
+	if !cookie.UseCookies {
+		t.Fatal("cookie auth did not opt into the cookie jar")
+	}
+	for _, typ := range []string{"noauth", "noAuth", "inherit", "bearer"} {
+		spec := BuildSpec("GET", "https://example.com/x", "", "", "", Auth{Type: typ}, nil)
+		if spec.UseCookies {
+			t.Fatalf("%s unexpectedly opted into cookies", typ)
+		}
+	}
+}
+
 func TestIsSSEContentType(t *testing.T) {
 	for _, ct := range []string{"text/event-stream", "text/event-stream; charset=utf-8", "TEXT/EVENT-STREAM"} {
 		if !IsSSEContentType(ct) {

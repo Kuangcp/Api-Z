@@ -44,6 +44,9 @@ type Spec struct {
 	// ModelPath is a JSONPath subset used by the Model view to extract text
 	// from each SSE data event. Empty keeps the provider heuristics.
 	ModelPath string
+	// UseCookies lets the client jar send saved cookies and store Set-Cookie
+	// for this exchange. Requests with any other auth type stay cookie-free.
+	UseCookies bool
 }
 
 // Handler receives a response as it arrives. Its methods are called from the
@@ -302,6 +305,17 @@ func NewClient() *Client {
 	return c
 }
 
+// httpClientWithoutJar returns hc without its cookie jar, cloned so other
+// requests keep their cookies. Auth type Cookie is the only opt-in.
+func httpClientWithoutJar(hc *http.Client) *http.Client {
+	if hc == nil || hc.Jar == nil {
+		return hc
+	}
+	clone := *hc
+	clone.Jar = nil
+	return &clone
+}
+
 func (c *Client) SnapshotCookies() []CookieRecord {
 	if c == nil || c.jar == nil {
 		return nil
@@ -411,7 +425,11 @@ func (c *Client) execute(ctx context.Context, spec Spec, h Handler) error {
 	if multipartContentType != "" {
 		req.Header.Set("Content-Type", multipartContentType)
 	}
-	resp, err := c.hc.Do(req)
+	hc := c.hc
+	if !spec.UseCookies {
+		hc = httpClientWithoutJar(hc)
+	}
+	resp, err := hc.Do(req)
 	if err != nil {
 		return err
 	}

@@ -239,5 +239,15 @@ func TestBuildWSDialOptions(t *testing.T) {
 	if opts.URL != "ws://example.com/socket?x=1" || len(opts.Subprotocols) != 2 {
 		t.Fatalf("opts = %#v", opts)
 	}
+	if opts.UseCookies {
+		t.Fatal("noauth WS dial opted into cookies")
+	}
+	opts, err = BuildWSDialOptions("ws://example.com/socket", "", "", Auth{Type: "cookie"}, nil, ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !opts.UseCookies {
+		t.Fatal("cookie WS dial did not opt into cookies")
+	}
 	_ = context.Background()
 }
