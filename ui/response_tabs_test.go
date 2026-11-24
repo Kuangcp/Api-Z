@@ -51,8 +51,25 @@ func TestResponseTabsAndBinaryCard(t *testing.T) {
 	if !tt.HasText("实际发送") || !tt.HasText(srv.URL+"/echo") {
 		t.Fatalf("request tab = %v", tt.Texts())
 	}
-	if got := app.FormatHTTP(mustSpec(t, root, rid)); !strings.Contains(got, "X-Input: 1") || !strings.Contains(got, `{"a":1}`) {
-		t.Fatalf("snapshot = %q", got)
+	wantRequest := app.FormatHTTP(mustSpec(t, root, rid))
+	if !strings.Contains(wantRequest, "X-Input: 1") || !strings.Contains(wantRequest, `{"a":1}`) {
+		t.Fatalf("snapshot = %q", wantRequest)
+	}
+
+	// Request text is selectable: Select All then Ctrl+C copies it.
+	if err := tt.RightClick("X-Input: 1"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.ChooseMenuItem("Select All"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.TypeKey(ui.Ctrl, ui.KeyC, "c")
+	tt.Frame()
+	got := strings.ReplaceAll(tt.Clipboard(), "\n \n", "\n\n")
+	if got != wantRequest {
+		t.Fatalf("copied request = %q, want %q", got, wantRequest)
 	}
 
 	// Binary card offers save/open and a derived filename.
