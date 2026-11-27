@@ -177,15 +177,19 @@ func (r *Root) collectionTabBar(c *ui.Context) {
 	t := c.Theme()
 	visible, hidden := r.collectionTabs()
 	if len(visible) == 0 {
-		ui.Text(c, "还没有集合").FontSize(11.5).TextColor(t.TextMuted).Padding(2, 4)
+		ui.Row(c).Height(tabStripHeight).AlignItems(ui.Center).
+			BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+			ui.Text(c, "还没有集合").FontSize(11.5).TextColor(t.TextMuted).Padding(0, 4)
+		})
 		return
 	}
-	ui.Row(c).Gap(collectionTabGap).Children(func() {
+	ui.Row(c).Gap(collectionTabGap).Height(tabStripHeight).AlignItems(ui.Center).
+		BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
 		for _, col := range visible {
 			col := col
 			active := col.ID == r.activeCollection
 			btn := ui.ButtonBase(c).Label(col.Name).Justify(ui.Start).
-				Padding(3, 8).Radius(5)
+				Height(tabHeight).Padding(0, 8).Radius(5)
 			if active {
 				btn.Background(t.Accent.Alpha(0.16))
 			} else if btn.Hovered() {

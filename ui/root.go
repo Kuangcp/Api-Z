@@ -371,7 +371,18 @@ func (r *Root) View(c *ui.Context) {
 	r.snippetManager(c)
 }
 
-const titleBarHeight = 38
+const (
+	titleBarHeight = 38
+	// tabStripHeight is shared by the collection tabs and the request tabs so
+	// both strips line up across the split.
+	tabStripHeight = 32
+	// tabHeight keeps a tab as tall when its label turns bold (dirty/active).
+	tabHeight = 24
+	// paneHeaderHeight matches the sidebar search row with the request URL
+	// row: a controlHeight control centered on both sides of the split.
+	paneHeaderHeight = 44
+	controlHeight    = 30
+)
 
 // titleBar is the frameless window's own title bar: drag anywhere on the
 // strip, double-click to maximize, window controls on the right.
@@ -413,11 +424,12 @@ func (r *Root) titleBar(c *ui.Context) {
 func (r *Root) sidebar(c *ui.Context) {
 	t := c.Theme()
 	r.treeFocusID = ""
-	ui.Column(c).Fill().Padding(6).Children(func() {
+	ui.Column(c).Fill().Padding(0, 6, 6, 6).Children(func() {
 		r.collectionTabBar(c)
-		ui.Row(c).Gap(6).Children(func() {
-			ui.TextInput(c, &r.search).Placeholder("搜索当前集合 / URL").Grow(1)
-			iconButtonPlain(c, iconX, "清空搜索").Disabled(r.search == "").OnClick(func() { r.search = "" })
+		ui.Row(c).Gap(6).Height(paneHeaderHeight).AlignItems(ui.Center).Children(func() {
+			ui.TextInput(c, &r.search).Placeholder("搜索当前集合 / URL").Grow(1).Height(controlHeight)
+			iconButtonPlain(c, iconX, "清空搜索").Disabled(r.search == "").OnClick(func() { r.search = "" }).
+				Height(controlHeight)
 		})
 		ui.Row(c).Gap(6).Children(func() {
 			if iconButton(c, iconFolderPlus, "新建集合").Clicked() {
@@ -1073,14 +1085,15 @@ func (r *Root) main(c *ui.Context) {
 
 func (r *Root) tabBar(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).Gap(2).Padding(4, 6).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+	ui.Row(c).Gap(2).Height(tabStripHeight).Padding(0, 6).AlignItems(ui.Center).
+		BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
 		for i, ed := range r.tabs {
 			i, ed := i, ed
 			label := ed.Method + " " + ed.Name
 			if ed.Dirty && !ed.Virtual {
 				label = "● " + label
 			}
-			btn := ui.ButtonBase(c).Label(label).Padding(3, 10).Radius(5)
+			btn := ui.ButtonBase(c).Label(label).Height(tabHeight).Padding(0, 10).Radius(5)
 			if i == r.active {
 				btn.Background(t.Accent.Alpha(0.14))
 			} else if btn.Hovered() {
