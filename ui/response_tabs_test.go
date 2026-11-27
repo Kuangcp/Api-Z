@@ -171,3 +171,47 @@ func TestNonJSONResponseStaysRaw(t *testing.T) {
 		t.Fatalf("non-SSE response showed the SSE view switch: %v", tt.Texts())
 	}
 }
+
+// Non-JSON responses render as raw text rows, which must stay selectable so
+// the user can copy part of a plain-text body by hand.
+func TestPlainTextResponseSelectable(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		fmt.Fprint(w, "plain line one\nplain line two\n")
+	}))
+	defer srv.Close()
+
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("Demo")
+	rid, _ := store.CreateRequest(cid, "", "Text")
+	_ = store.SaveRequest(app.Request{ID: rid, Name: "Text", Method: "GET", URL: srv.URL})
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.openRequest(rid)
+
+	tt := ui.NewTester(root.View, 1000, 700)
+	tt.Frame()
+	if err := tt.Click("发送"); err != nil {
+		t.Fatal(err)
+	}
+	root.session(rid).Wait()
+	tt.Frame()
+	if !tt.HasText("plain line one") {
+		t.Fatalf("plain text response missing: %v", tt.Texts())
+	}
+
+	if err := tt.RightClick("plain line one"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.ChooseMenuItem("Select All"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.TypeKey(ui.Ctrl, ui.KeyC, "c")
+	tt.Frame()
+	got := tt.Clipboard()
+	if !strings.Contains(got, "plain line one") || !strings.Contains(got, "plain line two") {
+		t.Fatalf("copied plain text = %q", got)
+	}
+}
