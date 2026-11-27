@@ -93,6 +93,53 @@ func mustSpec(t *testing.T, root *Root, id string) httpclient.Spec {
 	return s
 }
 
+func TestRawResponseBottomNotClipped(t *testing.T) {
+	var body strings.Builder
+	body.WriteString("{\n")
+	for i := range 80 {
+		if i > 0 {
+			body.WriteString(",\n")
+		}
+		fmt.Fprintf(&body, `  "key%02d": "value %02d"`, i, i)
+	}
+	body.WriteString(",\n  \"tail\": true\n}")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, body.String())
+	}))
+	defer srv.Close()
+
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("Demo")
+	rid, _ := store.CreateRequest(cid, "", "Echo")
+	_ = store.SaveRequest(app.Request{ID: rid, Name: "Echo", Method: "GET", URL: srv.URL})
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.openRequest(rid)
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+	if err := tt.Click("发送"); err != nil {
+		t.Fatal(err)
+	}
+	root.session(rid).Wait()
+	tt.Frame()
+
+	ed := root.tabs[0]
+	ed.jsonOpen = false
+	ed.jsonEd = nil
+	ed.RawList.FollowEnd = true
+	for range 3 {
+		tt.Frame()
+	}
+	last, ok := tt.Find(`  "tail": true`)
+	if !ok {
+		t.Fatalf("tail row missing: %v", tt.Texts())
+	}
+	if last.H < 14 || last.Y+last.H > 780 {
+		t.Fatalf("tail row clipped by bottom bar: %+v", last)
+	}
+}
+
 func TestNonJSONResponseStaysRaw(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain")

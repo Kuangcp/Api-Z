@@ -581,7 +581,7 @@ func (ed *Editor) rawView(c *ui.Context, sess *app.Session, snap app.SessionSnap
 	if snap.Running {
 		ed.RawList.FollowEnd = true
 	}
-	ui.Column(c).Fill().Children(func() {
+	ui.Column(c).Grow(1).Children(func() {
 		list := func() {
 			ui.List(c, &ed.RawList, n, func(i int) {
 				line := sess.Line(i)
