@@ -114,6 +114,9 @@ func (r *Root) createCurlRequest(collectionID, folderID, text string) (string, e
 	req.HeadersText = parsed.HeadersText
 	req.ParamsText = parsed.ParamsText
 	req.BodyText = parsed.BodyText
+	// A pasted cURL is usually a complete request, including any auth header.
+	// Inheriting collection/folder auth would add a duplicate Authorization.
+	req.MetaJSON = app.MergeAuth(req.MetaJSON, app.Auth{Type: "noauth"})
 	if err := r.store.SaveRequest(req); err != nil {
 		return "", err
 	}

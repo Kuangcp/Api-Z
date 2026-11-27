@@ -15,6 +15,12 @@ func TestCurlImportUI(t *testing.T) {
 	store, _ := app.OpenStore(paths.DBPath)
 	defer store.Close()
 	cid, _ := store.CreateCollection("Demo")
+	if err := store.UpdateNodeMeta(app.NodeCollection, cid, app.MergeAuth("", app.Auth{
+		Type:   "bearer",
+		Bearer: []app.AuthProperty{{Key: "token", Value: "collection-token", Type: "string"}},
+	})); err != nil {
+		t.Fatal(err)
+	}
 	root := NewRoot(paths, store, app.Tree{}, app.EnvState{Version: 1})
 	root.reloadTree()
 	root.selected = "c:" + cid
@@ -33,6 +39,12 @@ func TestCurlImportUI(t *testing.T) {
 	if !ok || req.Method != "POST" || req.URL != "https://api.test/pets?x=1" ||
 		req.HeadersText != "Accept: application/json" || req.BodyText != "a=1" {
 		t.Fatalf("request = %#v", req)
+	}
+	if got := app.ParseAuth(req.MetaJSON).Type; got != "noauth" {
+		t.Fatalf("imported auth = %q, want noauth", got)
+	}
+	if got := tree.EffectiveAuth(req.ID).Type; got != "noauth" {
+		t.Fatalf("effective auth = %q, want noauth", got)
 	}
 	if !tt.HasText("POST") {
 		t.Fatalf("editor = %v", tt.Texts())
