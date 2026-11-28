@@ -1065,15 +1065,24 @@ func (r *Root) session(id string) *app.Session {
 
 func (r *Root) main(c *ui.Context) {
 	t := c.Theme()
+	emptyNotice := func() {
+		ui.Text(c, "从左侧选择一个请求开始调试").FontSize(14).TextColor(t.TextMuted).Margin(ui.Auto)
+	}
 	ui.Column(c).Fill().Children(func() {
 		if len(r.tabs) == 0 {
-			ui.Text(c, "从左侧选择一个请求开始调试").FontSize(14).TextColor(t.TextMuted).Margin(ui.Auto)
+			emptyNotice()
+			return
+		}
+		r.tabBar(c)
+		// Closing the last tab from its tab context menu runs while the strip
+		// is being built, so re-check before indexing.
+		if len(r.tabs) == 0 {
+			emptyNotice()
 			return
 		}
 		if r.active < 0 || r.active >= len(r.tabs) {
 			r.active = 0
 		}
-		r.tabBar(c)
 		ed := r.tabs[r.active]
 		ui.SplitPercent(c, &r.requestPercent, func() {
 			ed.requestPane(c)
