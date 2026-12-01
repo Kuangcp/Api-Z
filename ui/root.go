@@ -41,6 +41,7 @@ const (
 	dialogNone dialogKind = iota
 	dialogRename
 	dialogDelete
+	dialogClearHistory
 )
 
 type Root struct {

@@ -142,6 +142,46 @@ func (s *Store) DeleteRequest(id string) error {
 	return nil
 }
 
+// ClearRequestHistory deletes every saved response for one request, including
+// its HAR files. The request itself and its attachments stay.
+func (s *Store) ClearRequestHistory(requestID string) (int, error) {
+	rows, err := s.db.Query(`SELECT har_path FROM exchanges WHERE request_id = ?`, requestID)
+	if err != nil {
+		return 0, err
+	}
+	var paths []string
+	for rows.Next() {
+		var p string
+		if rows.Scan(&p) == nil && p != "" {
+			paths = append(paths, p)
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return 0, err
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`DELETE FROM agent_run_steps WHERE exchange_id IN
+		(SELECT id FROM exchanges WHERE request_id = ?)`, requestID); err != nil {
+		return 0, err
+	}
+	res, err := tx.Exec(`DELETE FROM exchanges WHERE request_id = ?`, requestID)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	for _, p := range paths {
+		_ = os.Remove(p)
+	}
+	return int(n), nil
+}
+
 func (s *Store) DuplicateRequest(id string) (string, error) {
 	tx, err := s.db.Begin()
 	if err != nil {

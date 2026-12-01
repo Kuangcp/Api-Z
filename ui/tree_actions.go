@@ -341,6 +341,29 @@ func (r *Root) beginDelete(kind, id, name string) {
 	r.dlgErr = ""
 }
 
+func (r *Root) beginClearHistory(id, name string) {
+	r.dialog = dialogClearHistory
+	r.dialogOpen = true
+	r.dlgID = id
+	r.dlgName = name
+	r.dlgErr = ""
+}
+
+func (r *Root) applyClearHistory() {
+	n, err := r.store.ClearRequestHistory(r.dlgID)
+	if err != nil {
+		r.dlgErr = "清空历史失败: " + err.Error()
+		return
+	}
+	id, name := r.dlgID, r.dlgName
+	if ed := r.editorByID(id); ed != nil && ed.hist != nil {
+		ed.hist = nil
+		ed.histLines = nil
+	}
+	r.finishDialog()
+	r.status = fmt.Sprintf("已清空「%s」的 %d 条历史", name, n)
+}
+
 func (r *Root) finishDialog() {
 	r.dialog = dialogNone
 	r.dialogOpen = false
@@ -756,6 +779,24 @@ func (r *Root) dialogs(c *ui.Context) {
 				}
 			})
 		}).Width(440)
+	case dialogClearHistory:
+		ui.Modal(c, &r.dialogOpen, func() {
+			ui.Text(c, "清空历史确认").FontSize(15).Bold()
+			ui.Text(c, fmt.Sprintf("确定清空「%s」的全部响应历史？", r.dlgName)).FontSize(13)
+			ui.Text(c, "该请求的所有历史响应与 HAR 缓存会被删除，此操作不可撤销。").
+				FontSize(12).TextColor(t.TextMuted)
+			if r.dlgErr != "" {
+				ui.Text(c, r.dlgErr).FontSize(12).TextColor(t.Danger)
+			}
+			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+				if ui.Button(c, "取消").Clicked() {
+					r.finishDialog()
+				}
+				if ui.Button(c, "清空").TextColor(t.Danger).Clicked() {
+					r.applyClearHistory()
+				}
+			})
+		}).Width(460)
 	case dialogDelete:
 		ui.Modal(c, &r.dialogOpen, func() {
 			ui.Text(c, "删除确认").FontSize(15).Bold()

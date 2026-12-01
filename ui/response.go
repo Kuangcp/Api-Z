@@ -212,6 +212,14 @@ func (ed *Editor) responseToolbar(c *ui.Context, sess *app.Session, snap app.Ses
 		}
 		iconMenuButton(c, iconHistory, "历史", func(m *ui.Menu) {
 			list, err := ed.root.store.ListExchanges(ed.ID, 10)
+			clear := m.Item("清空历史")
+			if snap.Running || err != nil || len(list) == 0 {
+				clear.Disabled(true)
+			}
+			if clear.Chosen() {
+				ed.root.beginClearHistory(ed.ID, ed.Name)
+			}
+			m.Separator()
 			if err != nil || len(list) == 0 {
 				m.Item("暂无历史").Disabled(true)
 				return
