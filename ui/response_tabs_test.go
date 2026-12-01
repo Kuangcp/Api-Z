@@ -2,8 +2,12 @@ package ui
 
 import (
 	"fmt"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -81,6 +85,35 @@ func TestResponseTabsAndBinaryCard(t *testing.T) {
 	bt.Frame()
 	if !bt.HasText("二进制响应") || !bt.HasText("chart.png") || !bt.HasText("保存到文件") || !bt.HasText("打开") {
 		t.Fatalf("binary card = %v", bt.Texts())
+	}
+
+	// An image download renders inline below the buttons.
+	imgPath := filepath.Join(t.TempDir(), "pixel.png")
+	f, err := os.Create(imgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(f, image.NewRGBA(image.Rect(0, 0, 4, 3))); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	imageSnap := app.SessionSnapshot{Binary: true, Done: true, Bytes: 128, ContentType: "image/png",
+		FileName: "pixel.png", SpoolPath: imgPath}
+	it := ui.NewTester(func(c *ui.Context) { ed.binaryView(c, imageSnap) }, 700, 400)
+	it.Frame()
+	if ed.binImage == nil || ed.binImageErr != "" {
+		t.Fatalf("image preview = %v, err = %q", ed.binImage, ed.binImageErr)
+	}
+	if w, h := ui.ImageSize(ed.binImage); w != 4 || h != 3 {
+		t.Fatalf("image size = %vx%v, want 4x3", w, h)
+	}
+
+	// A download with a non-image type keeps the card text-only.
+	ed.ensureBinaryImage(app.SessionSnapshot{ContentType: "application/zip"})
+	if ed.binImage != nil {
+		t.Fatal("non-image response kept a preview")
 	}
 }
 

@@ -133,6 +133,12 @@ type Editor struct {
 	jsonTreeLoadingSource string
 	jsonTreeError         string
 
+	binImage        ui.ImageSource
+	binImageSource  string
+	binImageLoading bool
+	binImageLoadSrc string
+	binImageErr     string
+
 	autoOpen  bool
 	autoField string
 	autoStart int
