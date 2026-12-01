@@ -1,6 +1,11 @@
 package app
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	"api-z/httpclient"
+)
 
 func TestEnvEnsureTags(t *testing.T) {
 	st := EnvState{Environments: []Environment{
@@ -48,6 +53,54 @@ func TestBuildSpecCookieAuth(t *testing.T) {
 			t.Fatalf("%s unexpectedly opted into cookies", typ)
 		}
 	}
+}
+
+func TestBuildSpecAuthOverridesAuthorizationHeader(t *testing.T) {
+	headers := "Authorization: Bearer typed\nX-Trace: 1"
+	spec := BuildSpec("GET", "https://example.com/x", headers, "", "", Auth{Type: "bearer", Bearer: []AuthProperty{{Key: "token", Value: "tk"}}}, nil)
+	if got := HeaderValue(headersToApp(spec.Headers), "Authorization"); got != "Bearer tk" {
+		t.Fatalf("authorization = %q, want auth token", got)
+	}
+	count := 0
+	for _, h := range spec.Headers {
+		if strings.EqualFold(h.Name, "Authorization") {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("Authorization headers = %d, want 1", count)
+	}
+	if got := HeaderValue(headersToApp(spec.Headers), "X-Trace"); got != "1" {
+		t.Fatalf("X-Trace = %q", got)
+	}
+
+	apikey := Auth{Type: "apikey", APIKey: []AuthProperty{{Key: "key", Value: "authorization"}, {Key: "value", Value: "Api-Key abc"}}}
+	spec = BuildSpec("GET", "https://example.com/x", headers, "", "", apikey, nil)
+	if got := HeaderValue(headersToApp(spec.Headers), "Authorization"); got != "Api-Key abc" {
+		t.Fatalf("apikey authorization = %q", got)
+	}
+
+	noauth := BuildSpec("GET", "https://example.com/x", headers, "", "", Auth{Type: "noauth"}, nil)
+	if got := HeaderValue(headersToApp(noauth.Headers), "Authorization"); got != "Bearer typed" {
+		t.Fatalf("noauth authorization = %q, want typed header kept", got)
+	}
+
+	other := Auth{Type: "apikey", APIKey: []AuthProperty{{Key: "key", Value: "X-API-Key"}, {Key: "value", Value: "abc"}}}
+	spec = BuildSpec("GET", "https://example.com/x", headers, "", "", other, nil)
+	if got := HeaderValue(headersToApp(spec.Headers), "Authorization"); got != "Bearer typed" {
+		t.Fatalf("unrelated apikey dropped Authorization: %q", got)
+	}
+	if got := HeaderValue(headersToApp(spec.Headers), "X-API-Key"); got != "abc" {
+		t.Fatalf("X-API-Key = %q", got)
+	}
+}
+
+func headersToApp(hs []httpclient.Header) []Header {
+	out := make([]Header, len(hs))
+	for i, h := range hs {
+		out[i] = Header{Name: h.Name, Value: h.Value}
+	}
+	return out
 }
 
 func TestIsSSEContentType(t *testing.T) {

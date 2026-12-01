@@ -48,6 +48,22 @@ func HeadersForSend(hs []Header) []Header {
 	return out
 }
 
+// overrideHeaders replaces user headers that collide (case-insensitive) with
+// auth headers, so a resolved Authorization wins over a typed one instead of
+// sending two values.
+func overrideHeaders(headers, overrides []Header) []Header {
+	for _, o := range overrides {
+		kept := headers[:0]
+		for _, h := range headers {
+			if !strings.EqualFold(h.Name, o.Name) {
+				kept = append(kept, h)
+			}
+		}
+		headers = append(kept, o)
+	}
+	return headers
+}
+
 func ParseParams(text string) []Header {
 	return ParseHeaders(text)
 }
@@ -241,7 +257,7 @@ func BuildSpecE(method, rawURL, headersText, paramsText, bodyText string, auth A
 	url = EnsureDefaultScheme(MergeURLWithParams(url, params))
 
 	headers := HeadersForSend(ParseHeaders(ApplyVariables(headersText, vars)))
-	headers = append(headers, ResolveAuth(auth, vars)...)
+	headers = overrideHeaders(headers, ResolveAuth(auth, vars))
 	body := ApplyVariables(bodyText, vars)
 	contentType := HeaderValue(headers, "Content-Type")
 	var curlBody []string
