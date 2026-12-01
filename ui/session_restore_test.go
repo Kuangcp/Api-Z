@@ -114,3 +114,38 @@ func TestRestoreExpandsTreePathAndScrolls(t *testing.T) {
 		t.Fatalf("selected row %d not scrolled into view (%d..%d)", idx, first, last)
 	}
 }
+
+func TestCloseLastTabFromContextMenuRendersEmptyState(t *testing.T) {
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("Demo")
+	a, _ := store.CreateRequest(cid, "", "First")
+	_ = store.SaveRequest(app.Request{ID: a, Name: "First", Method: "GET", URL: "https://example.com/a"})
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.openRequest(a)
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+
+	// The tab context menu runs its build while the tab strip is being built,
+	// so closing the last tab mutates r.tabs mid-frame.
+	counter, ok := tt.Find("1 个标签")
+	if !ok {
+		t.Fatalf("tab counter not found: %v", tt.Texts())
+	}
+	tt.RightClickAt(root.sidebarWidth+40, counter.Y+counter.H/2)
+	tt.Frame()
+	if menu := tt.Menu(); len(menu) == 0 {
+		t.Fatalf("tab context menu not shown")
+	}
+	if err := tt.ChooseMenuItem("关闭"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(root.tabs) != 0 {
+		t.Fatalf("tabs after close = %d", len(root.tabs))
+	}
+	if !tt.HasText("从左侧选择一个请求开始调试") {
+		t.Fatalf("empty state not rendered: %v", tt.Texts())
+	}
+	tt.Frame()
+}

@@ -208,3 +208,52 @@ func TestRootAguiLargeStream(t *testing.T) {
 		t.Fatalf("AGUI frame median %s exceeds 16ms budget", median)
 	}
 }
+
+// The sidebar and the request pane are separate split children; their tab
+// strips and their first control rows must still line up across the split.
+func TestSidebarRowsAlignWithRequestPane(t *testing.T) {
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("默认集合")
+	rid, _ := store.CreateRequest(cid, "", "新请求")
+	_ = store.SaveRequest(app.Request{ID: rid, Name: "新请求", Method: "GET", URL: "https://example.com"})
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.openRequest(rid)
+	// The dirty marker makes the tab's accessible name distinct from the
+	// tree row, which carries the same method and name.
+	root.tabs[0].Dirty = true
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+
+	leftTab, ok := tt.AccessByRole(ui.RoleButton, "默认集合")
+	if !ok {
+		t.Fatal("collection tab not found")
+	}
+	rightTab, ok := tt.AccessByRole(ui.RoleButton, "● GET 新请求")
+	if !ok {
+		t.Fatal("request tab not found")
+	}
+	if !near(leftTab.Bounds.Y, rightTab.Bounds.Y) || !near(leftTab.Bounds.H, rightTab.Bounds.H) {
+		t.Fatalf("tab strips not aligned: collection=%+v request=%+v", leftTab.Bounds, rightTab.Bounds)
+	}
+
+	search, ok := tt.AccessByRole(ui.RoleTextField, "")
+	if !ok {
+		t.Fatal("search input not found")
+	}
+	send, ok := tt.AccessByRole(ui.RoleButton, "发送")
+	if !ok {
+		t.Fatal("send button not found")
+	}
+	if !near(search.Bounds.Y, send.Bounds.Y) || !near(search.Bounds.H, send.Bounds.H) {
+		t.Fatalf("control rows not aligned: search=%+v send=%+v", search.Bounds, send.Bounds)
+	}
+}
+
+func near(a, b float32) bool {
+	d := a - b
+	if d < 0 {
+		d = -d
+	}
+	return d < 0.6
+}

@@ -445,9 +445,10 @@ func (ed *Editor) requestHeader(c *ui.Context) {
 	sess := ed.root.session(ed.ID)
 	running := sess.Running()
 	methods := []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "MCP", "WS"}
-	ui.Row(c).Padding(6, 8).Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Height(paneHeaderHeight).Padding(0, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 		methodSel := ui.SelectBase(c, &ed.Method)
-		methodSel.Trigger.Label("方法").Padding(2, 4).Radius(4).Justify(ui.Start)
+		methodSel.Trigger.Label("方法").Height(controlHeight).Padding(0, 8).Radius(4).
+			Justify(ui.Start).AlignItems(ui.Center)
 		if methodSel.Trigger.Hovered() {
 			methodSel.Trigger.Background(t.SurfaceHover)
 		}
@@ -472,7 +473,7 @@ func (ed *Editor) requestHeader(c *ui.Context) {
 			ed.Dirty = true
 			ed.root.updateTreeRequestMethod(ed.ID, ed.Method)
 		}
-		url := ed.root.urlInput(c, &ed.URL)
+		url := ed.root.urlInput(c, &ed.URL).Height(controlHeight)
 		urlChanged := url.Changed()
 		if urlChanged {
 			ed.Dirty = true
@@ -481,15 +482,15 @@ func (ed *Editor) requestHeader(c *ui.Context) {
 		if url.Submitted() {
 			ed.send()
 		}
-		if iconButtonPlain(c, iconCopy, "复制 cURL").Clicked() {
+		if iconButtonPlain(c, iconCopy, "复制 cURL").Height(controlHeight).Clicked() {
 			ed.copyCurl(c)
 		}
 		if !running {
-			if iconButton(c, iconSend, "发送").Clicked() {
+			if iconButton(c, iconSend, "发送").Height(controlHeight).Clicked() {
 				ed.send()
 			}
 		} else {
-			if ui.Button(c, "取消").Clicked() {
+			if ui.Button(c, "取消").Height(controlHeight).Clicked() {
 				sess.Cancel()
 			}
 		}

@@ -444,7 +444,7 @@ func (ed *Editor) historyPane(c *ui.Context) {
 					ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
 						FontSize(ed.root.bodyTextSize(12)).SingleLine()
 				})
-			}).Grow(1).HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) })
+			}).Grow(1).Selectable().HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) })
 		case 2:
 			ui.List(c, &ed.histAguiList, len(ed.histAguiRows), func(i int) {
 				ed.aguiRow(c, ed.histAguiRows[i], false)
@@ -493,7 +493,7 @@ func (ed *Editor) historyRawView(c *ui.Context, resp *app.HARResponse) {
 				ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
 					FontSize(ed.root.bodyTextSize(12)).SingleLine()
 			})
-		}).Grow(1).HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) })
+		}).Grow(1).Selectable().HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) })
 	}
 	if resp.IsSSE && ed.histSelectedEvent >= 0 {
 		ed.ensureHistEventEditor()
@@ -623,7 +623,7 @@ func (ed *Editor) rawView(c *ui.Context, sess *app.Session, snap app.SessionSnap
 					ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
 						FontSize(ed.root.bodyTextSize(12)).SingleLine()
 				})
-			}).Grow(1).HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) }).Children(func() {
+			}).Grow(1).Selectable().HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) }).Children(func() {
 				if n == 0 {
 					msg := "等待响应…"
 					if snap.Done {
@@ -829,7 +829,7 @@ func (ed *Editor) modelView(c *ui.Context, snap app.SessionSnapshot) {
 			ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
 				FontSize(ed.root.bodyTextSize(12)).SingleLine()
 		})
-	}).Grow(1).HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) })
+	}).Grow(1).Selectable().HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) })
 }
 
 func (ed *Editor) aguiView(c *ui.Context, snap app.SessionSnapshot) {
