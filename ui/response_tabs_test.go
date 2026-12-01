@@ -50,6 +50,40 @@ func TestResponseTabsAndBinaryCard(t *testing.T) {
 		t.Fatalf("headers tab = %v", tt.Texts())
 	}
 
+	// Copy buttons put exact `Name: value` lines on the clipboard.
+	if err := tt.Click("复制 请求头"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := tt.Clipboard(); !strings.Contains(got, "X-Input: 1") || !strings.Contains(got, "Content-Type: application/json") {
+		t.Fatalf("request headers clipboard = %q", got)
+	}
+	if err := tt.Click("复制 响应头"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := tt.Clipboard(); !strings.Contains(got, "X-Test: yes") || strings.Contains(got, "X-Input") {
+		t.Fatalf("response headers clipboard = %q", got)
+	}
+
+	// The table is selectable and each section is an independent scope:
+	// Select All on a response header name never pulls in request headers.
+	if err := tt.RightClick("X-Test"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.ChooseMenuItem("Select All"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.TypeKey(ui.Ctrl, ui.KeyC, "c")
+	tt.Frame()
+	clip := tt.Clipboard()
+	if !strings.Contains(clip, "X-Test") || !strings.Contains(clip, "yes") ||
+		!strings.Contains(clip, "Content-Type") || strings.Contains(clip, "X-Input") {
+		t.Fatalf("header selection clipboard = %q", clip)
+	}
+
 	ed.RespTab = 2
 	tt.Frame()
 	if !tt.HasText("实际发送") || !tt.HasText(srv.URL+"/echo") {
