@@ -3,12 +3,13 @@ package ui
 import (
 	"strconv"
 
+	"github.com/egoist/mygo/plugins/updater"
 	"github.com/egoist/mygo/ui"
 
 	"api-z/app"
 )
 
-var settingsSections = []string{"主题", "字体", "请求", "片段", "同步", "快捷键", "MCP Server", "成本"}
+var settingsSections = []string{"主题", "字体", "请求", "片段", "同步", "快捷键", "MCP Server", "成本", "关于"}
 
 func (r *Root) settingsModal(c *ui.Context) {
 	if !r.settingsOpen {
@@ -74,6 +75,8 @@ func (r *Root) settingsModal(c *ui.Context) {
 						r.mcpServerSettings(c, t)
 					case 7:
 						r.pricingSettings(c, t)
+					case 8:
+						r.aboutSettings(c, t)
 					}
 				})
 			})
@@ -377,4 +380,20 @@ func (r *Root) keymapSettings(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, r.recordMsg).FontSize(11.5).TextColor(t.TextMuted)
 		}
 	})
+}
+
+// aboutSettings 显示版本、安装方式与手动检查更新的入口。自动检查由
+// mygo 的 updater 插件在后台完成，这里只负责用户主动触发。
+func (r *Root) aboutSettings(c *ui.Context, t *ui.Theme) {
+	ui.Text(c, "版本").FontSize(12).TextColor(t.TextMuted)
+	ui.Text(c, app.VersionLabel()).FontSize(13).Selectable()
+	ui.Text(c, "更新").FontSize(12).TextColor(t.TextMuted).Margin(16, 0, 0, 0)
+	ui.Text(c, "通过安装包装好的 Api-Z 会每天在后台检查签名更新；发现新版本时弹出更新窗口。").
+		FontSize(12).TextColor(t.TextMuted)
+	ui.Text(c, "Linux 安装：下载 api-z-<版本>-linux-amd64.tar.gz，解压后执行 sh install.sh；"+
+		"它会装到 ~/.local/api-z.app，并可从应用菜单启动。").
+		FontSize(12).TextColor(t.TextMuted).Margin(4, 0, 0, 0)
+	if ui.Button(c, "检查更新").Clicked() {
+		updater.CheckForUpdates()
+	}
 }

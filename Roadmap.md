@@ -34,7 +34,7 @@ Go + mygo 的价值不是“语言更快”，而是让正确的数据通路更�
 | MVP 范围 | **HTTP + 集合/环境 + SSE/AGUI 垂直切片**；MCP 下一阶段 |
 | mygo 版本 | 固定 **v0.8.3**；需要时向上游提 PR |
 | 界面语言 | 中文；不做 i18n |
-| 打包 | `go build` 单文件；安装器按需，不进 MVP |
+| 打包 | `go build` 单文件；发布由 `v*` 标签触发 GitHub Actions，产出 Linux/Windows 安装包与签名更新清单（见 `docs/release.md`） |
 | 数据源 | HTTP / SSE / MCP / WebSocket（文本、心跳、Snippets；二进制/重连后置） |
 
 ## 3. 非目标（本 Roadmap 内）
@@ -42,7 +42,7 @@ Go + mygo 的价值不是“语言更快”，而是让正确的数据通路更�
 - 与 api-x 同时读写同一份 SQLite（会冲突）。
 - 1:1 像素级复刻 Compose 界面。
 - 工作流/压测/脚本引擎/云同步/GUI 表设计器。
-- 在 MVP 内做 i18n、多窗口、自动更新。
+- 在 MVP 内做 i18n、多窗口（自动更新已由 mygo updater 落地，不再列为非目标）。
 
 ## 4. 架构
 
@@ -329,6 +329,7 @@ go run . -migrate -api-x-home ~/.local/share/api-x -data-dir /tmp/api-z-smoke
 - [x] WebSocket 第一版与全局 Snippets（见 `docs/websocket-design.md`）
 - [x] 请求刷新优化：保存/发送只更新树行，结构变化才全量 reload；干净标签按 updated_at 重载
 - [x] MCP Server：对外暴露集合/请求/响应/发送能力（Read + Execute 第一版）
+- [x] 发布流水线：GitHub Actions CI + `v*` 标签构建 Linux/Windows 安装包、签名更新清单与 `install.sh`；应用内置 mygo 原生更新窗口，设置「关于」页可手动检查更新
 
 ### 已实测
 

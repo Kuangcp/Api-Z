@@ -165,7 +165,7 @@ func WriteHAR(path string, in HARInput) error {
 	}
 	doc := harFile{Log: harLog{
 		Version: "1.2",
-		Creator: harCreator{Name: "api-z", Version: "0.1.0"},
+		Creator: harCreator{Name: "api-z", Version: Version()},
 		APIX: harAPIX{
 			SavedAtEpochMS:         started.UnixMilli(),
 			ResponseTimeText:       formatDurationMS(in.DurationMS),

@@ -53,7 +53,11 @@ make build      # CGO_ENABLED=0 go build -trimpath -o api-z .
 make run
 make test
 make vet        # go vet + go tool mygo vet .
+make ci         # gofmt + vet + test（与 GitHub Actions 同一入口）
 ```
+
+发布由 `v*` 标签触发 GitHub Actions，构建 Linux/Windows 安装包与签名更新清单；
+步骤、密钥与产物说明见 [`docs/release.md`](docs/release.md)。
 
 只读演练迁移 api-x 数据：
 
@@ -98,6 +102,7 @@ go run . -migrate \
 - OpenAPI 导入/刷新/导出：`tags` → 文件夹、path/operation → 请求，支持 servers/环境变量 root、query/header 参数、JSON/multipart 示例；刷新按请求 ID / `METHOD + normalized path` / operationId 合并，保留本地 URL/Headers/Params/Body/Auth，路径参数填了具体值也不会新增副本；复制请求或跨集合移动会解除 OpenAPI 绑定；不删除服务端已移除的接口；集合右键可导出 OpenAPI 3.1（方法、路径、query/header 参数、常见 body、tag、有效 Auth）；导入的 JSON 请求体保留 schema，可在 Body 区切换「Schema 表单」编辑。
 - MCP 调试（HTTP）：在集合内新建文件夹并绑定 Streamable HTTP 地址（可填 Bearer 令牌，写入文件夹 Auth），自动握手/版本协商并把 Tools/Resources/Prompts（含 templates）以内存虚拟叶子渲染在该文件夹下；叶子不生成 Request 记录、只存在于内存（重启后需重新刷新），不可拖拽/重命名/删除，MCP 文件夹也不接受新增请求或拖入；也支持手动新建 Request、把 method 设为 `MCP`、填写 endpoint 与 JSON-RPC body；工具/提示词支持 inputSchema 参数表单并与 JSON body 双向同步；响应提供 MCP 消息时间线（通知/结果/错误/需要输入，可查看 JSON）与 Raw 切换，`input_required` 可直接编辑 inputResponses/requestState 并重试；可编辑原始 JSON-RPC，发送复用现有 HTTP/SSE Session、HAR、取消与历史；文件夹设置可修改 endpoint/协议；文件夹右键可刷新 MCP 目录并查看 JSON-RPC 协议日志；启用现代 `2026-07-28` 无会话协议并兼容 `2025-11-25` 旧版会话。
 - 集合/文件夹右键「设置…」：配置 Auth（inherit/noAuth/bearer/basic/apikey/jwt/cookie，密文字段带显示/复制图标）与集合级 OpenAPI 地址/root 来源（servers 主域名或 `{{env}}` 环境变量），留空地址可解绑；文件夹另有 MCP 与「说明」页，说明文字悬浮文件夹时以 tooltip 展示。
+- 安装与更新：Release 提供 Linux 归档（含 `install.sh`，装到 `~/.local/api-z.app`）、Deb/RPM 与 Windows 安装包；应用内置 mygo 签名自动更新，设置「关于」页可查看版本并手动检查更新，`-version` 输出发布标签注入的版本。
 
 ## 数据兼容
 

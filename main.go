@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/updater"
+	updaterNative "github.com/egoist/mygo/plugins/updater/native"
 	mygoui "github.com/egoist/mygo/ui"
 
 	"api-z/app"
@@ -110,6 +112,9 @@ func main() {
 	mygo.App.SetWindowStateStore(windowStateStore{path: app.WindowStatePath(paths.ConfigDir)})
 	themePrefs := app.LoadThemePrefs(app.ThemePath(paths.ConfigDir))
 	applySoftwareRender(themePrefs.SoftwareRender)
+	// Signed updates and the native update window. Development builds cannot
+	// update themselves and the window says so when checked from the menu.
+	mygo.Use(updaterNative.New(updater.Options{Icon: appIconPNG}))
 
 	root := ui.NewRoot(paths, store, tree, env)
 	root.SetAppIconPNG(appIconPNG)

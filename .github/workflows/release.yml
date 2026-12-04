@@ -1,0 +1,219 @@
+# 打标签构建并发布 Api-Z 安装包与签名更新清单。
+#
+#   git tag v0.1.0
+#   git push origin v0.1.0
+#
+# 版本号取自标签，只在检出副本里改写 mygo.json。CHANGELOG.md 必须有对应的
+# "## <version>" 小节，它会作为更新窗口里的发布说明。MYGO_UPDATER_PRIVATE_KEY
+# 用于签名更新归档，已安装应用用 mygo.json 的 updates.publicKey 校验。
+#
+# 每个平台单独构建并上传 workflow artifact，最后由一个 publish job 统一上传
+# 到草稿 Release，避免两个平台竞争同一批资产名（install.sh、SHA256SUMS）。
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write # 草稿 Release、上传与发布
+
+jobs:
+  draft-release:
+    name: Validate the tag and create the draft release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Validate the tag, changelog and update configuration
+        shell: bash
+        run: |
+          set -eu
+          tag="${GITHUB_REF_NAME}"
+          version="${tag#v}"
+          if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "ERROR: tag $tag must look like v<major>.<minor>.<patch>"
+            exit 1
+          fi
+          esc=$(printf '%s' "$version" | sed 's/\./\\./g')
+          if ! grep -Eq "^## ${esc}( |\]|$)" CHANGELOG.md; then
+            echo "ERROR: CHANGELOG.md has no \"## $version\" section"
+            exit 1
+          fi
+          if [ "$(jq -r '.updates.publicKey // empty' mygo.json)" = "" ] ||
+             [ "$(jq -r '.updates.github // empty' mygo.json)" != "Kuangcp/Api-Z" ]; then
+            echo "ERROR: mygo.json must carry updates.publicKey and updates.github (\"Kuangcp/Api-Z\")"
+            exit 1
+          fi
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --draft --verify-tag --title "Api-Z ${GITHUB_REF_NAME#v}" --generate-notes
+          fi
+
+  build:
+    name: Build (${{ matrix.target }})
+    needs: draft-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux/amd64
+            dir: linux-amd64
+          - target: windows/amd64
+            dir: windows-amd64
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Install NSIS for the Windows installer
+        if: matrix.target == 'windows/amd64'
+        run: sudo apt-get update && sudo apt-get install -y nsis
+      - name: Set the release version and build identity
+        shell: bash
+        run: |
+          set -eu
+          version="${GITHUB_REF_NAME#v}"
+          jq --arg version "$version" '.version = $version' mygo.json > mygo.json.tmp
+          mv mygo.json.tmp mygo.json
+          echo "RELEASE_VERSION=$version" >> "$GITHUB_ENV"
+          echo "MYGO_LDFLAGS=-X api-z/app.buildVersion=$version" >> "$GITHUB_ENV"
+      - name: Build and sign
+        env:
+          CGO_ENABLED: "0"
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: go tool mygo build -platform "${{ matrix.target }}"
+      - name: Verify the artifacts and the signed update manifest
+        shell: bash
+        run: |
+          set -eu
+          dir="dist/${{ matrix.dir }}"
+          manifest="$dir/update-${{ matrix.dir }}.json"
+          archive="$dir/api-z-${RELEASE_VERSION}-${{ matrix.dir }}.tar.gz"
+          test -f "$manifest" || {
+            echo "ERROR: missing $manifest — MYGO_UPDATER_PRIVATE_KEY is missing or does not match updates.publicKey"
+            exit 1
+          }
+          test -f "$archive" || { echo "ERROR: missing $archive"; exit 1; }
+          jq -e --arg version "$RELEASE_VERSION" --arg tag "$GITHUB_REF_NAME" \
+            '.version == $version and (.url | contains("/" + $tag + "/"))' \
+            "$manifest" > /dev/null
+          if [ "${{ matrix.target }}" = "linux/amd64" ]; then
+            test -f "$dir/api-z_${RELEASE_VERSION}_amd64.deb"
+            test -f "$dir/install.sh"
+            test -f "$dir/PKGBUILD"
+            test -f "$dir/api-z-${RELEASE_VERSION}-1.x86_64.rpm"
+            got=$("$dir/api-z" -version)
+            echo "$got"
+            test "$got" = "api-z $RELEASE_VERSION"
+            # 安装脚本必须把应用装进用户目录，并且可卸载；不写 root。
+            tmp=$(mktemp -d)
+            trap 'rm -rf "$tmp"' EXIT
+            HOME="$tmp" XDG_DATA_HOME="$tmp/.local/share" \
+              sh "$dir/install.sh" "$archive"
+            test -x "$tmp/.local/api-z.app/api-z"
+            test -L "$tmp/.local/bin/api-z"
+            test -f "$tmp/.local/share/applications/api-z.desktop"
+            grep -q "Exec=\"$tmp/.local/api-z.app/api-z\"" "$tmp/.local/share/applications/api-z.desktop"
+            grep -q "Icon=$tmp/.local/api-z.app/api-z.png" "$tmp/.local/share/applications/api-z.desktop"
+            HOME="$tmp" XDG_DATA_HOME="$tmp/.local/share" \
+              sh "$dir/install.sh" --uninstall
+            test ! -e "$tmp/.local/api-z.app"
+          else
+            test -n "$(find "$dir" -maxdepth 1 -name 'api-z-setup-*.exe' -print -quit)"
+            test -f "$dir/install.ps1"
+          fi
+      - name: Upload the build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-z-${{ matrix.dir }}
+          path: |
+            dist/${{ matrix.dir }}
+            dist/SHA256SUMS
+
+  publish:
+    name: Upload the assets and publish the release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download both build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Verify the assets and manifests
+        shell: bash
+        run: |
+          set -eu
+          version="${GITHUB_REF_NAME#v}"
+          for dir in linux-amd64 windows-amd64; do
+            manifest="artifacts/api-z-$dir/$dir/update-$dir.json"
+            test -f "$manifest"
+            jq -e --arg version "$version" --arg tag "$GITHUB_REF_NAME" \
+              '.version == $version and (.url | contains("/" + $tag + "/"))' \
+              "$manifest" > /dev/null
+          done
+          cat artifacts/api-z-*/SHA256SUMS | sort -u > artifacts/SHA256SUMS
+      - name: Upload the assets to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -eu
+          files=()
+          while IFS= read -r -d '' f; do
+            case "$(basename "$f")" in
+              api-z|api-z.exe|Api-Z.exe) ;;
+              *.tar.gz|*.deb|*.rpm|api-z-setup-*.exe|install.sh|install.ps1|update-*.json|PKGBUILD)
+                files+=("$f") ;;
+            esac
+          done < <(find artifacts/api-z-* -type f -print0)
+          files+=(artifacts/SHA256SUMS)
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
+      - name: Check the release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -eu
+          version="${GITHUB_REF_NAME#v}"
+          expected=(
+            "api-z-${version}-linux-amd64.tar.gz"
+            "api-z-${version}-windows-amd64.tar.gz"
+            "api-z_${version}_amd64.deb"
+            "api-z-${version}-1.x86_64.rpm"
+            "api-z-setup-${version}-amd64.exe"
+            "update-linux-amd64.json"
+            "update-windows-amd64.json"
+            "install.sh"
+            "install.ps1"
+            "SHA256SUMS"
+            "PKGBUILD"
+          )
+          assets=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          for name in "${expected[@]}"; do
+            if ! printf '%s\n' "$assets" | grep -Fxq "$name"; then
+              echo "ERROR: the draft release is missing $name"
+              printf '%s\n' "$assets"
+              exit 1
+            fi
+          done
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --draft=false --prerelease=false --latest=true \
+            --title "Api-Z ${GITHUB_REF_NAME#v}"

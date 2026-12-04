@@ -1,7 +1,7 @@
 GO ?= go
 export CGO_ENABLED=0
 
-.PHONY: build run test vet fmt migrate icon clean
+.PHONY: build run test vet fmt gofmt-check ci migrate icon clean
 
 build:
 	$(GO) build -trimpath -o api-z .
@@ -15,6 +15,14 @@ test:
 vet:
 	$(GO) vet ./...
 	$(GO) tool mygo vet .
+
+gofmt-check:
+	@unformatted="$$(gofmt -l .)"; \
+	if [ -n "$$unformatted" ]; then \
+		echo "gofmt found unformatted files:"; echo "$$unformatted"; exit 1; \
+	fi
+
+ci: gofmt-check vet test
 
 fmt:
 	gofmt -w .
