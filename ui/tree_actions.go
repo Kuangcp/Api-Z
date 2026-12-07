@@ -856,11 +856,9 @@ func (r *Root) newRequestFromSelection() {
 	}
 }
 
-func (r *Root) closeTabAt(i int) {
-	if i < 0 || i >= len(r.tabs) {
-		return
-	}
-	ed := r.tabs[i]
+// releaseTab drops the resources a closing tab owns: its pending edits, its
+// HTTP session and its WebSocket connection.
+func (r *Root) releaseTab(ed *Editor) {
 	r.saveEditor(ed)
 	if sess := r.sessions[ed.ID]; sess != nil {
 		sess.Cancel()
@@ -868,12 +866,77 @@ func (r *Root) closeTabAt(i int) {
 	}
 	ed.closeWS()
 	r.removeMRU(ed.ID)
+}
+
+// closeTabAt closes tab i unless it is running; it reports whether the tab
+// closed.
+func (r *Root) closeTabAt(i int) bool {
+	if i < 0 || i >= len(r.tabs) {
+		return false
+	}
+	ed := r.tabs[i]
+	if editorHasActiveStream(ed) {
+		return false
+	}
+	r.releaseTab(ed)
 	r.tabs = append(r.tabs[:i], r.tabs[i+1:]...)
-	if r.active >= len(r.tabs) {
+	switch {
+	case r.active > i:
+		r.active--
+	case r.active == i && r.active >= len(r.tabs):
 		r.active = len(r.tabs) - 1
 	}
 	if r.active < 0 {
 		r.active = 0
 	}
 	r.rememberActiveRequest()
+	return true
+}
+
+// closeOtherTabs closes every tab but keepID, leaving running requests open.
+// It reports how many tabs closed and how many running tabs it kept.
+func (r *Root) closeOtherTabs(keepID string) (closed, blocked int) {
+	keep := -1
+	for i, ed := range r.tabs {
+		if ed.ID == keepID {
+			keep = i
+			break
+		}
+	}
+	if keep < 0 {
+		return 0, 0
+	}
+	activeID := ""
+	if r.active >= 0 && r.active < len(r.tabs) {
+		activeID = r.tabs[r.active].ID
+	}
+	kept := make([]*Editor, 0, len(r.tabs))
+	newActive := 0
+	for _, ed := range r.tabs {
+		switch {
+		case ed.ID == keepID:
+			if ed.ID == activeID {
+				newActive = len(kept)
+			}
+			kept = append(kept, ed)
+		case editorHasActiveStream(ed):
+			blocked++
+			if ed.ID == activeID {
+				newActive = len(kept)
+			}
+			kept = append(kept, ed)
+		default:
+			r.releaseTab(ed)
+			closed++
+		}
+	}
+	r.tabs = kept
+	if activeID != "" && (r.active < 0 || r.active >= len(r.tabs) || r.tabs[r.active].ID != activeID) {
+		r.active = newActive
+	}
+	if r.active < 0 || r.active >= len(r.tabs) {
+		r.active = 0
+	}
+	r.rememberActiveRequest()
+	return closed, blocked
 }

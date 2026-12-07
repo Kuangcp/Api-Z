@@ -1095,15 +1095,20 @@ func (r *Root) main(c *ui.Context) {
 
 func (r *Root) tabBar(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).Gap(2).Height(tabStripHeight).Padding(0, 6).AlignItems(ui.Center).
-		BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+	// Closing mutates r.tabs, which the strip is iterating, so a click or a
+	// menu choice records the action and the strip applies it once built.
+	closingTab := -1
+	closeOthersOf := ""
+	strip := ui.Row(c).Gap(2).Height(tabStripHeight).Padding(0, 6).AlignItems(ui.Center).
+		BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
+	strip.Children(func() {
 		for i, ed := range r.tabs {
 			i, ed := i, ed
 			label := ed.Method + " " + ed.Name
 			if ed.Dirty && !ed.Virtual {
 				label = "● " + label
 			}
-			btn := ui.ButtonBase(c).Label(label).Height(tabHeight).Padding(0, 10).Radius(5)
+			btn := ui.ButtonBase(c).Label(label).Height(tabHeight).Padding(0, 4, 0, 10).Radius(5)
 			if i == r.active {
 				btn.Background(t.Accent.Alpha(0.14))
 			} else if btn.Hovered() {
@@ -1113,6 +1118,18 @@ func (r *Root) tabBar(c *ui.Context) {
 				ui.Text(c, ed.Method).FontSize(10).Bold().TextColor(methodColor(c, ed.Method))
 				ui.Box(c).Width(5)
 				ui.Text(c, ed.Name).FontSize(12).SingleLine().MaxWidth(180)
+				ui.Box(c).Width(3)
+				closeBtn := ui.ButtonBase(c).Label("关闭标签 " + ed.Name).Tooltip("关闭标签").
+					Width(14).Height(14).Radius(3)
+				if closeBtn.Hovered() {
+					closeBtn.Background(t.SurfaceHover)
+				}
+				closeBtn.Children(func() {
+					ui.Icon(c, iconX).FontSize(12).TextColor(t.TextMuted)
+				})
+				if closeBtn.Clicked() {
+					closingTab = i
+				}
 			})
 			if btn.Clicked() {
 				if i != r.active {
@@ -1127,7 +1144,10 @@ func (r *Root) tabBar(c *ui.Context) {
 			}
 			btn.ContextMenu(func(m *ui.Menu) {
 				if m.Item("关闭").Chosen() {
-					r.closeTabAt(i)
+					closingTab = i
+				}
+				if m.Item("关闭其他").Chosen() {
+					closeOthersOf = ed.ID
 				}
 				if !ed.Virtual && m.Item("保存").Chosen() {
 					r.saveEditor(ed)
@@ -1137,6 +1157,23 @@ func (r *Root) tabBar(c *ui.Context) {
 		ui.Spacer(c)
 		ui.Text(c, fmt.Sprintf("%d 个标签", len(r.tabs))).FontSize(11).TextColor(t.TextMuted)
 	})
+	strip.ContextMenu(func(m *ui.Menu) {
+		if m.Item("关闭其他").Chosen() {
+			closeOthersOf = ""
+			if r.active >= 0 && r.active < len(r.tabs) {
+				closeOthersOf = r.tabs[r.active].ID
+			}
+		}
+	})
+	if closingTab >= 0 && !r.closeTabAt(closingTab) {
+		c.Toast("请求运行中，无法关闭")
+	}
+	if closeOthersOf != "" {
+		_, blocked := r.closeOtherTabs(closeOthersOf)
+		if blocked > 0 {
+			c.Toast(fmt.Sprintf("有 %d 个请求正在运行，已保留", blocked))
+		}
+	}
 }
 
 func (r *Root) saveEditor(ed *Editor) {

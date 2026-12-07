@@ -146,6 +146,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - 集合/文件夹 Auth 的密文字段统一用 `(*Root).authFieldInput`（眼睛 + 复制图标），不要各写一套；文件夹 meta 的 `description` 由设置「说明」页写入（`app.SetFolderDescription`），树中文件夹行通过 `Tooltip` 展示，别渲染成额外行。
 - 左侧集合 Tab 由 `ui/collection_tabs.go` 管理：`Root.activeCollection` / `colMRU`，树只渲染当前集合；Tab 放不下时保留最近使用项，其余进「更多集合」下拉。新增集合/导入/OpenAPI 刷新/打开其他集合的请求后必须调用 `activateCollection`。
 - 切换编辑器 Tab（点击/Ctrl+Tab/关闭后激活相邻 Tab）前先保存当前 Editor，并调用 `Root.focusRequest`：切集合、选中 Request、展开并滚动树。
+- 请求 Tab 自带关闭图标；标签右键与标签条空白处右键提供「关闭其他」。运行中的请求（HTTP `Session.Running()` 或 WS 连接中/打开/关闭中，见 `editorHasActiveStream`）拒绝关闭，`closeTabAt` 返回 false 时用 `c.Toast` 提示；批量关闭走 `closeOtherTabs` 保留运行中的标签，且关闭动作延迟到标签条构建结束后执行，避免边遍历 `r.tabs` 边修改。
 - 多标签最近切换用 `Root.mru`：`Ctrl+Tab` 打开最近请求浮窗（最多 20 个），连续 Ctrl+Tab/Shift+Ctrl+Tab 移动选择，松开 Ctrl、Enter/点击打开；`recentOverlay` 与全局搜索复用 `requestResultRow`；全局搜索用 `Ctrl+K`，匹配请求名/URL/方法/Params/Body；空查询显示 `Root.mru` 中的最近请求，队列上限 50、持久化到 `<config>/recent.json`，打开/发送请求都会 `touchMRU`；从搜索结果打开请求后必须调用 `revealRequestInTree`。
 - URL 输入用 `ui/url_input.go` 在 `{{var}}` 下绘制主题强调色底纹并用强调色重绘变量文字；仅在文本未超出输入框时绘制，光标位于变量内时跳过该变量，避免横向滚动/光标遮挡。
 - 主题：MyGo 每帧都会把 Context 主题重置为桌面默认，`applyTheme` 必须每帧 `SetTheme`，不能用 themeKey 跳过；themeKey 只用于 SetZoom 与原生窗口底色。

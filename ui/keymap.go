@@ -221,7 +221,9 @@ func (r *Root) runAction(id string, mods ui.Modifiers, c *ui.Context) {
 	case "new_request":
 		r.newRequestFromSelection()
 	case "close_tab":
-		r.closeTabAt(r.active)
+		if !r.closeTabAt(r.active) && r.active >= 0 && r.active < len(r.tabs) {
+			c.Toast("请求运行中，无法关闭")
+		}
 	case "delete_request":
 		r.deleteFocusedRequest(c)
 	case "find":
