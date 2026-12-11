@@ -125,6 +125,15 @@ TODO 分类：
 代价：1 KB 分块会更频繁地截断长 Markdown 块（代码围栏、长段落），流式期间观感不如整段渲染；
 这是 0.9 立即模式下换取帧预算的取舍，1.0 迁移后用保留式 Markdown 视图替代。
 
+**0.11.1 补充优化（2026-12-12）**：
+
+- `AgentRun.Version` + `Editor.runCache`：Run 时间线按版本缓存 run 副本、汇总与行，缓存命中 0 alloc/帧；
+  500 请求/3000 行的 run 不再每帧复制、排序。
+- 后台标签降频：`Root.syncSessionNotify` 让活动 Tab 的 HTTP/WS 会话保持 33 ms，
+  其余会话 250 ms；切换标签时自动切换，完成/响应头等关键状态仍用 `notifyNow` 立即刷新。
+- 新增 `TestAgentRunsVersionChanges`、`TestRunTimelineCache*`、`TestNotifyInterval*`、`TestSyncSessionNotifyUsesActiveTab`。
+
+
 ### P1：1.0 分支 spike（2–4 天）
 
 1. 从 `main` 建 `mygo-v1`，锁定 `v1.0.0-beta.11`（或届时最新 beta 的具体 commit）。
