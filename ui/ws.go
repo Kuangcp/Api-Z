@@ -40,6 +40,7 @@ func (ed *Editor) connectWS() {
 	if win := ed.root.win; win != nil {
 		sess.SetNotify(func() { win.Update(func() {}) })
 	}
+	sess.SetNotifyInterval(ed.root.notifyIntervalFor(ed.ID))
 	if err := sess.Start(opts, settings); err != nil {
 		ed.root.err = "WebSocket 连接失败: " + err.Error()
 		return

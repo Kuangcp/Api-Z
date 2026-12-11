@@ -73,6 +73,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - 不要在持有 `Session.mu` 时做磁盘 IO（HAR 写入在 `OnDone` 解锁后做）。
 - UI 构建只在主线程；长活（发送、迁移、读 HAR）必须离开 UI 线程。
 - 取消/超时要能中断流：`context` → `http.Client.Do` 返回；`OnDone` 必须只执行一次。取消前已收到响应头（status > 0）的请求仍写 HAR/exchange，保存部分响应与事件并在 HAR 标记 `cancelled`；未收到响应的取消不落历史。
+- 后台标签降频：`Root.syncSessionNotify` 负责把活动请求的 HTTP/WS 会话设为 `NotifyIntervalActive`（33ms），其余设为 `NotifyIntervalBackground`（250ms）；新增流式会话必须在这里接入，关键状态变化继续用 `notifyNow` 立即刷新。
 - 多请求并行是设计目标；切换 Tab 不能取消其他请求。
 
 ## 数据与迁移（★ 必读）

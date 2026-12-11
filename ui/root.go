@@ -67,8 +67,9 @@ type Root struct {
 	tabs   []*Editor
 	active int
 
-	sessions  map[string]*app.Session
-	agentRuns *app.AgentRuns
+	sessions     map[string]*app.Session
+	agentRuns    *app.AgentRuns
+	notifyActive string
 
 	env      app.EnvState
 	envName  string
@@ -332,6 +333,7 @@ func (r *Root) SetAppIconPNG(png []byte) {
 
 func (r *Root) View(c *ui.Context) {
 	r.applyTheme(c)
+	r.syncSessionNotify()
 	if r.toastMsg != "" {
 		c.Toast(r.toastMsg)
 		r.toastMsg = ""
@@ -1047,6 +1049,41 @@ func (r *Root) wsConnected(id string) bool {
 	return ed != nil && ed.wsSess != nil && ed.wsSess.Snapshot().State == app.WSStateOpen
 }
 
+func (r *Root) activeRequestID() string {
+	if r.active >= 0 && r.active < len(r.tabs) {
+		if ed := r.tabs[r.active]; ed != nil {
+			return ed.ID
+		}
+	}
+	return ""
+}
+
+func (r *Root) notifyIntervalFor(id string) time.Duration {
+	if id != "" && id == r.activeRequestID() {
+		return app.NotifyIntervalActive
+	}
+	return app.NotifyIntervalBackground
+}
+
+// syncSessionNotify lowers the rebuild rate of streams the user is not
+// looking at: every notify rebuilds the whole immediate-mode window, so
+// parallel background streams would otherwise keep the window at 30 fps.
+func (r *Root) syncSessionNotify() {
+	active := r.activeRequestID()
+	if active == r.notifyActive {
+		return
+	}
+	r.notifyActive = active
+	for id, sess := range r.sessions {
+		sess.SetNotifyInterval(r.notifyIntervalFor(id))
+	}
+	for _, ed := range r.tabs {
+		if ed != nil && ed.wsSess != nil {
+			ed.wsSess.SetNotifyInterval(r.notifyIntervalFor(ed.ID))
+		}
+	}
+}
+
 func (r *Root) session(id string) *app.Session {
 	if s := r.sessions[id]; s != nil {
 		return s
@@ -1060,6 +1097,7 @@ func (r *Root) session(id string) *app.Session {
 		win := r.win
 		s.SetNotify(func() { win.Update(func() {}) })
 	}
+	s.SetNotifyInterval(r.notifyIntervalFor(id))
 	r.sessions[id] = s
 	return s
 }
