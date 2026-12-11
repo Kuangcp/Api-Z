@@ -223,3 +223,28 @@ func TestAgentRunsUngroupedRequestDropped(t *testing.T) {
 		t.Fatalf("ungrouped run persisted: %q", runID)
 	}
 }
+
+func TestAgentRunsVersionChanges(t *testing.T) {
+	runs := NewAgentRuns(nil)
+	group := runs.BeginRequest("req", RunHint{RunID: "r"})
+	v1, ok := runs.RunVersion(group)
+	if !ok || v1 == 0 {
+		t.Fatalf("version after begin = %d, %v", v1, ok)
+	}
+	run, ok := runs.Run(group)
+	if !ok || run.Version != v1 {
+		t.Fatalf("run version = %d, want %d", run.Version, v1)
+	}
+	if v, _ := runs.RunVersion(group); v != v1 {
+		t.Fatalf("version changed without an update: %d -> %d", v1, v)
+	}
+	runs.FinishRequest("req", RunHint{RunID: "r"}, 200, 5, AgentMetrics{}, "ex", "")
+	v2, ok := runs.RunVersion(group)
+	if !ok || v2 <= v1 {
+		t.Fatalf("version after finish = %d, want > %d", v2, v1)
+	}
+	run, _ = runs.Run(group)
+	if run.Version != v2 || len(run.Requests) != 1 || run.Requests[0].Status != 200 {
+		t.Fatalf("finished run = %#v", run)
+	}
+}

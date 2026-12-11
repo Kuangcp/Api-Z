@@ -41,6 +41,9 @@ type AgentRun struct {
 	ID       string
 	ThreadID string
 	Requests []AgentRunRequest
+	// Version changes whenever the run's requests do, so a view can cache
+	// the copied run and its rows until the next update.
+	Version uint64
 }
 
 type agentRunState struct {
@@ -48,6 +51,7 @@ type agentRunState struct {
 	threadID  string
 	requests  map[string]*AgentRunRequest
 	updatedAt int64
+	version   uint64
 }
 
 // AgentRuns links tool calls seen in one response stream to tool results
@@ -63,6 +67,7 @@ type AgentRuns struct {
 	requestRun    map[string]string
 	requestLocked map[string]bool
 	responseRuns  map[string]string
+	versionSeq    uint64
 }
 
 func NewAgentRuns(store *Store) *AgentRuns {
@@ -178,6 +183,7 @@ func (r *AgentRuns) BeginRequest(requestID string, hint RunHint) string {
 	now := time.Now().UnixMilli()
 	state.requests[requestID] = &AgentRunRequest{RequestID: requestID, StartedAt: now, Running: true}
 	state.updatedAt = now
+	state.version = r.nextVersionLocked()
 	r.requestRun[requestID] = group
 	r.requestLocked[requestID] = locked
 	r.evictRunsLocked()
@@ -240,6 +246,7 @@ func (r *AgentRuns) FinishRequest(requestID string, hint RunHint, status int, du
 	ref.Error = errMsg
 	state.requests[requestID] = &ref
 	state.updatedAt = now
+	state.version = r.nextVersionLocked()
 	r.requestRun[requestID] = final
 	r.requestLocked[requestID] = true
 	if hint.RunID != "" {
@@ -260,6 +267,19 @@ func (r *AgentRuns) Run(runID string) (AgentRun, bool) {
 		return AgentRun{}, false
 	}
 	return buildAgentRun(state), true
+}
+
+func (r *AgentRuns) RunVersion(runID string) (uint64, bool) {
+	if r == nil || runID == "" {
+		return 0, false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	state := r.runs[runID]
+	if state == nil {
+		return 0, false
+	}
+	return state.version, true
 }
 
 func (r *AgentRuns) RunForRequest(requestID string) (AgentRun, bool) {
@@ -289,9 +309,14 @@ func (r *AgentRuns) ensureRunLocked(id string) *agentRunState {
 	if state := r.runs[id]; state != nil {
 		return state
 	}
-	state := &agentRunState{id: id, requests: map[string]*AgentRunRequest{}}
+	state := &agentRunState{id: id, requests: map[string]*AgentRunRequest{}, version: r.nextVersionLocked()}
 	r.runs[id] = state
 	return state
+}
+
+func (r *AgentRuns) nextVersionLocked() uint64 {
+	r.versionSeq++
+	return r.versionSeq
 }
 
 func (r *AgentRuns) removeRequestLocked(requestID string) {
@@ -299,6 +324,7 @@ func (r *AgentRuns) removeRequestLocked(requestID string) {
 	if group != "" {
 		if state := r.runs[group]; state != nil {
 			delete(state.requests, requestID)
+			state.version = r.nextVersionLocked()
 			if len(state.requests) == 0 {
 				delete(r.runs, group)
 			}
@@ -336,7 +362,7 @@ func (r *AgentRuns) evictRunsLocked() {
 }
 
 func buildAgentRun(state *agentRunState) AgentRun {
-	out := AgentRun{ID: state.id, ThreadID: state.threadID}
+	out := AgentRun{ID: state.id, ThreadID: state.threadID, Version: state.version}
 	if out.ThreadID == "" && strings.HasPrefix(state.id, "thread:") {
 		out.ThreadID = RunDisplayID(state.id)
 	}

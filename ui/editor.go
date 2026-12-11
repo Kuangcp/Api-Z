@@ -103,6 +103,7 @@ type Editor struct {
 	ModelList    ui.ListState
 	AguiList     ui.ListState
 	RunList      ui.ListState
+	runCache     runTimelineCache
 	RequestList  ui.ListState
 	md           markdown.Options
 
