@@ -48,11 +48,11 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 1. **原始响应不整体驻留**：`app.Session` 写 spool 文件（`request/<id>/response/<ts>.raw`），内存只保留有上限的行列表（`maxDisplayLines`）。复制全文走 spool/`CopyText`。
 2. **SSE 每行只解析一次**：`SSEParser.Line` → `AguiState.Apply` / `ModelState.Apply`，复杂度 O(delta)。禁止定时从全部行重建 AG-UI 状态。
 3. **UI 只读快照**：`Session.Snapshot()` 返回标量；行通过 `Session.Line(i)` 按需读取。不要每帧 `CopyText()`。
-4. **AG-UI 文本必须分块**：`ui/response.go` 的 `buildAguiRows` 按 8KB 分块（`splitText`），`ui.List` 只布局可见块。**禁止对 600KB 单篇直接 `markdown.View`**，Pango shaping 会阻塞数秒。
-5. **超长行只显示截断**：`clipLine(line, 4096)`；`ui.Text(...).SingleLine()` 不能直接吃 600KB 单行。
+4. **AG-UI 文本必须分块**：`ui/response.go` 按 1KB 分块（`aguiChunkSize`/`splitText`），流式只重切尾部，`ui.List` 只布局可见块。**禁止对 600KB 单篇直接 `markdown.View`**，Pango shaping 会阻塞数秒。
+5. **超长行只显示截断**：单行 Raw/Model/历史行按面板宽度与横向 pan 动态截断（`responseLineClip`），不要固定 4096 字符；`ui.Text(...).SingleLine()` 不能直接吃 600KB 单行。AGUI 工具卡参数/思考 `MaxLines(8)`、结果/UI 内容 `MaxLines(12)`，原始事件面板保留完整 payload。
 6. **列表虚拟化**：响应原始行、AG-UI 行、树都用 `ui.List`；不要构建全量 `[]Element`。
 7. **WebSocket 不攒全量 payload**：`WSSession` 写 `request/<id>/ws/*.jsonl`，内存只留每帧摘要/preview；消息列表必须 `ui.List`，完整 payload 按需读 spool。
-8. **帧预算 16ms**（600KB / 1 万事件）。当前实测：10k 事件解析 81ms，600KB AGUI 单帧 p50 1.37ms。回退超过预算的改动必须解释并补测。
+8. **帧预算 16ms**（600KB / 1 万事件）。当前实测：10k 事件解析 81ms，600KB AGUI 完成态 p50 ~1.6ms，360KB 流式 p90 ~8ms。回退超过预算的改动必须解释并补测。
 9. 大响应/大 JSON 的解析、格式化、HAR 写入都在后台 goroutine；UI 只投递 `win.Update`。
 
 ## WebSocket

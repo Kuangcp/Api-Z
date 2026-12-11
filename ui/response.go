@@ -439,8 +439,9 @@ func (ed *Editor) historyPane(c *ui.Context) {
 						FontSize(ed.root.bodyTextSize(12)).Wrap()
 					return
 				}
+				clip := ed.responseLineClip(c, 4096)
 				panResponseRow(c, ed.respPanX, func() {
-					ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
+					ui.Text(c, clipLine(line, clip)).Font(ed.root.bodyFontFamily("monospace")).
 						FontSize(ed.root.bodyTextSize(12)).SingleLine()
 				})
 			}).Grow(1).Selectable().HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) })
@@ -488,8 +489,9 @@ func (ed *Editor) historyRawView(c *ui.Context, resp *app.HARResponse) {
 					FontSize(ed.root.bodyTextSize(12)).Wrap()
 				return
 			}
+			clip := ed.responseLineClip(c, 4096)
 			panResponseRow(c, ed.respPanX, func() {
-				ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
+				ui.Text(c, clipLine(line, clip)).Font(ed.root.bodyFontFamily("monospace")).
 					FontSize(ed.root.bodyTextSize(12)).SingleLine()
 			})
 		}).Grow(1).Selectable().HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) })
@@ -570,6 +572,31 @@ func panResponseRow(c *ui.Context, pan float32, body func()) {
 	ui.Row(c).Width(respPanWidth).Translate(-pan, 0).Children(body)
 }
 
+// responseLineClip limits a single-line row to the text its pane can show,
+// plus what the horizontal pan has revealed. Shaping the rest never reaches
+// the screen, but costs a frame: a fast scrollbar drag mounts dozens of
+// rows, and a 4 KB cap made each one a large text layout.
+func (ed *Editor) responseLineClip(c *ui.Context, max int) int {
+	w, _ := c.Size()
+	return responseClipLen(w-ed.root.sidebarWidth, ed.respPanX, max)
+}
+
+func responseClipLen(pane, pan float32, max int) int {
+	pane -= 16
+	if pane < 320 {
+		pane = 320
+	}
+	// 7 DIPs per monospace cell at the default 12 DIP body size.
+	n := int((pane+pan)/7) + 8
+	if n < 128 {
+		n = 128
+	}
+	if n > max {
+		n = max
+	}
+	return n
+}
+
 func (ed *Editor) rawView(c *ui.Context, sess *app.Session, snap app.SessionSnapshot) {
 	t := c.Theme()
 	if snap.Binary {
@@ -618,8 +645,9 @@ func (ed *Editor) rawView(c *ui.Context, sess *app.Session, snap app.SessionSnap
 						FontSize(ed.root.bodyTextSize(12)).Wrap()
 					return
 				}
+				clip := ed.responseLineClip(c, 4096)
 				panResponseRow(c, ed.respPanX, func() {
-					ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
+					ui.Text(c, clipLine(line, clip)).Font(ed.root.bodyFontFamily("monospace")).
 						FontSize(ed.root.bodyTextSize(12)).SingleLine()
 				})
 			}).Grow(1).Selectable().HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) }).Children(func() {
@@ -824,8 +852,9 @@ func (ed *Editor) modelView(c *ui.Context, snap app.SessionSnapshot) {
 				FontSize(ed.root.bodyTextSize(12)).Wrap()
 			return
 		}
+		clip := ed.responseLineClip(c, 4096)
 		panResponseRow(c, ed.respPanX, func() {
-			ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
+			ui.Text(c, clipLine(line, clip)).Font(ed.root.bodyFontFamily("monospace")).
 				FontSize(ed.root.bodyTextSize(12)).SingleLine()
 		})
 	}).Grow(1).Selectable().HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) })
@@ -1031,17 +1060,17 @@ func (ed *Editor) aguiRow(c *ui.Context, row aguiRow, running bool) {
 			})
 			if m.Args != "" {
 				ui.Text(c, "参数").FontSize(10.5).TextColor(t.TextMuted)
-				ui.Text(c, truncate(m.Args, 16_000)).Font("monospace").FontSize(11.5).Selectable()
+				ui.Text(c, truncate(m.Args, 16_000)).Font("monospace").FontSize(11.5).MaxLines(8).Selectable()
 			}
 			if m.Result != "" {
 				ui.Text(c, "结果").FontSize(10.5).TextColor(t.TextMuted)
-				ui.Text(c, truncate(m.Result, 32_000)).Font("monospace").FontSize(11.5).Selectable()
+				ui.Text(c, truncate(m.Result, 32_000)).Font("monospace").FontSize(11.5).MaxLines(12).Selectable()
 			}
 		})
 	case httpclient.AguiReasoning:
 		ui.Column(c).Padding(8).Radius(8).Background(t.SurfaceHover).Gap(2).Children(func() {
 			ui.Text(c, "思考").FontSize(10.5).TextColor(t.TextMuted)
-			ui.Text(c, truncate(m.Text, 16_000)).FontSize(12).TextColor(t.TextMuted).Selectable()
+			ui.Text(c, truncate(m.Text, 16_000)).FontSize(12).TextColor(t.TextMuted).MaxLines(8).Selectable()
 		})
 	case httpclient.AguiInterrupt:
 		ui.Column(c).Padding(10).Radius(8).Border(1, t.Warning).Gap(4).Children(func() {
@@ -1063,7 +1092,7 @@ func (ed *Editor) aguiRow(c *ui.Context, row aguiRow, running bool) {
 					ui.Text(c, m.UIType).FontSize(11).Bold().TextColor(t.Warning)
 				}
 				if m.UIContent != "" {
-					ui.Text(c, truncate(m.UIContent, 32_000)).Font("monospace").FontSize(11.5).
+					ui.Text(c, truncate(m.UIContent, 32_000)).Font("monospace").FontSize(11.5).MaxLines(12).
 						Selectable().TextColor(t.Text)
 				}
 			}

@@ -125,6 +125,13 @@ TODO 分类：
 代价：1 KB 分块会更频繁地截断长 Markdown 块（代码围栏、长段落），流式期间观感不如整段渲染；
 这是 0.9 立即模式下换取帧预算的取舍，1.0 迁移后用保留式 Markdown 视图替代。
 
+**layout 优化（2026-12-12）**：
+
+- 单行 Raw/Model/历史行改为按面板宽度 + `respPanX` 动态截断，不再固定 4096 字符；
+  fast scrollbar drag 的 40 行全量重排从 ~125 ms 降到 ~20 ms（headless，900×700，2000 行）。
+- AGUI 工具卡参数/思考 `MaxLines(8)`、结果/UI 内容 `MaxLines(12)`，避免一张卡按 32 KB 整段布局；
+  原始事件面板仍保留完整 payload。
+
 **0.11.1 补充优化（2026-12-12）**：
 
 - `AgentRun.Version` + `Editor.runCache`：Run 时间线按版本缓存 run 副本、汇总与行，缓存命中 0 alloc/帧；
