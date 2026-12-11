@@ -1,7 +1,7 @@
 GO ?= go
 export CGO_ENABLED=0
 
-.PHONY: build run test vet fmt gofmt-check ci migrate icon clean
+.PHONY: build run test vet fmt gofmt-check ci migrate icon installLinux clean
 
 build:
 	$(GO) build -trimpath -o api-z .
@@ -32,6 +32,14 @@ migrate:
 
 icon:
 	./tools/genicon.sh
+
+# Build the Linux release archive and install it for the current user:
+# ~/.local/api-z.app, ~/.local/bin/api-z, and
+# ~/.local/share/applications/api-z.desktop, as the generated install.sh does.
+installLinux:
+	@test "$$(uname -s)" = Linux || { echo "installLinux: Linux only"; exit 1; }
+	$(GO) tool mygo build -platform linux/amd64
+	sh dist/linux-amd64/install.sh
 
 clean:
 	rm -f api-z

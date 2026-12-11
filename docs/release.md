@@ -41,6 +41,16 @@ MYGO_UPDATER_PRIVATE_KEY="$(cat path/to/mygo-update.key)" \
 `mygo build` 生成安装包、更新归档 `api-z-<version>-<target>.tar.gz` 与
 `update-<target>.json`。没有私钥时仍会构建应用，但不生成更新文件；发布 CI 要求更新文件存在。
 
+本机构建并安装 Linux 版：
+
+```sh
+make installLinux
+```
+
+它构建 `dist/linux-amd64/` 下的 release 包，并运行生成的 `install.sh`：
+应用装到 `~/.local/api-z.app`，命令链接到 `~/.local/bin/api-z`，
+desktop 文件写到 `~/.local/share/applications/api-z.desktop`，图标由该文件引用。
+
 ## 发布步骤
 
 1. 在 `CHANGELOG.md` 写好目标版本的小节，确认 `main` 已包含要发布的提交。
