@@ -113,6 +113,7 @@ type Editor struct {
 	agui             httpclient.AguiSnapshot
 	aguiVer          uint64
 	aguiRows         []aguiRow
+	aguiSpans        []aguiMsgSpan
 	aguiFocus        string
 	aguiFocusPending bool
 	modelVer         uint64
@@ -181,6 +182,21 @@ type aguiRow struct {
 	last  bool
 }
 
+// aguiMsgSpan records the rows one message owns in Editor.aguiRows, so a
+// growing stream only re-splits its tail instead of the whole reply.
+type aguiMsgSpan struct {
+	key     aguiMsgKey
+	start   int
+	count   int
+	textLen int
+}
+
+type aguiMsgKey struct {
+	kind httpclient.AguiKind
+	id   string
+	role string
+}
+
 func NewEditor(root *Root, req app.Request) *Editor {
 	ed := &Editor{
 		root:              root,
@@ -202,7 +218,7 @@ func NewEditor(root *Root, req app.Request) *Editor {
 		Cases:             app.ParseCases(req.MetaJSON),
 		wsSettings:        app.ParseWSSettings(req.MetaJSON),
 		authVisible:       map[string]bool{},
-		md:                markdown.Options{},
+		md:                markdown.Options{Reveal: &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}},
 		SelectedEvent:     -1,
 		EventSplit:        70,
 		eventIdx:          -1,
