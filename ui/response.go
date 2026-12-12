@@ -31,9 +31,8 @@ func (ed *Editor) responsePane(c *ui.Context) {
 	}
 
 	if snap.AguiVer != ed.aguiVer {
-		ed.agui = sess.AguiSnapshot()
 		ed.aguiVer = snap.AguiVer
-		ed.aguiRows = buildAguiRows(ed.agui)
+		ed.refreshAguiRows(sess.AguiSnapshot())
 	}
 	if ed.aguiFocusPending && ed.aguiFocus != "" {
 		for i, row := range ed.aguiRows {
@@ -440,8 +439,9 @@ func (ed *Editor) historyPane(c *ui.Context) {
 						FontSize(ed.root.bodyTextSize(12)).Wrap()
 					return
 				}
+				clip := ed.responseLineClip(c, 4096)
 				panResponseRow(c, ed.respPanX, func() {
-					ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
+					ui.Text(c, clipLine(line, clip)).Font(ed.root.bodyFontFamily("monospace")).
 						FontSize(ed.root.bodyTextSize(12)).SingleLine()
 				})
 			}).Grow(1).Selectable().HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) })
@@ -489,8 +489,9 @@ func (ed *Editor) historyRawView(c *ui.Context, resp *app.HARResponse) {
 					FontSize(ed.root.bodyTextSize(12)).Wrap()
 				return
 			}
+			clip := ed.responseLineClip(c, 4096)
 			panResponseRow(c, ed.respPanX, func() {
-				ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
+				ui.Text(c, clipLine(line, clip)).Font(ed.root.bodyFontFamily("monospace")).
 					FontSize(ed.root.bodyTextSize(12)).SingleLine()
 			})
 		}).Grow(1).Selectable().HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) })
@@ -571,6 +572,31 @@ func panResponseRow(c *ui.Context, pan float32, body func()) {
 	ui.Row(c).Width(respPanWidth).Translate(-pan, 0).Children(body)
 }
 
+// responseLineClip limits a single-line row to the text its pane can show,
+// plus what the horizontal pan has revealed. Shaping the rest never reaches
+// the screen, but costs a frame: a fast scrollbar drag mounts dozens of
+// rows, and a 4 KB cap made each one a large text layout.
+func (ed *Editor) responseLineClip(c *ui.Context, max int) int {
+	w, _ := c.Size()
+	return responseClipLen(w-ed.root.sidebarWidth, ed.respPanX, max)
+}
+
+func responseClipLen(pane, pan float32, max int) int {
+	pane -= 16
+	if pane < 320 {
+		pane = 320
+	}
+	// 7 DIPs per monospace cell at the default 12 DIP body size.
+	n := int((pane+pan)/7) + 8
+	if n < 128 {
+		n = 128
+	}
+	if n > max {
+		n = max
+	}
+	return n
+}
+
 func (ed *Editor) rawView(c *ui.Context, sess *app.Session, snap app.SessionSnapshot) {
 	t := c.Theme()
 	if snap.Binary {
@@ -619,8 +645,9 @@ func (ed *Editor) rawView(c *ui.Context, sess *app.Session, snap app.SessionSnap
 						FontSize(ed.root.bodyTextSize(12)).Wrap()
 					return
 				}
+				clip := ed.responseLineClip(c, 4096)
 				panResponseRow(c, ed.respPanX, func() {
-					ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
+					ui.Text(c, clipLine(line, clip)).Font(ed.root.bodyFontFamily("monospace")).
 						FontSize(ed.root.bodyTextSize(12)).SingleLine()
 				})
 			}).Grow(1).Selectable().HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) }).Children(func() {
@@ -825,8 +852,9 @@ func (ed *Editor) modelView(c *ui.Context, snap app.SessionSnapshot) {
 				FontSize(ed.root.bodyTextSize(12)).Wrap()
 			return
 		}
+		clip := ed.responseLineClip(c, 4096)
 		panResponseRow(c, ed.respPanX, func() {
-			ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
+			ui.Text(c, clipLine(line, clip)).Font(ed.root.bodyFontFamily("monospace")).
 				FontSize(ed.root.bodyTextSize(12)).SingleLine()
 		})
 	}).Grow(1).Selectable().HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) })
@@ -846,27 +874,129 @@ func (ed *Editor) aguiView(c *ui.Context, snap app.SessionSnapshot) {
 	}).Grow(1).Padding(10, 12).Gap(10)
 }
 
-// buildAguiRows flattens messages into bounded rows. Markdown of a 600 KB
-// single-line reply would otherwise shape the whole document every frame;
-// chunks keep each layout small and let the list virtualize them.
+// aguiChunkSize bounds one Markdown block. A 600 KB reply split at 8 KB
+// still shaped an 8 KB paragraph on every streaming frame; 1 KB keeps the
+// visible tail small enough for the 16 ms budget.
+const aguiChunkSize = 1024
+
+// buildAguiRows flattens a finished run for the history view. Live runs use
+// refreshAguiRows, which only re-splits the growing tail.
 func buildAguiRows(snap httpclient.AguiSnapshot) []aguiRow {
-	const chunkSize = 8000
-	var rows []aguiRow
+	rows, _ := buildAguiRowsSpans(snap)
+	return rows
+}
+
+func buildAguiRowsSpans(snap httpclient.AguiSnapshot) ([]aguiRow, []aguiMsgSpan) {
+	rows := make([]aguiRow, 0, len(snap.Messages))
+	spans := make([]aguiMsgSpan, 0, len(snap.Messages))
 	for _, m := range snap.Messages {
-		if m.Kind != httpclient.AguiText {
-			rows = append(rows, aguiRow{kind: m.Kind, msg: m, first: true, last: true})
-			continue
+		spans = append(spans, appendAguiMessageRows(&rows, m))
+	}
+	return rows, spans
+}
+
+func appendAguiMessageRows(rows *[]aguiRow, m httpclient.AguiMessage) aguiMsgSpan {
+	span := aguiMsgSpan{key: aguiKeyOf(m), start: len(*rows), textLen: len(m.Text)}
+	if m.Kind != httpclient.AguiText {
+		*rows = append(*rows, aguiRow{kind: m.Kind, msg: m, first: true, last: true})
+		span.count = 1
+		return span
+	}
+	chunks := splitText(m.Text, aguiChunkSize)
+	for i, chunk := range chunks {
+		row := aguiRow{kind: m.Kind, msg: m, text: chunk, first: i == 0, last: i == len(chunks)-1}
+		if i == 0 {
+			row.role = m.Role
 		}
-		chunks := splitText(m.Text, chunkSize)
-		for i, chunk := range chunks {
-			row := aguiRow{kind: m.Kind, msg: m, text: chunk, first: i == 0, last: i == len(chunks)-1}
-			if i == 0 {
-				row.role = m.Role
+		*rows = append(*rows, row)
+	}
+	span.count = len(chunks)
+	return span
+}
+
+func aguiKeyOf(m httpclient.AguiMessage) aguiMsgKey {
+	return aguiMsgKey{kind: m.Kind, id: m.ID, role: m.Role}
+}
+
+// refreshAguiRows folds a new snapshot into the rows. The common case is
+// one text message growing at the end: keep every finished chunk, re-split
+// the partial tail plus the appended bytes, and update the message fields
+// on its rows. Anything else (a replaced text, an earlier message changed,
+// messages removed) rebuilds, which is safe because it is rare.
+func (ed *Editor) refreshAguiRows(snap httpclient.AguiSnapshot) {
+	prev := ed.agui
+	cur := snap.Messages
+	if len(ed.aguiSpans) == len(prev.Messages) {
+		changed := -1
+		for i := 0; i < len(prev.Messages) && i < len(cur); i++ {
+			if prev.Messages[i] != cur[i] || ed.aguiSpans[i].key != aguiKeyOf(cur[i]) {
+				changed = i
+				break
 			}
-			rows = append(rows, row)
+		}
+		switch {
+		case changed == -1 && len(cur) == len(prev.Messages):
+			ed.agui = snap
+			return
+		case changed == -1 && len(cur) > len(prev.Messages):
+			for _, m := range cur[len(prev.Messages):] {
+				ed.aguiSpans = append(ed.aguiSpans, appendAguiMessageRows(&ed.aguiRows, m))
+			}
+			ed.agui = snap
+			return
+		case changed == len(cur)-1 && changed == len(prev.Messages)-1:
+			old, now := prev.Messages[changed], cur[changed]
+			if old.Kind == now.Kind && old.ID == now.ID && old.Role == now.Role {
+				if now.Kind == httpclient.AguiText && strings.HasPrefix(now.Text, old.Text) {
+					ed.appendAguiTail(&ed.aguiSpans[changed], now)
+					ed.agui = snap
+					return
+				}
+				if now.Kind != httpclient.AguiText {
+					span := &ed.aguiSpans[changed]
+					for i := span.start; i < span.start+span.count; i++ {
+						ed.aguiRows[i].msg = now
+					}
+					ed.agui = snap
+					return
+				}
+			}
 		}
 	}
-	return rows
+	ed.aguiRows, ed.aguiSpans = buildAguiRowsSpans(snap)
+	ed.agui = snap
+}
+
+func (ed *Editor) appendAguiTail(span *aguiMsgSpan, m httpclient.AguiMessage) {
+	start := span.start
+	tail := ""
+	if span.count > 0 {
+		last := start + span.count - 1
+		tail = ed.aguiRows[last].text
+		ed.aguiRows = ed.aguiRows[:last]
+	}
+	if span.textLen <= len(m.Text) {
+		tail += m.Text[span.textLen:]
+	}
+	chunks := splitText(tail, aguiChunkSize)
+	for i, chunk := range chunks {
+		row := aguiRow{
+			kind:  m.Kind,
+			msg:   m,
+			text:  chunk,
+			first: span.count <= 1 && i == 0,
+			last:  i == len(chunks)-1,
+		}
+		if row.first {
+			row.role = m.Role
+		}
+		ed.aguiRows = append(ed.aguiRows, row)
+	}
+	span.count = len(ed.aguiRows) - start
+	span.textLen = len(m.Text)
+	for i := start; i < start+span.count; i++ {
+		ed.aguiRows[i].msg = m
+	}
 }
 
 func splitText(s string, n int) []string {
@@ -930,17 +1060,17 @@ func (ed *Editor) aguiRow(c *ui.Context, row aguiRow, running bool) {
 			})
 			if m.Args != "" {
 				ui.Text(c, "参数").FontSize(10.5).TextColor(t.TextMuted)
-				ui.Text(c, truncate(m.Args, 16_000)).Font("monospace").FontSize(11.5).Selectable()
+				ui.Text(c, truncate(m.Args, 16_000)).Font("monospace").FontSize(11.5).MaxLines(8).Selectable()
 			}
 			if m.Result != "" {
 				ui.Text(c, "结果").FontSize(10.5).TextColor(t.TextMuted)
-				ui.Text(c, truncate(m.Result, 32_000)).Font("monospace").FontSize(11.5).Selectable()
+				ui.Text(c, truncate(m.Result, 32_000)).Font("monospace").FontSize(11.5).MaxLines(12).Selectable()
 			}
 		})
 	case httpclient.AguiReasoning:
 		ui.Column(c).Padding(8).Radius(8).Background(t.SurfaceHover).Gap(2).Children(func() {
 			ui.Text(c, "思考").FontSize(10.5).TextColor(t.TextMuted)
-			ui.Text(c, truncate(m.Text, 16_000)).FontSize(12).TextColor(t.TextMuted).Selectable()
+			ui.Text(c, truncate(m.Text, 16_000)).FontSize(12).TextColor(t.TextMuted).MaxLines(8).Selectable()
 		})
 	case httpclient.AguiInterrupt:
 		ui.Column(c).Padding(10).Radius(8).Border(1, t.Warning).Gap(4).Children(func() {
@@ -962,7 +1092,7 @@ func (ed *Editor) aguiRow(c *ui.Context, row aguiRow, running bool) {
 					ui.Text(c, m.UIType).FontSize(11).Bold().TextColor(t.Warning)
 				}
 				if m.UIContent != "" {
-					ui.Text(c, truncate(m.UIContent, 32_000)).Font("monospace").FontSize(11.5).
+					ui.Text(c, truncate(m.UIContent, 32_000)).Font("monospace").FontSize(11.5).MaxLines(12).
 						Selectable().TextColor(t.Text)
 				}
 			}

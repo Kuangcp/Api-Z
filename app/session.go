@@ -21,7 +21,15 @@ import (
 const (
 	maxDisplayLines = 200_000
 	maxSSELineBytes = 8 << 20
-	notifyInterval  = 33 * time.Millisecond
+)
+
+const (
+	// NotifyIntervalActive rebuilds the window at the rate the active
+	// tab needs while it streams.
+	NotifyIntervalActive = 33 * time.Millisecond
+	// NotifyIntervalBackground keeps a streaming tab that is not shown
+	// from rebuilding the whole window at full speed.
+	NotifyIntervalBackground = 250 * time.Millisecond
 )
 
 type SessionSnapshot struct {
@@ -116,11 +124,12 @@ type Session struct {
 	modelPath  string
 	modelEpoch uint64
 
-	lastNotify time.Time
-	doneCh     chan struct{}
-	doneOnce   sync.Once
-	exchangeID string
-	harPath    string
+	lastNotify  time.Time
+	notifyEvery time.Duration
+	doneCh      chan struct{}
+	doneOnce    sync.Once
+	exchangeID  string
+	harPath     string
 }
 
 func NewSession(id string, paths Paths, store *Store, client *httpclient.Client) *Session {
@@ -128,12 +137,13 @@ func NewSession(id string, paths Paths, store *Store, client *httpclient.Client)
 		client = httpclient.NewClient()
 	}
 	return &Session{
-		id:     id,
-		paths:  paths,
-		store:  store,
-		client: client,
-		agui:   httpclient.NewAguiState(),
-		model:  &httpclient.ModelState{},
+		id:          id,
+		paths:       paths,
+		store:       store,
+		client:      client,
+		agui:        httpclient.NewAguiState(),
+		model:       &httpclient.ModelState{},
+		notifyEvery: NotifyIntervalActive,
 	}
 }
 
@@ -141,6 +151,28 @@ func (s *Session) SetNotify(fn func()) {
 	s.mu.Lock()
 	s.notify = fn
 	s.mu.Unlock()
+}
+
+// SetNotifyInterval changes how often a running request asks the window to
+// rebuild. The active tab uses NotifyIntervalActive; hidden streams use
+// NotifyIntervalBackground so parallel requests do not repaint everything
+// at full speed.
+func (s *Session) SetNotifyInterval(d time.Duration) {
+	if d <= 0 {
+		d = NotifyIntervalActive
+	}
+	s.mu.Lock()
+	s.notifyEvery = d
+	s.mu.Unlock()
+}
+
+func (s *Session) NotifyInterval() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.notifyEvery <= 0 {
+		return NotifyIntervalActive
+	}
+	return s.notifyEvery
 }
 
 // SetAgentRuns installs the shared cross-request tool-result index.
@@ -542,7 +574,11 @@ func (s *Session) lineCount() int {
 
 func (s *Session) maybeNotify() {
 	s.mu.Lock()
-	if s.notify == nil || time.Since(s.lastNotify) < notifyInterval {
+	every := s.notifyEvery
+	if every <= 0 {
+		every = NotifyIntervalActive
+	}
+	if s.notify == nil || time.Since(s.lastNotify) < every {
 		s.mu.Unlock()
 		return
 	}

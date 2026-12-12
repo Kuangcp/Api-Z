@@ -18,37 +18,78 @@ type runTimelineRow struct {
 	current  bool
 }
 
-func (ed *Editor) runView(c *ui.Context, snap app.SessionSnapshot) {
-	t := c.Theme()
+// runTimelineCache keeps the copied run and its flattened rows until the
+// run's version changes. AgentRuns.Run copies every request and its tool
+// calls, and runView used to do that on every frame.
+type runTimelineCache struct {
+	id           string
+	version      uint64
+	run          app.AgentRun
+	rows         []runTimelineRow
+	totalTokens  int
+	totalCost    float64
+	costCurrency string
+	failed       int
+}
+
+func (ed *Editor) runTimeline(snap app.SessionSnapshot) (runTimelineCache, bool) {
 	runs := ed.root.agentRuns
 	if runs == nil {
+		return runTimelineCache{}, false
+	}
+	id := snap.RunID
+	version, ok := runs.RunVersion(id)
+	if !ok {
+		if group := runs.RunIDForRequest(ed.ID); group != "" {
+			id = group
+			version, ok = runs.RunVersion(id)
+		}
+	}
+	if !ok {
+		return runTimelineCache{}, false
+	}
+	if c := ed.runCache; c.id == id && c.version == version {
+		return c, true
+	}
+	run, ok := runs.Run(id)
+	if !ok {
+		return runTimelineCache{}, false
+	}
+	c := runTimelineCache{id: run.ID, version: run.Version, run: run}
+	for _, item := range run.Requests {
+		c.totalTokens += item.Usage.TotalTokens
+		if est, ok := ed.root.pricing.Estimate(item.Model, item.Usage); ok {
+			c.totalCost += est.TotalCost
+			c.costCurrency = est.Currency
+		}
+		if item.Error != "" {
+			c.failed++
+		}
+		current := item.RequestID == ed.ID
+		c.rows = append(c.rows, runTimelineRow{request: item, current: current})
+		for _, step := range item.ToolCalls {
+			c.rows = append(c.rows, runTimelineRow{
+				request: item, stepName: step.Name, stepID: step.ID, isStep: true, current: current,
+			})
+		}
+	}
+	ed.runCache = c
+	return c, true
+}
+
+func (ed *Editor) runView(c *ui.Context, snap app.SessionSnapshot) {
+	t := c.Theme()
+	if ed.root.agentRuns == nil {
 		ui.Text(c, "当前没有可用的 run 索引").Padding(12).TextColor(t.TextMuted)
 		return
 	}
-	run, ok := runs.Run(snap.RunID)
-	if !ok {
-		run, ok = runs.RunForRequest(ed.ID)
-	}
+	cache, ok := ed.runTimeline(snap)
 	if !ok {
 		ui.Text(c, "未识别 run 键。请在请求 Header 使用 X-Thread-Id/X-Run-Id，或在 body 中提供 threadId/conversation_id。").
 			Padding(12).TextColor(t.TextMuted)
 		return
 	}
-
-	totalTokens := 0
-	totalCost := 0.0
-	costCurrency := ""
-	failed := 0
-	for _, item := range run.Requests {
-		totalTokens += item.Usage.TotalTokens
-		if est, ok := ed.root.pricing.Estimate(item.Model, item.Usage); ok {
-			totalCost += est.TotalCost
-			costCurrency = est.Currency
-		}
-		if item.Error != "" {
-			failed++
-		}
-	}
+	run := cache.run
 	label := "Run " + app.RunDisplayID(run.ID)
 	if run.ThreadID != "" {
 		label = "Thread " + run.ThreadID
@@ -58,30 +99,21 @@ func (ed *Editor) runView(c *ui.Context, snap app.SessionSnapshot) {
 	ui.Row(c).Padding(10, 12).Gap(12).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, label).FontSize(12).Bold().TextColor(t.Text)
 		ui.Text(c, fmt.Sprintf("%d 请求", len(run.Requests))).FontSize(11).TextColor(t.TextMuted)
-		if totalTokens > 0 {
-			ui.Text(c, fmt.Sprintf("Token %d", totalTokens)).FontSize(11).TextColor(t.TextMuted)
+		if cache.totalTokens > 0 {
+			ui.Text(c, fmt.Sprintf("Token %d", cache.totalTokens)).FontSize(11).TextColor(t.TextMuted)
 		}
-		if totalCost > 0 {
-			ui.Text(c, "≈ "+app.FormatCost(totalCost, costCurrency)).FontSize(11).TextColor(t.TextMuted)
+		if cache.totalCost > 0 {
+			ui.Text(c, "≈ "+app.FormatCost(cache.totalCost, cache.costCurrency)).FontSize(11).TextColor(t.TextMuted)
 		}
-		if failed > 0 {
-			ui.Text(c, fmt.Sprintf("%d 失败", failed)).FontSize(11).TextColor(t.Danger)
+		if cache.failed > 0 {
+			ui.Text(c, fmt.Sprintf("%d 失败", cache.failed)).FontSize(11).TextColor(t.Danger)
 		}
 	})
 	if len(run.Requests) == 0 {
 		ui.Text(c, "run 内还没有请求").Padding(12).TextColor(t.TextMuted)
 		return
 	}
-	var rows []runTimelineRow
-	for _, item := range run.Requests {
-		current := item.RequestID == ed.ID
-		rows = append(rows, runTimelineRow{request: item, current: current})
-		for _, step := range item.ToolCalls {
-			rows = append(rows, runTimelineRow{
-				request: item, stepName: step.Name, stepID: step.ID, isStep: true, current: current,
-			})
-		}
-	}
+	rows := cache.rows
 	ui.List(c, &ed.RunList, len(rows), func(i int) {
 		if rows[i].isStep {
 			ed.runStepRow(c, rows[i])

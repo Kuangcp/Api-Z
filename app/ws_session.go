@@ -100,6 +100,7 @@ type WSSession struct {
 	truncated   bool
 	version     uint64
 	lastNotify  time.Time
+	notifyEvery time.Duration
 
 	sendCh  chan wsSend
 	spool   *os.File
@@ -114,10 +115,30 @@ func NewWSSession(id string, paths Paths, client *httpclient.Client) *WSSession 
 	if client == nil {
 		client = httpclient.NewClient()
 	}
-	return &WSSession{id: id, paths: paths, client: client, state: WSStateIdle, doneCh: make(chan struct{}), sendCh: make(chan wsSend, 64)}
+	return &WSSession{id: id, paths: paths, client: client, state: WSStateIdle, doneCh: make(chan struct{}), sendCh: make(chan wsSend, 64), notifyEvery: NotifyIntervalActive}
 }
 
 func (s *WSSession) SetNotify(fn func()) { s.mu.Lock(); s.notify = fn; s.mu.Unlock() }
+
+// SetNotifyInterval changes how often received frames ask the window to
+// rebuild, as Session.SetNotifyInterval does.
+func (s *WSSession) SetNotifyInterval(d time.Duration) {
+	if d <= 0 {
+		d = NotifyIntervalActive
+	}
+	s.mu.Lock()
+	s.notifyEvery = d
+	s.mu.Unlock()
+}
+
+func (s *WSSession) NotifyInterval() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.notifyEvery <= 0 {
+		return NotifyIntervalActive
+	}
+	return s.notifyEvery
+}
 
 func (s *WSSession) Snapshot() WSSnapshot {
 	s.mu.Lock()
@@ -500,7 +521,11 @@ func (s *WSSession) appendRecord(dir, typ string, data []byte, heartbeat bool, a
 	s.version++
 	notify := s.notify
 	now := time.Now()
-	shouldNotify := now.Sub(s.lastNotify) >= 33*time.Millisecond
+	every := s.notifyEvery
+	if every <= 0 {
+		every = NotifyIntervalActive
+	}
+	shouldNotify := now.Sub(s.lastNotify) >= every
 	if shouldNotify {
 		s.lastNotify = now
 	}
