@@ -266,6 +266,60 @@ func TestGlobalSearchParamsAndBody(t *testing.T) {
 	}
 }
 
+func TestGlobalSearchCollectionFilter(t *testing.T) {
+	store, paths := collectionTestStore(t)
+	a, _ := store.CreateCollection("Alpha")
+	b, _ := store.CreateCollection("Beta")
+	ra, _ := store.CreateRequest(a, "", "AlphaReq")
+	rb, _ := store.CreateRequest(b, "", "BetaReq")
+	_ = store.SaveRequest(app.Request{ID: ra, Name: "AlphaReq", Method: "GET", URL: "https://example.com/shared"})
+	_ = store.SaveRequest(app.Request{ID: rb, Name: "BetaReq", Method: "GET", URL: "https://example.com/shared"})
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.openRequest(ra)
+	root.openRequest(rb)
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+	tt.Key(ui.Ctrl, ui.KeyK)
+	tt.Frame()
+	root.globalQuery = "shared"
+	tt.Frame()
+	if !tt.HasText("2 个结果") {
+		t.Fatalf("unscoped results = %v", tt.Texts())
+	}
+	if root.globalCollection != "" {
+		t.Fatalf("default scope = %q, want all", root.globalCollection)
+	}
+
+	if err := tt.Click("搜索范围 Beta"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if root.globalCollection != b {
+		t.Fatalf("scope = %q, want %q", root.globalCollection, b)
+	}
+	if !tt.HasText("Beta · 1 个结果") {
+		t.Fatalf("scoped results = %v", tt.Texts())
+	}
+
+	// Clicking the active chip clears the scope.
+	if err := tt.Click("搜索范围 Beta"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if root.globalCollection != "" || !tt.HasText("2 个结果") {
+		t.Fatalf("scope after toggle = %q, results = %v", root.globalCollection, tt.Texts())
+	}
+
+	// An empty query lists only recent requests inside the scope.
+	root.globalQuery = ""
+	root.globalCollection = a
+	tt.Frame()
+	if !tt.HasText("Alpha · 最近请求（1 / 50）") {
+		t.Fatalf("scoped recent = %v", tt.Texts())
+	}
+}
+
 func TestResponseSearch(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain")

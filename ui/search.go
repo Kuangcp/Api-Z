@@ -202,6 +202,88 @@ func requestMatchesGlobalSearch(req app.Request, q string) bool {
 		strings.Contains(strings.ToLower(req.BodyText), q)
 }
 
+// globalSearchCollectionRow renders one chip per collection under the search
+// input. No active chip means "all collections"; clicking the active chip
+// again clears the scope.
+func (r *Root) globalSearchCollectionRow(c *ui.Context) {
+	cols := r.sortedCollections()
+	if len(cols) == 0 {
+		return
+	}
+	t := c.Theme()
+	valid := false
+	for _, col := range cols {
+		if col.ID == r.globalCollection {
+			valid = true
+			break
+		}
+	}
+	if !valid {
+		r.globalCollection = ""
+	}
+	ui.Row(c).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
+		for _, col := range cols {
+			col := col
+			active := col.ID == r.globalCollection
+			btn := ui.ButtonBase(c).Label("搜索范围 "+col.Name).Padding(3, 10).Radius(6)
+			if active {
+				btn.Background(t.Accent.Alpha(0.16))
+			} else if btn.Hovered() {
+				btn.Background(t.SurfaceHover)
+			}
+			btn.Children(func() {
+				txt := ui.Text(c, col.Name).FontSize(11.5).SingleLine().
+					MaxWidth(140).Tooltip(col.Name)
+				if active {
+					txt.TextColor(t.Accent).Bold()
+				} else {
+					txt.TextColor(t.TextMuted)
+				}
+			})
+			if btn.Clicked() {
+				if active {
+					r.globalCollection = ""
+				} else {
+					r.globalCollection = col.ID
+				}
+			}
+		}
+		ui.Text(c, "点击集合名限定范围 · 再次点击取消").
+			FontSize(10.5).TextColor(t.TextMuted).Padding(0, 6)
+	})
+}
+
+// globalSearchRequests collects results for q, honouring the collection
+// scope. An empty query lists the recent requests inside the scope.
+func (r *Root) globalSearchRequests(q string) []app.Request {
+	inScope := func(req app.Request) bool {
+		return r.globalCollection == "" || req.CollectionID == r.globalCollection
+	}
+	matches := make([]app.Request, 0, 64)
+	if q == "" {
+		for _, id := range r.mru {
+			req, ok := r.tree.Request(id)
+			if !ok || !inScope(req) {
+				continue
+			}
+			matches = append(matches, req)
+			if len(matches) >= app.MaxRecentRequests {
+				break
+			}
+		}
+		return matches
+	}
+	for _, req := range r.tree.Requests {
+		if inScope(req) && requestMatchesGlobalSearch(req, q) {
+			matches = append(matches, req)
+		}
+		if len(matches) >= 100 {
+			break
+		}
+	}
+	return matches
+}
+
 func (r *Root) globalSearch(c *ui.Context) {
 	if !r.searchOpen {
 		return
@@ -210,30 +292,17 @@ func (r *Root) globalSearch(c *ui.Context) {
 		t := c.Theme()
 		ui.Text(c, "全局搜索").FontSize(15).Bold()
 		input := ui.TextInput(c, &r.globalQuery).Placeholder("请求名 / URL / 方法 / Params / Body").AutoFocus()
+		r.globalSearchCollectionRow(c)
 		q := strings.ToLower(strings.TrimSpace(r.globalQuery))
-		matches := make([]app.Request, 0, 64)
-		if q == "" {
-			for _, id := range r.mru {
-				if req, ok := r.tree.Request(id); ok {
-					matches = append(matches, req)
-				}
-				if len(matches) >= app.MaxRecentRequests {
-					break
-				}
-			}
-		} else {
-			for _, req := range r.tree.Requests {
-				if requestMatchesGlobalSearch(req, q) {
-					matches = append(matches, req)
-				}
-				if len(matches) >= 100 {
-					break
-				}
-			}
-		}
+		matches := r.globalSearchRequests(q)
 		label := fmt.Sprintf("%d 个结果", len(matches))
 		if q == "" {
 			label = fmt.Sprintf("最近请求（%d / %d）", len(matches), app.MaxRecentRequests)
+		}
+		if r.globalCollection != "" {
+			if col, ok := r.tree.Collection(r.globalCollection); ok {
+				label = fmt.Sprintf("%s · %s", col.Name, label)
+			}
 		}
 		ui.Text(c, label).FontSize(11).TextColor(t.TextMuted)
 		if len(matches) == 0 {

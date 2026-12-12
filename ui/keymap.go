@@ -216,6 +216,7 @@ func (r *Root) runAction(id string, mods ui.Modifiers, c *ui.Context) {
 	case "search":
 		r.searchOpen = true
 		r.globalQuery = ""
+		r.globalCollection = ""
 	case "recent":
 		r.openRecentOverlay(mods&ui.Shift != 0, mods)
 	case "new_request":

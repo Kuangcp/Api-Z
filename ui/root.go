@@ -98,7 +98,10 @@ type Root struct {
 	recentScroll bool
 	searchOpen   bool
 	globalQuery  string
-	globalList   ui.ListState
+	// globalCollection limits Ctrl+K results to one collection; empty means
+	// every collection is searched.
+	globalCollection string
+	globalList       ui.ListState
 
 	envOpen  bool
 	envDraft app.EnvState
