@@ -378,7 +378,7 @@ func (r *Root) View(c *ui.Context) {
 }
 
 const (
-	titleBarHeight = 38
+	titleBarHeight = 26
 	// tabStripHeight is shared by the collection tabs and the request tabs so
 	// both strips line up across the split.
 	tabStripHeight = 32
@@ -397,9 +397,9 @@ func (r *Root) titleBar(c *ui.Context) {
 	ui.Row(c).Height(titleBarHeight).FillWidth().Padding(0, 12).Gap(8).
 		AlignItems(ui.Center).DragWindow().Background(t.Surface).Children(func() {
 		if r.appIcon != nil {
-			ui.Image(c, r.appIcon).Width(20).Height(20)
+			ui.Image(c, r.appIcon).Width(16).Height(16)
 		}
-		ui.Text(c, "Api-Z").FontSize(12.5).Bold()
+		ui.Text(c, "Api-Z").FontSize(12).Bold()
 		ui.Spacer(c)
 		if iconButtonPlain(c, iconTerminal, "从剪贴板导入 cURL").Clicked() {
 			r.importCurlFromClipboard(c)
@@ -437,11 +437,11 @@ func (r *Root) sidebar(c *ui.Context) {
 			iconButtonPlain(c, iconX, "清空搜索").Disabled(r.search == "").OnClick(func() { r.search = "" }).
 				Height(controlHeight)
 		})
-		ui.Row(c).Gap(6).Children(func() {
-			if iconButton(c, iconFolderPlus, "新建集合").Clicked() {
+		ui.Row(c).Gap(2).Height(30).AlignItems(ui.Center).Children(func() {
+			if iconButtonPlainSized(c, iconFolderPlus, "新建集合", 17, 1).Clicked() {
 				r.createCollection()
 			}
-			iconMenuButton(c, iconUpload, "导入", func(m *ui.Menu) {
+			iconMenuButtonPlainSized(c, iconImport, "导入", 17, 1, func(m *ui.Menu) {
 				if m.Item("Postman Collection…").Chosen() {
 					r.importPostmanDialog()
 				}

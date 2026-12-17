@@ -9,6 +9,7 @@ var (
 	iconFolderPlus    = lucideIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>`)
 	iconX             = lucideIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`)
 	iconUpload        = lucideIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>`)
+	iconImport        = lucideIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m8 11 4 4 4-4"/><path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/></svg>`)
 	iconSliders       = lucideIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4h-7"/><path d="M10 4H3"/><path d="M21 12h-9"/><path d="M8 12H3"/><path d="M21 20h-5"/><path d="M12 20H3"/><circle cx="12" cy="4" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="14" cy="20" r="2"/></svg>`)
 	iconSend          = lucideIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></svg>`)
 	iconSave          = lucideIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></svg>`)
@@ -50,9 +51,15 @@ func iconButtonColor(c *ui.Context, icon *ui.SVG, label string, color ui.Color) 
 }
 
 func iconButtonPlain(c *ui.Context, icon *ui.SVG, label string) ui.Element {
+	return iconButtonPlainSized(c, icon, label, 15, 0.5)
+}
+
+// iconButtonPlainSized is iconButtonPlain with an explicit icon size and
+// padding (in theme space units), for toolbars that need a bigger hit area.
+func iconButtonPlainSized(c *ui.Context, icon *ui.SVG, label string, size, pad float32) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(label).Tooltip(label).Padding(t.Space(0.5)).Radius(t.Space(1))
-	b.Children(func() { ui.Icon(c, icon).FontSize(15) })
+	b := ui.ButtonBase(c).Label(label).Tooltip(label).Padding(t.Space(pad)).Radius(t.Space(1))
+	b.Children(func() { ui.Icon(c, icon).FontSize(size) })
 	if b.Hovered() {
 		b.Background(t.SurfaceHover)
 	}
@@ -62,6 +69,18 @@ func iconButtonPlain(c *ui.Context, icon *ui.SVG, label string) ui.Element {
 func iconMenuButton(c *ui.Context, icon *ui.SVG, label string, build func(*ui.Menu)) ui.Element {
 	b := ui.Button(c, "").Label(label).Tooltip(label)
 	b.Children(func() { ui.Icon(c, icon).FontSize(16) })
+	b.Menu(build)
+	return b
+}
+
+// iconMenuButtonPlain mirrors iconButtonPlain but opens a menu, for compact
+// toolbars that should not carry button borders.
+func iconMenuButtonPlain(c *ui.Context, icon *ui.SVG, label string, build func(*ui.Menu)) ui.Element {
+	return iconMenuButtonPlainSized(c, icon, label, 15, 0.5, build)
+}
+
+func iconMenuButtonPlainSized(c *ui.Context, icon *ui.SVG, label string, size, pad float32, build func(*ui.Menu)) ui.Element {
+	b := iconButtonPlainSized(c, icon, label, size, pad)
 	b.Menu(build)
 	return b
 }
