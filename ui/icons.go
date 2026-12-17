@@ -84,3 +84,21 @@ func iconMenuButtonPlainSized(c *ui.Context, icon *ui.SVG, label string, size, p
 	b.Menu(build)
 	return b
 }
+
+// accentIconButton is the primary action: borderless, filled with the theme
+// accent so it stands out in both light and dark schemes, compact horizontal
+// padding, and AccentText on the glyph.
+func accentIconButton(c *ui.Context, icon *ui.SVG, label string) ui.Element {
+	t := c.Theme()
+	b := ui.ButtonBase(c).Label(label).Tooltip(label).
+		Padding(0, t.Space(2.5)).Radius(t.Space(1.5)).Background(t.Accent)
+	// Reads theme colors: hover/pressed come from the resolved scheme,
+	// so light and dark both stay legible without hardcoded colors.
+	if b.Pressed() {
+		b.Background(t.AccentPressed)
+	} else if b.Hovered() {
+		b.Background(t.AccentHover)
+	}
+	b.Children(func() { ui.Icon(c, icon).FontSize(16).TextColor(t.AccentText) })
+	return b
+}
