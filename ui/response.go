@@ -176,64 +176,66 @@ func (ed *Editor) responseToolbar(c *ui.Context, sess *app.Session, snap app.Ses
 			ui.Text(c, "已截断显示").FontSize(11).TextColor(t.Warning)
 		}
 		ui.Box(c).Grow(1)
-		if !mcpRequestIsMCP(ed) {
-			iconMenuButton(c, iconPlay, "Fixture", func(m *ui.Menu) {
-				if snap.Running {
-					m.Item("请求运行中，稍后可录制/回放").Disabled(true)
-					return
-				}
-				if snap.Done && snap.IsSSE {
-					if m.Item("保存当前响应为 Fixture").Chosen() {
-						if _, err := ed.saveResponseFixture(sess); err != nil {
-							c.Toast("保存 Fixture 失败: " + err.Error())
-						} else {
-							c.Toast("已保存 Fixture")
+		ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
+			if !mcpRequestIsMCP(ed) {
+				iconMenuButtonPlain(c, iconPlay, "Fixture", func(m *ui.Menu) {
+					if snap.Running {
+						m.Item("请求运行中，稍后可录制/回放").Disabled(true)
+						return
+					}
+					if snap.Done && snap.IsSSE {
+						if m.Item("保存当前响应为 Fixture").Chosen() {
+							if _, err := ed.saveResponseFixture(sess); err != nil {
+								c.Toast("保存 Fixture 失败: " + err.Error())
+							} else {
+								c.Toast("已保存 Fixture")
+							}
+						}
+					} else {
+						m.Item("当前响应不可录制（需完成的 SSE）").Disabled(true)
+					}
+					m.Separator()
+					list, err := app.ListFixtures(ed.root.paths)
+					if err != nil || len(list) == 0 {
+						m.Item("暂无 Fixture").Disabled(true)
+						return
+					}
+					for i, fx := range list {
+						if i >= 10 {
+							break
+						}
+						if m.Item("回放 " + fx.Name).Chosen() {
+							ed.replayFixture(fx)
 						}
 					}
-				} else {
-					m.Item("当前响应不可录制（需完成的 SSE）").Disabled(true)
+				})
+			}
+			iconMenuButtonPlain(c, iconHistory, "历史", func(m *ui.Menu) {
+				list, err := ed.root.store.ListExchanges(ed.ID, 10)
+				clear := m.Item("清空历史")
+				if snap.Running || err != nil || len(list) == 0 {
+					clear.Disabled(true)
+				}
+				if clear.Chosen() {
+					ed.root.beginClearHistory(ed.ID, ed.Name)
 				}
 				m.Separator()
-				list, err := app.ListFixtures(ed.root.paths)
 				if err != nil || len(list) == 0 {
-					m.Item("暂无 Fixture").Disabled(true)
+					m.Item("暂无历史").Disabled(true)
 					return
 				}
-				for i, fx := range list {
-					if i >= 10 {
-						break
-					}
-					if m.Item("回放 " + fx.Name).Chosen() {
-						ed.replayFixture(fx)
+				for _, e := range list {
+					label := fmt.Sprintf("%s  %d  %s", time.UnixMilli(e.SavedAt).Format("01-02 15:04"), e.Status, app.FormatBytes(e.SizeBytes))
+					if m.Item(label).Chosen() {
+						ed.openHistory(e.HARPath)
 					}
 				}
-			}).Label("Fixture")
-		}
-		iconMenuButton(c, iconHistory, "历史", func(m *ui.Menu) {
-			list, err := ed.root.store.ListExchanges(ed.ID, 10)
-			clear := m.Item("清空历史")
-			if snap.Running || err != nil || len(list) == 0 {
-				clear.Disabled(true)
+			})
+			if iconButtonPlain(c, iconCopy, "复制").Clicked() {
+				c.WriteClipboard(sess.CopyText())
+				c.Toast("已复制响应正文")
 			}
-			if clear.Chosen() {
-				ed.root.beginClearHistory(ed.ID, ed.Name)
-			}
-			m.Separator()
-			if err != nil || len(list) == 0 {
-				m.Item("暂无历史").Disabled(true)
-				return
-			}
-			for _, e := range list {
-				label := fmt.Sprintf("%s  %d  %s", time.UnixMilli(e.SavedAt).Format("01-02 15:04"), e.Status, app.FormatBytes(e.SizeBytes))
-				if m.Item(label).Chosen() {
-					ed.openHistory(e.HARPath)
-				}
-			}
-		}).Label("历史")
-		if iconButton(c, iconCopy, "复制").Clicked() {
-			c.WriteClipboard(sess.CopyText())
-			c.Toast("已复制响应正文")
-		}
+		})
 		if snap.Running {
 			if ui.Button(c, "取消").Clicked() {
 				sess.Cancel()
