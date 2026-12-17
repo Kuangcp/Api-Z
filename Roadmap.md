@@ -297,6 +297,11 @@ make perf-diff A=旧.json B=新.json ARGS=-c
 go run . -migrate -api-x-home ~/.local/share/api-x -data-dir /tmp/api-z-smoke
 ```
 
+## 9.1 性能基线（2026-12，Linux / AMD 3700X / GOMAXPROCS=4）
+
+`make perf` 三轮中位数（p50）：AGUI 600KB 单帧 0.82ms、AGUI 流式帧 4.4ms（p90 6.8ms）、SSE 10k 事件解析 26.1ms、树行刷新 5.3µs、请求保存 66µs、标签切换 0.21ms。`make perf-ui` 真实窗口 600KB AGUI：frame p50 1.7ms、p90 1.8ms。
+噪声处理：两次 `make perf` 的 p50 差异 ≤5% 视为测量误差；`perf-diff` 用 `spreadPct` 自适应噪声带对齐，只有超出噪声带（或 p95/p99 变化 ≥1ms）才计为显著变化。
+
 ## 10. 当前状态
 
 - [x] 方向、架构、性能预算、迁移策略确认

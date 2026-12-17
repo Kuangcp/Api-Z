@@ -131,21 +131,31 @@ func TestRootAguiStreamingFramesPerf(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if err := tt.Click("发送"); err != nil {
-		t.Fatal(err)
-	}
-	if ed := root.editorByID(rid); ed != nil {
-		ed.StreamMode = 2
-	}
-	sess := root.session(rid)
-	var times []time.Duration
-	for !done.Load() {
-		start := time.Now()
+
+	runStream := func() []time.Duration {
+		done.Store(false)
+		if ed := root.editorByID(rid); ed != nil {
+			ed.StreamMode = 2
+		}
+		if err := tt.Click("发送"); err != nil {
+			t.Fatal(err)
+		}
+		sess := root.session(rid)
+		var times []time.Duration
+		for !done.Load() {
+			start := time.Now()
+			tt.Frame()
+			times = append(times, time.Since(start))
+		}
+		sess.Wait()
 		tt.Frame()
-		times = append(times, time.Since(start))
+		return times
 	}
-	sess.Wait()
-	tt.Frame()
+	// One untimed stream warms text shaping, the allocator and the SSE
+	// pipeline; the first stream in a process otherwise measured ~10%
+	// slower than steady state.
+	runStream()
+	times := runStream()
 	if len(times) == 0 {
 		t.Fatal("stream finished before any frame was measured")
 	}

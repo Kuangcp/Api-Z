@@ -23,7 +23,9 @@ make perf-ui   # 真实窗口帧渲染压测，报告写 <config>/perf-ui/
 gofmt -l .     # 必须为空
 ```
 
-**提交前必须全过。** 性能基准只在 `make perf` / `make perf-ui` 下运行；`API_Z_PERF=1` 启用无头基准，`API_Z_PERF_OUT` 指定报告路径，`make perf-diff A=旧.json B=新.json` 并排对比。 修改 UI 后再加跑 `go test ./ui`；修改 Session/SSE 后再加跑 `CGO_ENABLED=1 go test -race ./app ./httpclient`。
+**提交前必须全过。** 性能基准只在 `make perf` / `make perf-ui` 下运行；`API_Z_PERF=1` 启用无头基准，`API_Z_PERF_OUT` 指定报告路径，`make perf-diff A=旧.json B=新.json` 并排对比。
+
+性能对比的噪声带：p50 ±5%（按报告里 `spreadPct` 的多轮抖动自适应放宽，封顶 15%）、p95 ±12%、p99 ±15%、分配 ±5%；绝对下限 p50 0.2µs、p95/p99 1ms。带内变化只展示不标记、不计入显著项。`ARGS=-c` 只给显著项着色，`ARGS=-c,-f` 有显著变慢时退出非零（CI 门禁）。预算断言仍是硬上限（如 AGUI 帧 p50 ≤ 16ms），与 diff 噪声带互不替代。 修改 UI 后再加跑 `go test ./ui`；修改 Session/SSE 后再加跑 `CGO_ENABLED=1 go test -race ./app ./httpclient`。
 
 ## 分层与 import 方向（硬约束）
 
@@ -173,7 +175,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
   ```
 - UI 测试不碰真实配置：`app.PathsAt(t.TempDir(), t.TempDir())`。
 - HTTP/SSE 测试用 `httptest`；AG-UI 断言消息、工具调用、中断、事件计数。
-- 性能回归（`make perf`，带预算断言）：`TestRootAguiLargeFramePerf`（600KB AGUI 单帧 p50 ≤ 16ms）、`TestRootAguiStreamingFramesPerf`（流式 frame p90 ≤ 16ms）、`TestSessionManyEventsPerf`（10k 事件）、`TestRequestRefreshRowPerf` / `TestRequestSavePerf` / `TestTabSwitchPerf`。报告在 `<config>/perf/`，`make perf-ui` 写 `<config>/perf-ui/`。
+- 性能回归（`make perf`，带预算断言）：`TestRootAguiLargeFramePerf`（600KB AGUI 单帧 p50 ≤ 16ms，200 帧采样以压住频率波动）、`TestRootAguiStreamingFramesPerf`（流式 frame p90 ≤ 16ms）、`TestSessionManyEventsPerf`（10k 事件）、`TestRequestRefreshRowPerf` / `TestRequestSavePerf` / `TestTabSwitchPerf`。报告在 `<config>/perf/`，`make perf-ui` 写 `<config>/perf-ui/`。
 - 树刷新/性能：`TestSaveEditorRefreshesTreeRow`、`TestReloadTreeReconcilesCleanEditor`、`TestRequestRefreshRowPerf`、`TestRequestSavePerf`、`TestTabSwitchPerf`、`TestOpenAPIRefreshUpdatesCleanEditorAndAddsEndpoint`。
 - 树 CRUD：`TestStoreTreeCRUD`（级联/复制/排序）与 `TestTreeCreateRenameDelete`（真实 UI 流程）。
 - HAR：`TestParseHARCollection`、`TestHARImportUI`。

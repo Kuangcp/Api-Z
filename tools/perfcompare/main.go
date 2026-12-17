@@ -1,6 +1,6 @@
 // Command perfcompare prints two performance reports side by side.
 //
-// Usage: go run ./tools/perfcompare [-c] A.json B.json
+// Usage: go run ./tools/perfcompare [-c] [-d] [-f] A.json B.json
 package main
 
 import (
@@ -21,15 +21,24 @@ const (
 	colorRed   = "\x1b[31m"
 	colorGreen = "\x1b[32m"
 	colorReset = "\x1b[0m"
-	// colorThreshold 是性能变化超过多少百分比才着色；更小的变化视为噪声。
-	colorThreshold = 5.0
+	// timeFloorMs 是 p50 时间指标被认真对待的最小绝对变化（0.2µs）：微秒级
+	// 场景上几个百分点的抖动没有解释价值。
+	timeFloorMs = 0.0002
+	// tailFloorMs 是 p95/p99 的绝对下限（1ms）：帧尾延迟天然双峰，
+	// 亚毫秒的尾部移动多半是调度噪声；真正的卡顿会明显超过它。
+	tailFloorMs = 1.0
+	// allocFloor 同理，分配次数少于两次的变化视为噪声。
+	allocFloor = 2.0
 )
 
-const usage = "usage: perfcompare [-c] [-d] A.json B.json\n  -d  只给文件名时到 <配置目录>/perf 与 perf-ui 下查找"
+const usage = "usage: perfcompare [-c] [-d] [-f] A.json B.json\n" +
+	"  -d  只给文件名时到 <配置目录>/perf 与 perf-ui 下查找\n" +
+	"  -f  有显著变慢（超出噪声带）时退出码 1，用于 CI 门禁"
 
 func main() {
 	color := false
 	useReportDirs := false
+	failOnRegression := false
 	var files []string
 	for _, arg := range os.Args[1:] {
 		// make perf-diff ARGS=-c,-d 会把逗号分隔的开关作为单个参数传进来。
@@ -43,6 +52,8 @@ func main() {
 				color = true
 			case "-d", "--dirs":
 				useReportDirs = true
+			case "-f", "--fail":
+				failOnRegression = true
 			case "-h", "--help":
 				fmt.Println(usage)
 				return
@@ -74,7 +85,12 @@ func main() {
 		fmt.Fprintln(os.Stderr, "perfcompare:", err)
 		os.Exit(1)
 	}
-	fmt.Print(compare(a, b, color))
+	out, slower := compare(a, b, color)
+	fmt.Print(out)
+	if failOnRegression && slower > 0 {
+		fmt.Fprintf(os.Stderr, "perfcompare: %d metric(s) slower beyond the noise band\n", slower)
+		os.Exit(1)
+	}
 }
 
 // reportDirs 是性能报告可能落盘的目录：headless 基准写 perf/，窗口压测写 perf-ui/。
@@ -123,6 +139,7 @@ type caseKey struct {
 type metricCell struct {
 	a, b, delta string
 	pct         float64 // 无法比较时为 NaN
+	sig         bool    // 超出该指标的噪声带
 }
 
 type caseRow struct {
@@ -132,21 +149,40 @@ type caseRow struct {
 
 type metricSpec struct {
 	name string
+	// noise 是百分数噪声带：带内变化视为测量误差，不着色、不计入显著项。
+	// 尾部指标天然更抖（调度/GC 尾延迟），所以带宽比 p50 宽。
+	noise float64
 	// value 返回该指标的数值、是否按毫秒显示，以及报告里是否有这一项
 	// （旧报告的 p95 为零值，按缺失处理）。
 	value func(c metrics.Case) (v float64, ms, known bool)
 }
 
 var metricSpecs = []metricSpec{
-	{"p50", func(c metrics.Case) (float64, bool, bool) { return c.P50Ms, true, true }},
-	{"p95", func(c metrics.Case) (float64, bool, bool) { return c.P95Ms, true, c.P95Ms > 0 }},
-	{"p99", func(c metrics.Case) (float64, bool, bool) { return c.P99Ms, true, true }},
-	{"allocs", func(c metrics.Case) (float64, bool, bool) { return float64(c.AllocsPerOp), false, true }},
+	{"p50", 5, func(c metrics.Case) (float64, bool, bool) { return c.P50Ms, true, true }},
+	{"p95", 12, func(c metrics.Case) (float64, bool, bool) { return c.P95Ms, true, c.P95Ms > 0 }},
+	{"p99", 15, func(c metrics.Case) (float64, bool, bool) { return c.P99Ms, true, true }},
+	{"allocs", 5, func(c metrics.Case) (float64, bool, bool) { return float64(c.AllocsPerOp), false, true }},
+}
+
+// significant 判断一格的相对变化是否超出噪声带，并要求绝对变化也够大：
+// 纯百分比在微秒级场景会把无意义的抖动标成回归。
+func (s metricSpec) significant(pct, a, b float64, ms bool, noise float64) bool {
+	if math.IsNaN(pct) || math.Abs(pct) <= noise {
+		return false
+	}
+	floor := allocFloor
+	if ms {
+		floor = timeFloorMs
+		if s.name == "p95" || s.name == "p99" {
+			floor = tailFloorMs
+		}
+	}
+	return math.Abs(b-a) >= floor
 }
 
 // compare 把两份报告按 suite/case/size 并集对齐，一个用例一行，每个指标一组 A→B 列。
 // color 为真时，变化超过 5% 的单元标红（变慢）或标绿（变快）。
-func compare(a, b *metrics.Report, color bool) string {
+func compare(a, b *metrics.Report, color bool) (string, int) {
 	var out strings.Builder
 	fmt.Fprintf(&out, "A: %s  host=%s  go=%s  rev=%s  load=%.2f\n", a.StartedAt, a.Env.Host, a.Env.GoVersion, a.Env.Revision, a.Env.LoadAvg1)
 	fmt.Fprintf(&out, "B: %s  host=%s  go=%s  rev=%s  load=%.2f\n", b.StartedAt, b.Env.Host, b.Env.GoVersion, b.Env.Revision, b.Env.LoadAvg1)
@@ -194,17 +230,42 @@ func compare(a, b *metrics.Report, color bool) string {
 			bv, _, bknown := spec.value(bc)
 			avok, bvok := aok && aknown, bok && bknown
 			p := pctOf(avok, av, bvok, bv)
+			noise := spec.noise
+			if spec.name == "p50" {
+				// The machine's own round-to-round p50 spread widens the
+				// band, capped so a >15% regression cannot hide.
+				spread := math.Max(ac.SpreadPct, bc.SpreadPct)
+				noise = math.Max(noise, math.Min(spread, 15))
+			}
 			vals[i] = metricCell{
 				a:     valueCell(avok, av, ms),
 				b:     valueCell(bvok, bv, ms),
 				delta: pctCell(p),
 				pct:   p,
+				sig:   avok && bvok && spec.significant(p, av, bv, ms, noise),
 			}
 		}
 		rows = append(rows, caseRow{key: k, values: vals})
 	}
 	writeTable(&out, rows, color)
-	return out.String()
+
+	slower, faster := 0, 0
+	for _, r := range rows {
+		for _, v := range r.values {
+			if !v.sig {
+				continue
+			}
+			if v.pct > 0 {
+				slower++
+			} else {
+				faster++
+			}
+		}
+	}
+	fmt.Fprintf(&out, "\nnoise band: p50 ±5%% (widened to the round spread, cap 15%%), p95 ±12%%, p99 ±15%%, allocs ±5%%\n")
+	fmt.Fprintf(&out, "time floors: p50 0.2µs, p95/p99 1ms\n")
+	fmt.Fprintf(&out, "significant: %d slower, %d faster; the rest is within measurement noise\n", slower, faster)
+	return out.String(), slower
 }
 
 // writeTable 逐列计算宽度后输出；颜色码在补齐之后插入，不参与宽度。
@@ -276,7 +337,7 @@ func writeTable(out *strings.Builder, rows []caseRow, color bool) {
 				return s
 			}
 			v := r.values[col-2]
-			if math.IsNaN(v.pct) || math.Abs(v.pct) <= colorThreshold {
+			if !v.sig {
 				return s
 			}
 			if v.pct > 0 {
@@ -296,7 +357,10 @@ func valueCell(ok bool, v float64, ms bool) string {
 		return "—"
 	}
 	if ms {
-		if v > 0 && v < 0.1 {
+		switch {
+		case v > 0 && v < 0.001:
+			return fmt.Sprintf("%.0f ns", v*1e6)
+		case v > 0 && v < 0.1:
 			return fmt.Sprintf("%.1f µs", v*1000)
 		}
 		return fmt.Sprintf("%.3f ms", v)

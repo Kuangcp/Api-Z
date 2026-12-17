@@ -37,6 +37,7 @@ perf:
 	API_Z_PERF=1 GOMAXPROCS=$(PERF_GOMAXPROCS) taskset -c $(PERF_CPUS) $(GO) test ./ui -run 'Perf$$|FrameBudget$$' -p 1 -count $(PERF_ROUNDS) -v
 
 # 并排对比两份报告：make perf-diff A=旧.json B=新.json [ARGS=-c,-d]
+# 噪声带内（p50 5%、p95 12%、p99 15%）不算变化；ARGS 加 -f 时显著变慢即非零退出。
 perf-diff:
 	$(GO) run ./tools/perfcompare "$(A)" "$(B)" $(ARGS)
 

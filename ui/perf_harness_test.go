@@ -64,23 +64,42 @@ func perfCase(t *testing.T, suite, name string, size, samples int, fn func()) pe
 // perfCaseUnit is perfCase with an explicit unit ("frame" or "op").
 func perfCaseUnit(t *testing.T, suite, name, unit string, size, samples int, fn func()) perfResult {
 	t.Helper()
-	return perfSample(t, suite, name, unit, size, samples, func() func() { return fn })
+	return perfSample(t, suite, name, unit, size, samples, 1, func() func() { return fn })
+}
+
+// perfCasesBatched times batch calls of fn per sample and reports per-call
+// values: microsecond-scale operations otherwise move with scheduler noise
+// and CPU frequency, making run-to-run diffs useless.
+func perfCasesBatched(t *testing.T, suite, name, unit string, size, samples, batch int, fn func()) perfResult {
+	t.Helper()
+	return perfSample(t, suite, name, unit, size, samples, batch, func() func() {
+		return func() {
+			for range batch {
+				fn()
+			}
+		}
+	})
 }
 
 // perfCaseSetup calls setup before each sample (not timed) and times only
 // the returned step, for one-off costs like a first frame.
 func perfCaseSetup(t *testing.T, suite, name string, size, samples int, setup func() func()) perfResult {
 	t.Helper()
-	return perfSample(t, suite, name, "frame", size, samples, setup)
+	return perfSample(t, suite, name, "frame", size, samples, 1, setup)
 }
 
-func perfSample(t *testing.T, suite, name, unit string, size, samples int, prepare func() func()) perfResult {
+func perfSample(t *testing.T, suite, name, unit string, size, samples, batch int, prepare func() func()) perfResult {
 	t.Helper()
 	if samples <= 0 {
 		samples = 1
 	}
-	// Warm up the code paths, allocator and page cache before timing.
-	for range 3 {
+	// Warm up code paths, allocator, page cache and text shaping before
+	// timing; frame workloads need the most (first measured frames ran 2x
+	// slower than steady state).
+	// CPU/timer frequency ramp and cache warming; short loops otherwise
+	// move with the first frames after a process starts.
+	const warmup = 10
+	for range warmup {
 		prepare()()
 	}
 	times := make([]time.Duration, samples)
@@ -117,6 +136,10 @@ func perfSample(t *testing.T, suite, name, unit string, size, samples int, prepa
 		bytes += after.TotalAlloc - before.TotalAlloc
 	}
 
+	div := func(d time.Duration) time.Duration { return d / time.Duration(batch) }
+	for i := range times {
+		times[i] = div(times[i])
+	}
 	res := perfResult{
 		P50: metrics.Median(times),
 		P90: metrics.Pct(times, 0.90),
@@ -140,8 +163,8 @@ func perfSample(t *testing.T, suite, name, unit string, size, samples int, prepa
 			P95Ms:       float64(res.P95) / float64(time.Millisecond),
 			P99Ms:       float64(res.P99) / float64(time.Millisecond),
 			MaxMs:       float64(res.Max) / float64(time.Millisecond),
-			AllocsPerOp: int64(mallocs) / int64(allocSamples),
-			BytesPerOp:  int64(bytes) / int64(allocSamples),
+			AllocsPerOp: int64(mallocs) / int64(allocSamples) / int64(batch),
+			BytesPerOp:  int64(bytes) / int64(allocSamples) / int64(batch),
 		})
 	}
 	t.Logf("perf %s/%s size=%d samples=%d p50=%v p90=%v p99=%v", suite, name, size, samples, res.P50, res.P90, res.P99)
@@ -279,11 +302,31 @@ func perfAggregateCases() {
 		out.P95Ms = medianFloat(cs, func(c metrics.Case) float64 { return c.P95Ms })
 		out.P99Ms = medianFloat(cs, func(c metrics.Case) float64 { return c.P99Ms })
 		out.MaxMs = medianFloat(cs, func(c metrics.Case) float64 { return c.MaxMs })
+		out.SpreadPct = spreadPct(cs, func(c metrics.Case) float64 { return c.P50Ms })
 		out.AllocsPerOp = medianInt(cs, func(c metrics.Case) int64 { return c.AllocsPerOp })
 		out.BytesPerOp = medianInt(cs, func(c metrics.Case) int64 { return c.BytesPerOp })
 		merged = append(merged, out)
 	}
 	perfReport.Cases = merged
+}
+
+// spreadPct is (max-min)/median*100 across rounds: the run-to-run jitter
+// this machine showed for the case.
+func spreadPct(cs []metrics.Case, get func(metrics.Case) float64) float64 {
+	if len(cs) < 2 {
+		return 0
+	}
+	lo, hi := get(cs[0]), get(cs[0])
+	for _, c := range cs[1:] {
+		v := get(c)
+		lo = min(lo, v)
+		hi = max(hi, v)
+	}
+	med := medianFloat(cs, get)
+	if med <= 0 {
+		return 0
+	}
+	return (hi - lo) / med * 100
 }
 
 func medianFloat(cs []metrics.Case, get func(metrics.Case) float64) float64 {

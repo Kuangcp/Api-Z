@@ -195,7 +195,7 @@ func TestRootAguiLargeFramePerf(t *testing.T) {
 		t.Fatalf("text bytes = %d, want %d", got, want)
 	}
 
-	res := perfCase(t, "agui", "large-frame", want, 20, func() { tt.Frame() })
+	res := perfCase(t, "agui", "large-frame", want, 200, func() { tt.Frame() })
 	perfNotes(t, "agui", "large-frame", "600KB single TEXT_MESSAGE_CONTENT, AGUI view")
 	checkBudget(t, "agui large-frame p50", res.P50, 16*time.Millisecond)
 	checkBudget(t, "agui large-frame p90", res.P90, 32*time.Millisecond)

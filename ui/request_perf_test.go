@@ -19,10 +19,12 @@ func TestRequestRefreshRowPerf(t *testing.T) {
 	}
 	tree, _ := store.LoadTree()
 	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
-	ed := NewEditor(root, tree.Requests[0])
-	ed.Name = "Req 0000 updated"
+	// Use the last request: refresh scans from the front, so the first one
+	// would only time the best case.
+	ed := NewEditor(root, tree.Requests[len(tree.Requests)-1])
+	ed.Name = "Req 1999 updated"
 
-	res := perfCaseUnit(t, "tree", "refresh-row", "op", len(tree.Requests), 100, func() {
+	res := perfCasesBatched(t, "tree", "refresh-row", "op", len(tree.Requests), 100, 1000, func() {
 		ed.UpdatedAt++
 		root.refreshRequestRow(ed)
 	})
@@ -41,7 +43,7 @@ func TestRequestSavePerf(t *testing.T) {
 	ed := root.tabs[0]
 	i := 0
 
-	res := perfCaseUnit(t, "editor", "save-request", "op", 1, 20, func() {
+	res := perfCasesBatched(t, "editor", "save-request", "op", 1, 100, 10, func() {
 		i++
 		ed.Name = fmt.Sprintf("Save %d", i)
 		ed.Dirty = true
@@ -69,7 +71,7 @@ func TestTabSwitchPerf(t *testing.T) {
 	}
 	i := 0
 
-	res := perfCaseUnit(t, "tabs", "switch", "op", len(ids), 200, func() {
+	res := perfCasesBatched(t, "tabs", "switch", "op", len(ids), 50, 100, func() {
 		i = (i + 1) % len(ids)
 		root.openRequest(ids[i])
 	})

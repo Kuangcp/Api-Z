@@ -50,17 +50,21 @@ type Env struct {
 // Case is one scenario's samples. Unit is "frame" (one rendered frame) or
 // "op" (one call).
 type Case struct {
-	Suite       string  `json:"suite"`
-	Case        string  `json:"case"`
-	Size        int     `json:"size,omitempty"`
-	Unit        string  `json:"unit"`
-	Samples     int     `json:"samples"`
-	Rounds      int     `json:"rounds,omitempty"`
-	P50Ms       float64 `json:"p50Ms"`
-	P90Ms       float64 `json:"p90Ms"`
-	P95Ms       float64 `json:"p95Ms,omitempty"`
-	P99Ms       float64 `json:"p99Ms"`
-	MaxMs       float64 `json:"maxMs"`
+	Suite   string  `json:"suite"`
+	Case    string  `json:"case"`
+	Size    int     `json:"size,omitempty"`
+	Unit    string  `json:"unit"`
+	Samples int     `json:"samples"`
+	Rounds  int     `json:"rounds,omitempty"`
+	P50Ms   float64 `json:"p50Ms"`
+	P90Ms   float64 `json:"p90Ms"`
+	P95Ms   float64 `json:"p95Ms,omitempty"`
+	P99Ms   float64 `json:"p99Ms"`
+	MaxMs   float64 `json:"maxMs"`
+	// SpreadPct is the p50 spread across aggregated rounds,
+	// (max-min)/median*100; 0 for a single round. perfcompare widens the
+	// p50 noise band by it so machine jitter does not read as a regression.
+	SpreadPct   float64 `json:"spreadPct,omitempty"`
 	AllocsPerOp int64   `json:"allocsPerOp,omitempty"`
 	BytesPerOp  int64   `json:"bytesPerOp,omitempty"`
 	Notes       string  `json:"notes,omitempty"`
