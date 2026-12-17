@@ -56,19 +56,9 @@ func iconButtonPlain(c *ui.Context, icon *ui.SVG, label string) ui.Element {
 // iconButtonPlainSized is iconButtonPlain with an explicit icon size and
 // padding (in theme space units), for toolbars that need a bigger hit area.
 func iconButtonPlainSized(c *ui.Context, icon *ui.SVG, label string, size, pad float32) ui.Element {
-	return iconButtonPlainTintSized(c, icon, label, size, pad, c.Theme().Text)
-}
-
-// iconButtonPlainTint is a borderless icon button whose glyph carries a
-// semantic color, as a destructive action's.
-func iconButtonPlainTint(c *ui.Context, icon *ui.SVG, label string, color ui.Color) ui.Element {
-	return iconButtonPlainTintSized(c, icon, label, 15, 0.5, color)
-}
-
-func iconButtonPlainTintSized(c *ui.Context, icon *ui.SVG, label string, size, pad float32, color ui.Color) ui.Element {
 	t := c.Theme()
 	b := ui.ButtonBase(c).Label(label).Tooltip(label).Padding(t.Space(pad)).Radius(t.Space(1))
-	b.Children(func() { ui.Icon(c, icon).FontSize(size).TextColor(color) })
+	b.Children(func() { ui.Icon(c, icon).FontSize(size) })
 	if b.Hovered() {
 		b.Background(t.SurfaceHover)
 	}
@@ -94,20 +84,34 @@ func iconMenuButtonPlainSized(c *ui.Context, icon *ui.SVG, label string, size, p
 	return b
 }
 
-// accentIconButton is the primary action: borderless, filled with the theme
-// accent so it stands out in both light and dark schemes, compact horizontal
-// padding, and AccentText on the glyph.
-func accentIconButton(c *ui.Context, icon *ui.SVG, label string) ui.Element {
+// filledIconButton is the shape of a primary action: borderless, filled with
+// one opaque color, compact horizontal padding, and a contrasting glyph. The
+// caller passes every state's color so light and dark schemes stay legible.
+func filledIconButton(c *ui.Context, icon *ui.SVG, label string, bg, hover, pressed, ink ui.Color) ui.Element {
 	t := c.Theme()
 	b := ui.ButtonBase(c).Label(label).Tooltip(label).
-		Padding(0, t.Space(2)).Radius(t.Space(1.5)).Background(t.Accent)
-	// Reads theme colors: hover/pressed come from the resolved scheme,
-	// so light and dark both stay legible without hardcoded colors.
+		Padding(0, t.Space(2)).Radius(t.Space(1.5)).Background(bg)
 	if b.Pressed() {
-		b.Background(t.AccentPressed)
+		b.Background(pressed)
 	} else if b.Hovered() {
-		b.Background(t.AccentHover)
+		b.Background(hover)
 	}
-	b.Children(func() { ui.Icon(c, icon).FontSize(16).TextColor(t.AccentText) })
+	b.Children(func() { ui.Icon(c, icon).FontSize(16).TextColor(ink) })
 	return b
+}
+
+// accentIconButton is the primary action, filled with the theme accent.
+func accentIconButton(c *ui.Context, icon *ui.SVG, label string) ui.Element {
+	t := c.Theme()
+	return filledIconButton(c, icon, label, t.Accent, t.AccentHover, t.AccentPressed, t.AccentText)
+}
+
+// dangerIconButton is the same shape in the danger color: it takes over the
+// send button's slot while a request runs.
+func dangerIconButton(c *ui.Context, icon *ui.SVG, label string) ui.Element {
+	t := c.Theme()
+	return filledIconButton(c, icon, label, t.Danger,
+		t.Danger.Mix(ui.RGB(255, 255, 255), 0.14),
+		t.Danger.Mix(ui.RGB(0, 0, 0), 0.16),
+		t.AccentText)
 }

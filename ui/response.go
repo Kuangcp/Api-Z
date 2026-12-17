@@ -236,9 +236,6 @@ func (ed *Editor) responseToolbar(c *ui.Context, sess *app.Session, snap app.Ses
 				c.Toast("已复制响应正文")
 			}
 		})
-		if iconButtonPlainTint(c, iconStop, "取消请求", t.Danger).Clicked() {
-			sess.Cancel()
-		}
 		if snap.Error != "" {
 			ui.Text(c, snap.Error).FontSize(11).TextColor(t.Danger).SingleLine().MaxWidth(360).
 				Tooltip(snap.Error)
