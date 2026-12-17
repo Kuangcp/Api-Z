@@ -59,7 +59,7 @@ make perf-ui    # 真实窗口帧渲染压测（报告写 <config>/perf-ui/）
 make perf-diff A=旧.json B=新.json   # 并排对比两份报告
 ```
 
-性能基准由 `metrics` 报告 + `ui/perf_*_test.go` 门槛组成：`make test` 跳过 `*Perf`/`*FrameBudget`，只有 `make perf`（`API_Z_PERF=1`）执行并因超预算返回非零；`-perf-ui -perf-duration 15s` 用真实窗口渲染 600KB AGUI 响应。`perf-diff` 默认把 p50 ±5%（按多轮抖动自适应，封顶 15%）、p95 ±12%、p99 ±15%、分配 ±5% 视为噪声；`ARGS=-c,-f` 时显著变慢会退出非零，适合作为门禁。
+性能基准由 `metrics` 报告 + `ui/perf_*_test.go` 门槛组成：`make test` 跳过 `*Perf`/`*FrameBudget`，只有 `make perf`（`API_Z_PERF=1`）执行并因超预算返回非零；`-perf-ui -perf-duration 15s` 用真实窗口渲染 600KB AGUI 响应。`perf-diff` 默认把 p50 ±5%（按多轮/分段抖动自适应，封顶 15%）、p95 ±20%、p99 ±25%、分配 ±5%（封顶 20%）视为噪声；`ARGS=-c,-f` 时显著变慢会退出非零，适合作为门禁。
 
 发布由 `v*` 标签触发 GitHub Actions，构建 Linux/Windows 安装包与签名更新清单；
 步骤、密钥与产物说明见 [`docs/release.md`](docs/release.md)。

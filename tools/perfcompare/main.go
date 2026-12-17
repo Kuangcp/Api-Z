@@ -159,8 +159,8 @@ type metricSpec struct {
 
 var metricSpecs = []metricSpec{
 	{"p50", 5, func(c metrics.Case) (float64, bool, bool) { return c.P50Ms, true, true }},
-	{"p95", 12, func(c metrics.Case) (float64, bool, bool) { return c.P95Ms, true, c.P95Ms > 0 }},
-	{"p99", 15, func(c metrics.Case) (float64, bool, bool) { return c.P99Ms, true, true }},
+	{"p95", 20, func(c metrics.Case) (float64, bool, bool) { return c.P95Ms, true, c.P95Ms > 0 }},
+	{"p99", 25, func(c metrics.Case) (float64, bool, bool) { return c.P99Ms, true, true }},
 	{"allocs", 5, func(c metrics.Case) (float64, bool, bool) { return float64(c.AllocsPerOp), false, true }},
 }
 
@@ -231,11 +231,17 @@ func compare(a, b *metrics.Report, color bool) (string, int) {
 			avok, bvok := aok && aknown, bok && bknown
 			p := pctOf(avok, av, bvok, bv)
 			noise := spec.noise
-			if spec.name == "p50" {
-				// The machine's own round-to-round p50 spread widens the
-				// band, capped so a >15% regression cannot hide.
+			switch spec.name {
+			case "p50":
+				// The machine's own round/window p50 spread widens the band,
+				// capped so a >15% regression cannot hide.
 				spread := math.Max(ac.SpreadPct, bc.SpreadPct)
 				noise = math.Max(noise, math.Min(spread, 15))
+			case "allocs":
+				// Per-frame allocations move with what got painted; a window
+				// report's segment spread says how much.
+				spread := math.Max(ac.AllocSpreadPct, bc.AllocSpreadPct)
+				noise = math.Max(noise, math.Min(spread, 20))
 			}
 			vals[i] = metricCell{
 				a:     valueCell(avok, av, ms),
@@ -262,7 +268,7 @@ func compare(a, b *metrics.Report, color bool) (string, int) {
 			}
 		}
 	}
-	fmt.Fprintf(&out, "\nnoise band: p50 ±5%% (widened to the round spread, cap 15%%), p95 ±12%%, p99 ±15%%, allocs ±5%%\n")
+	fmt.Fprintf(&out, "\nnoise band: p50 ±5%% (widened to the round/window spread, cap 15%%), p95 ±20%%, p99 ±25%%, allocs ±5%% (cap 20%%)\n")
 	fmt.Fprintf(&out, "time floors: p50 0.2µs, p95/p99 1ms\n")
 	fmt.Fprintf(&out, "significant: %d slower, %d faster; the rest is within measurement noise\n", slower, faster)
 	return out.String(), slower

@@ -66,6 +66,10 @@ func TestTabSwitchPerf(t *testing.T) {
 	}
 	tree, _ := store.LoadTree()
 	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	// Every switch rewrites recent.json / session.json; those writes are
+	// OS-bound and swamp the in-memory switch cost with writeback jitter.
+	// Measure the tab model, not the filesystem.
+	root.recentPath, root.sessionPath = "", ""
 	for _, id := range ids {
 		root.openRequest(id)
 	}

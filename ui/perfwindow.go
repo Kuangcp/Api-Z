@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -301,11 +302,24 @@ func windowPerfReport(env metrics.Env, frames []windowFrame) *metrics.Report {
 		}
 	}
 	n := int64(len(frames))
-	rep.Add(windowCase("frame", "frame", total, allocs/n, bytes/n, len(frames), ""))
-	rep.Add(windowCase("frame", "build", build, 0, 0, len(frames), ""))
-	rep.Add(windowCase("frame", "paint", paint, 0, 0, len(frames), ""))
-	rep.Add(windowCase("frame", "present", present, 0, 0, len(frames), ""))
-	rep.Add(windowCase("frame", "layout", layout, 0, 0, len(frames), ""))
+	frameCase := windowCase("frame", "frame", total, allocs/n, bytes/n, len(frames), "")
+	frameCase.SpreadPct = windowP50Spread(frames, func(f windowFrame) time.Duration { return f.total })
+	frameCase.AllocSpreadPct = windowAllocSpread(frames)
+	rep.Add(frameCase)
+	for _, item := range []struct {
+		name string
+		pick func(windowFrame) time.Duration
+	}{
+		{"build", func(f windowFrame) time.Duration { return f.build }},
+		{"paint", func(f windowFrame) time.Duration { return f.paint }},
+		{"present", func(f windowFrame) time.Duration { return f.present }},
+		{"layout", func(f windowFrame) time.Duration { return f.layout }},
+	} {
+		item := item
+		c := windowCase("frame", item.name, windowSeries(frames, item.pick), 0, 0, len(frames), "")
+		c.SpreadPct = windowP50Spread(frames, item.pick)
+		rep.Add(c)
+	}
 	note := ""
 	if len(intervals) > 0 {
 		med := metrics.Median(intervals)
@@ -317,8 +331,107 @@ func windowPerfReport(env metrics.Env, frames []windowFrame) *metrics.Report {
 		}
 		note = fmt.Sprintf("frame interval p50=%s; jank(>2x median)=%.1f%%", med, float64(jank)*100/float64(len(intervals)))
 	}
-	rep.Add(windowCase("frame", "interval", intervals, 0, 0, len(intervals), note))
+	intervalCase := windowCase("frame", "interval", intervals, 0, 0, len(intervals), note)
+	intervalCase.SpreadPct = durationP50Spread(intervals)
+	rep.Add(intervalCase)
 	return rep
+}
+
+func windowSeries(frames []windowFrame, pick func(windowFrame) time.Duration) []time.Duration {
+	out := make([]time.Duration, len(frames))
+	for i, f := range frames {
+		out[i] = pick(f)
+	}
+	return out
+}
+
+// windowP50Spread is the spread of per-segment p50s, in percent: a long
+// window run has no rounds, so its own drift is the noise estimate.
+func windowP50Spread(frames []windowFrame, pick func(windowFrame) time.Duration) float64 {
+	parts := windowFrameParts(frames, 5)
+	vals := make([]float64, 0, len(parts))
+	for _, part := range parts {
+		if len(part) == 0 {
+			continue
+		}
+		ds := make([]time.Duration, len(part))
+		for i, f := range part {
+			ds[i] = pick(f)
+		}
+		vals = append(vals, float64(metrics.Median(ds)))
+	}
+	return pctSpread(vals)
+}
+
+func windowAllocSpread(frames []windowFrame) float64 {
+	parts := windowFrameParts(frames, 5)
+	vals := make([]float64, 0, len(parts))
+	for _, part := range parts {
+		if len(part) == 0 {
+			continue
+		}
+		var sum int64
+		for _, f := range part {
+			sum += f.allocs
+		}
+		vals = append(vals, float64(sum)/float64(len(part)))
+	}
+	return pctSpread(vals)
+}
+
+func durationP50Spread(ds []time.Duration) float64 {
+	parts := durationParts(ds, 5)
+	vals := make([]float64, 0, len(parts))
+	for _, part := range parts {
+		if len(part) > 0 {
+			vals = append(vals, float64(metrics.Median(part)))
+		}
+	}
+	return pctSpread(vals)
+}
+
+func windowFrameParts(frames []windowFrame, n int) [][]windowFrame {
+	if n <= 0 || len(frames) == 0 {
+		return nil
+	}
+	out := make([][]windowFrame, 0, n)
+	for i := range n {
+		lo := i * len(frames) / n
+		hi := (i + 1) * len(frames) / n
+		if hi > lo {
+			out = append(out, frames[lo:hi])
+		}
+	}
+	return out
+}
+
+func durationParts(ds []time.Duration, n int) [][]time.Duration {
+	if n <= 0 || len(ds) == 0 {
+		return nil
+	}
+	out := make([][]time.Duration, 0, n)
+	for i := range n {
+		lo := i * len(ds) / n
+		hi := (i + 1) * len(ds) / n
+		if hi > lo {
+			out = append(out, ds[lo:hi])
+		}
+	}
+	return out
+}
+
+// pctSpread is (max-min)/median*100; 0 below two samples.
+func pctSpread(vals []float64) float64 {
+	if len(vals) < 2 {
+		return 0
+	}
+	sorted := append([]float64(nil), vals...)
+	sort.Float64s(sorted)
+	med := sorted[len(sorted)/2]
+	if med <= 0 {
+		return 0
+	}
+	return (sorted[len(sorted)-1] - sorted[0]) / med * 100
 }
 
 func windowCase(suite, name string, ds []time.Duration, allocs, bytes int64, samples int, notes string) metrics.Case {

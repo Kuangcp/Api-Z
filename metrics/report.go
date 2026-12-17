@@ -64,10 +64,13 @@ type Case struct {
 	// SpreadPct is the p50 spread across aggregated rounds,
 	// (max-min)/median*100; 0 for a single round. perfcompare widens the
 	// p50 noise band by it so machine jitter does not read as a regression.
-	SpreadPct   float64 `json:"spreadPct,omitempty"`
-	AllocsPerOp int64   `json:"allocsPerOp,omitempty"`
-	BytesPerOp  int64   `json:"bytesPerOp,omitempty"`
-	Notes       string  `json:"notes,omitempty"`
+	SpreadPct float64 `json:"spreadPct,omitempty"`
+	// AllocSpreadPct is the same spread for AllocsPerOp; window runs use it
+	// because per-frame allocations move with the frames actually painted.
+	AllocSpreadPct float64 `json:"allocSpreadPct,omitempty"`
+	AllocsPerOp    int64   `json:"allocsPerOp,omitempty"`
+	BytesPerOp     int64   `json:"bytesPerOp,omitempty"`
+	Notes          string  `json:"notes,omitempty"`
 }
 
 // NewReport creates a report with the current environment fingerprint.

@@ -299,8 +299,8 @@ go run . -migrate -api-x-home ~/.local/share/api-x -data-dir /tmp/api-z-smoke
 
 ## 9.1 性能基线（2026-12，Linux / AMD 3700X / GOMAXPROCS=4）
 
-`make perf` 三轮中位数（p50）：AGUI 600KB 单帧 0.82ms、AGUI 流式帧 4.4ms（p90 6.8ms）、SSE 10k 事件解析 26.1ms、树行刷新 5.3µs、请求保存 66µs、标签切换 0.21ms。`make perf-ui` 真实窗口 600KB AGUI：frame p50 1.7ms、p90 1.8ms。
-噪声处理：两次 `make perf` 的 p50 差异 ≤5% 视为测量误差；`perf-diff` 用 `spreadPct` 自适应噪声带对齐，只有超出噪声带（或 p95/p99 变化 ≥1ms）才计为显著变化。
+`make perf` 三轮中位数（p50）：AGUI 600KB 单帧 0.83ms、AGUI 流式帧 4.4ms（p90 6.8ms）、SSE 10k 事件解析 26.3ms、树行刷新 5.5µs、请求保存 66µs、标签切换 0.94µs（只测内存 Tab 模型，关闭 recent/session 写盘）。`make perf-ui` 真实窗口 600KB AGUI：frame p50 1.7ms、p90/p95 1.8–1.9ms。
+噪声处理：同代码连续两次 `make perf` diff 为 0 显著项；`perf-diff` 用 `spreadPct`（无头为多轮、perf-ui 为 5 段窗口）自适应噪声带，p50 带封顶 15%，分配带封顶 20%，p95/p99 为 20%/25% 且绝对下限 1ms；只有超出噪声带才计为显著变化，`ARGS=-c,-f` 可作 CI 门禁。
 
 ## 10. 当前状态
 

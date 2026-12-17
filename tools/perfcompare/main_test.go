@@ -82,6 +82,20 @@ func TestCompareAdaptsP50BandToRoundSpread(t *testing.T) {
 	}
 }
 
+func TestCompareAdaptsAllocBand(t *testing.T) {
+	// +6.7% allocs with a 10% window spread is noise.
+	a := report(metrics.Case{Suite: "frame", Case: "frame", Unit: "frame", AllocsPerOp: 300, AllocSpreadPct: 10})
+	b := report(metrics.Case{Suite: "frame", Case: "frame", Unit: "frame", AllocsPerOp: 320})
+	if _, slower := compare(a, b, false); slower != 0 {
+		t.Fatalf("6.7%% alloc drift with 10%% spread counted: slower = %d", slower)
+	}
+	// Allocations doubling must still be caught (adaptive band caps at 20%).
+	b.Cases[0].AllocsPerOp = 600
+	if _, slower := compare(a, b, false); slower != 1 {
+		t.Fatalf("doubled allocations hidden: slower = %d", slower)
+	}
+}
+
 func TestCompareMissingCases(t *testing.T) {
 	a := report(metrics.Case{Suite: "s", Case: "only-a", Unit: "op", P50Ms: 1})
 	b := report(metrics.Case{Suite: "s", Case: "only-b", Unit: "op", P50Ms: 1})

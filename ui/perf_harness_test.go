@@ -303,6 +303,7 @@ func perfAggregateCases() {
 		out.P99Ms = medianFloat(cs, func(c metrics.Case) float64 { return c.P99Ms })
 		out.MaxMs = medianFloat(cs, func(c metrics.Case) float64 { return c.MaxMs })
 		out.SpreadPct = spreadPct(cs, func(c metrics.Case) float64 { return c.P50Ms })
+		out.AllocSpreadPct = spreadPct(cs, func(c metrics.Case) float64 { return float64(c.AllocsPerOp) })
 		out.AllocsPerOp = medianInt(cs, func(c metrics.Case) int64 { return c.AllocsPerOp })
 		out.BytesPerOp = medianInt(cs, func(c metrics.Case) int64 { return c.BytesPerOp })
 		merged = append(merged, out)
