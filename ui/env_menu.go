@@ -113,7 +113,7 @@ func (r *Root) activateEnvID(id string) {
 // envMenu is the title-bar environment selector: tag | name on the button,
 // and a two-column cascade menu (tags left, environments right).
 const (
-	envMenuTagsWidth float32 = 150
+	envMenuTagsWidth float32 = 96
 	envMenuGap       float32 = 4
 )
 
