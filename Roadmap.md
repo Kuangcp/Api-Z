@@ -284,9 +284,14 @@ api-z 使用自己的数据目录与 SQLite（WAL）：
 
 ```bash
 make build
-make test          # CGO_ENABLED=0 go test -p 1 ./...
+make test          # 跳过 *Perf / *FrameBudget 的功能测试
 make vet           # go vet + go tool mygo vet .
 gofmt -l .         # 必须为空
+
+# 性能基准（Linux，taskset 绑 4 核）：报告写 <config>/perf 与 <config>/perf-ui
+make perf          # 无头：AGUI 单帧/流式、10k 事件、树刷新、保存、标签切换
+make perf-ui       # 真实窗口：600KB AGUI 渲染的帧时分与分配
+make perf-diff A=旧.json B=新.json ARGS=-c
 
 # 只读演练迁移真实 api-x 数据到临时目录
 go run . -migrate -api-x-home ~/.local/share/api-x -data-dir /tmp/api-z-smoke

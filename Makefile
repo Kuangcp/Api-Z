@@ -1,7 +1,7 @@
 GO ?= go
 export CGO_ENABLED=0
 
-.PHONY: build run test vet fmt gofmt-check ci migrate icon installLinux clean
+.PHONY: build run test vet fmt gofmt-check ci migrate icon installLinux clean perf perf-diff perf-ui
 
 build:
 	$(GO) build -trimpath -o api-z .
@@ -9,8 +9,10 @@ build:
 run:
 	$(GO) run .
 
+# 功能测试：跳过性能基准（*Perf、*FrameBudget），它们由 make perf / make perf-ui 单独跑。
+PERF_SKIP := Perf$$|FrameBudget$$
 test:
-	$(GO) test -p 1 ./...
+	$(GO) test -p 1 -skip '$(PERF_SKIP)' ./...
 
 vet:
 	$(GO) vet ./...
@@ -23,6 +25,26 @@ gofmt-check:
 	fi
 
 ci: gofmt-check vet test
+
+# 无头性能体检：绑定 4 个逻辑 CPU 跑 PERF_ROUNDS 轮，报告写 <配置目录>/perf/。
+# 每轮分位数取中位数合并；预算超限 exit 非零。需要 Linux taskset。
+PERF_CPUS ?= 0-3
+PERF_GOMAXPROCS ?= 4
+PERF_ROUNDS ?= 3
+PERF_UI_DURATION ?= 15s
+perf:
+	@command -v taskset >/dev/null 2>&1 || { echo "perf 需要 taskset（Linux）"; exit 1; }
+	API_Z_PERF=1 GOMAXPROCS=$(PERF_GOMAXPROCS) taskset -c $(PERF_CPUS) $(GO) test ./ui -run 'Perf$$|FrameBudget$$' -p 1 -count $(PERF_ROUNDS) -v
+
+# 并排对比两份报告：make perf-diff A=旧.json B=新.json [ARGS=-c,-d]
+perf-diff:
+	$(GO) run ./tools/perfcompare "$(A)" "$(B)" $(ARGS)
+
+# 真实窗口渲染压测：开窗口渲染 600KB AGUI 响应，结果写 <配置目录>/perf-ui/。
+perf-ui:
+	@command -v taskset >/dev/null 2>&1 || { echo "perf-ui 需要 taskset（Linux）"; exit 1; }
+	@test -n "$$DISPLAY$$WAYLAND_DISPLAY" || { echo "perf-ui 需要 DISPLAY 或 WAYLAND_DISPLAY"; exit 1; }
+	GOMAXPROCS=$(PERF_GOMAXPROCS) taskset -c $(PERF_CPUS) $(GO) run . -perf-ui -perf-duration $(PERF_UI_DURATION)
 
 fmt:
 	gofmt -w .

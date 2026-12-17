@@ -54,7 +54,12 @@ make run
 make test
 make vet        # go vet + go tool mygo vet .
 make ci         # gofmt + vet + test（与 GitHub Actions 同一入口）
+make perf       # 无头性能基准（预算断言，报告写 <config>/perf/）
+make perf-ui    # 真实窗口帧渲染压测（报告写 <config>/perf-ui/）
+make perf-diff A=旧.json B=新.json   # 并排对比两份报告
 ```
+
+性能基准由 `metrics` 报告 + `ui/perf_*_test.go` 门槛组成：`make test` 跳过 `*Perf`/`*FrameBudget`，只有 `make perf`（`API_Z_PERF=1`）执行并因超预算返回非零；`-perf-ui -perf-duration 15s` 用真实窗口渲染 600KB AGUI 响应。
 
 发布由 `v*` 标签触发 GitHub Actions，构建 Linux/Windows 安装包与签名更新清单；
 步骤、密钥与产物说明见 [`docs/release.md`](docs/release.md)。

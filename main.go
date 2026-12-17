@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/updater"
@@ -41,10 +42,18 @@ func main() {
 		configDir   = flag.String("config-dir", "", "api-z 配置目录（默认 XDG config）")
 		apiXHome    = flag.String("api-x-home", "", "api-x 数据目录（默认自动识别）")
 		doMigrate   = flag.Bool("migrate", false, "只读识别并迁移 api-x 数据后退出")
+		perfUI      = flag.Bool("perf-ui", false, "跑真实窗口渲染压测后退出（需要图形环境）")
+		perfDur     = flag.Duration("perf-duration", 15*time.Second, "perf-ui 的测量时长（不含 2 秒预热）")
 	)
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(app.VersionLabel())
+		return
+	}
+	if *perfUI {
+		if err := ui.RunWindowPerf(ui.WindowPerfOptions{Duration: *perfDur}); err != nil {
+			log.Fatal(err)
+		}
 		return
 	}
 

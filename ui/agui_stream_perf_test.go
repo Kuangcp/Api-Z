@@ -14,6 +14,7 @@ import (
 
 	"api-z/app"
 	"api-z/httpclient"
+	"api-z/metrics"
 )
 
 func TestRefreshAguiRowsAppendsTail(t *testing.T) {
@@ -86,7 +87,8 @@ func joinAguiText(rows []aguiRow) string {
 	return b.String()
 }
 
-func TestRootAguiStreamingFrames(t *testing.T) {
+func TestRootAguiStreamingFramesPerf(t *testing.T) {
+	perfGate(t)
 	const deltas = 600
 	delta := strings.Repeat("streaming text line with spaces. ", 6)
 	var done atomic.Bool
@@ -148,14 +150,7 @@ func TestRootAguiStreamingFrames(t *testing.T) {
 		t.Fatal("stream finished before any frame was measured")
 	}
 	sort.Slice(times, func(i, j int) bool { return times[i] < times[j] })
-	p := func(q float64) time.Duration { return times[int(float64(len(times)-1)*q)] }
-	var sum time.Duration
-	for _, d := range times {
-		sum += d
-	}
-	t.Logf("AGUI streaming frames=%d text=%d bytes mean=%s p50=%s p90=%s p99=%s max=%s",
-		len(times), deltas*len(delta), sum/time.Duration(len(times)), p(0.5), p(0.9), p(0.99), times[len(times)-1])
-	if got := p(0.9); got > 16*time.Millisecond {
-		t.Fatalf("AGUI streaming p90 %s exceeds 16ms budget", got)
-	}
+	perfRecord(t, "agui", "streaming-frame", "frame", deltas, times)
+	perfNotes(t, "agui", "streaming-frame", "600 deltas x 216B, AGUI view rebuilt per streamed event")
+	checkBudget(t, "agui streaming-frame p90", metrics.Pct(times, 0.9), 16*time.Millisecond)
 }

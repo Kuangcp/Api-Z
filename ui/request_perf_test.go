@@ -8,38 +8,30 @@ import (
 	"api-z/app"
 )
 
-func TestRequestRefreshPerformance(t *testing.T) {
+func TestRequestRefreshRowPerf(t *testing.T) {
+	perfGate(t)
 	store, paths := collectionTestStore(t)
 	cid, _ := store.CreateCollection("Perf")
-	var last string
 	for i := 0; i < 2000; i++ {
-		id, err := store.CreateRequest(cid, "", fmt.Sprintf("Req %04d", i))
-		if err != nil {
+		if _, err := store.CreateRequest(cid, "", fmt.Sprintf("Req %04d", i)); err != nil {
 			t.Fatal(err)
 		}
-		last = id
 	}
 	tree, _ := store.LoadTree()
 	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
 	ed := NewEditor(root, tree.Requests[0])
 	ed.Name = "Req 0000 updated"
-	ed.UpdatedAt = tree.Requests[0].UpdatedAt + 1
 
-	// Measure the incremental path used by save/send.
-	b := testing.Benchmark(func(b *testing.B) {
-		for i := 0; i < b.N; i++ {
-			ed.UpdatedAt++
-			root.refreshRequestRow(ed)
-		}
+	res := perfCaseUnit(t, "tree", "refresh-row", "op", len(tree.Requests), 100, func() {
+		ed.UpdatedAt++
+		root.refreshRequestRow(ed)
 	})
-	if b.N > 0 && b.T/time.Duration(b.N) > 5*time.Millisecond {
-		t.Fatalf("refresh too slow: %s/op over %d requests", b.T/time.Duration(b.N), len(tree.Requests))
-	}
-	t.Logf("refresh row over %d requests: %s/op", len(tree.Requests), b.T/time.Duration(b.N))
-	_ = last
+	perfNotes(t, "tree", "refresh-row", "in-place row refresh over 2000 requests")
+	checkBudget(t, "tree refresh-row p50", res.P50, 5*time.Millisecond)
 }
 
-func TestRequestSavePerformance(t *testing.T) {
+func TestRequestSavePerf(t *testing.T) {
+	perfGate(t)
 	store, paths := collectionTestStore(t)
 	cid, _ := store.CreateCollection("Perf")
 	rid, _ := store.CreateRequest(cid, "", "Save")
@@ -47,23 +39,22 @@ func TestRequestSavePerformance(t *testing.T) {
 	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
 	root.openRequest(rid)
 	ed := root.tabs[0]
-	b := testing.Benchmark(func(b *testing.B) {
-		for i := 0; i < b.N; i++ {
-			ed.Name = fmt.Sprintf("Save %d", i)
-			ed.Dirty = true
-			if err := ed.saveNow(); err != nil {
-				b.Fatal(err)
-			}
+	i := 0
+
+	res := perfCaseUnit(t, "editor", "save-request", "op", 1, 20, func() {
+		i++
+		ed.Name = fmt.Sprintf("Save %d", i)
+		ed.Dirty = true
+		if err := ed.saveNow(); err != nil {
+			t.Fatal(err)
 		}
 	})
-	avg := b.T / time.Duration(b.N)
-	if avg > 20*time.Millisecond {
-		t.Fatalf("save too slow: %s/op", avg)
-	}
-	t.Logf("save request: %s/op over %d runs", avg, b.N)
+	perfNotes(t, "editor", "save-request", "SQLite write + in-place tree refresh")
+	checkBudget(t, "editor save-request p50", res.P50, 20*time.Millisecond)
 }
 
-func TestExistingTabSwitchPerformance(t *testing.T) {
+func TestTabSwitchPerf(t *testing.T) {
+	perfGate(t)
 	store, paths := collectionTestStore(t)
 	cid, _ := store.CreateCollection("Perf")
 	var ids []string
@@ -76,14 +67,12 @@ func TestExistingTabSwitchPerformance(t *testing.T) {
 	for _, id := range ids {
 		root.openRequest(id)
 	}
-	b := testing.Benchmark(func(b *testing.B) {
-		for i := 0; i < b.N; i++ {
-			root.openRequest(ids[i%len(ids)])
-		}
+	i := 0
+
+	res := perfCaseUnit(t, "tabs", "switch", "op", len(ids), 200, func() {
+		i = (i + 1) % len(ids)
+		root.openRequest(ids[i])
 	})
-	avg := b.T / time.Duration(b.N)
-	if avg > 5*time.Millisecond {
-		t.Fatalf("tab switch too slow: %s/op", avg)
-	}
-	t.Logf("existing tab switch: %s/op over %d tabs", avg, len(ids))
+	perfNotes(t, "tabs", "switch", "120 open tabs, switching to an existing one")
+	checkBudget(t, "tabs switch p50", res.P50, 5*time.Millisecond)
 }

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -134,7 +133,8 @@ func TestRootRequestLoop(t *testing.T) {
 	}
 }
 
-func TestRootAguiLargeStream(t *testing.T) {
+func TestRootAguiLargeFramePerf(t *testing.T) {
+	perfGate(t)
 	const chunk = "012345678901234567890123456789012345678901234567890123456789" // 60 bytes
 	const want = 600_000
 	big := strings.Repeat(chunk, want/len(chunk))
@@ -195,18 +195,10 @@ func TestRootAguiLargeStream(t *testing.T) {
 		t.Fatalf("text bytes = %d, want %d", got, want)
 	}
 
-	times := make([]time.Duration, 0, 12)
-	for range 12 {
-		start := time.Now()
-		tt.Frame()
-		times = append(times, time.Since(start))
-	}
-	sort.Slice(times, func(i, j int) bool { return times[i] < times[j] })
-	median := times[len(times)/2]
-	t.Logf("AGUI frame median (600KB): %s, max: %s", median, times[len(times)-1])
-	if median > 16*time.Millisecond {
-		t.Fatalf("AGUI frame median %s exceeds 16ms budget", median)
-	}
+	res := perfCase(t, "agui", "large-frame", want, 20, func() { tt.Frame() })
+	perfNotes(t, "agui", "large-frame", "600KB single TEXT_MESSAGE_CONTENT, AGUI view")
+	checkBudget(t, "agui large-frame p50", res.P50, 16*time.Millisecond)
+	checkBudget(t, "agui large-frame p90", res.P90, 32*time.Millisecond)
 }
 
 // The sidebar starts at the window top: its collection tabs share the top

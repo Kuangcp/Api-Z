@@ -16,12 +16,14 @@ api-z 是 [api-x](../Kotlin/api-x)（Kotlin + Compose Desktop）的替代品：G
 
 ```bash
 make build     # CGO_ENABLED=0 go build -trimpath -o api-z .
-make test      # CGO_ENABLED=0 go test -p 1 ./...
+make test      # 跳过 *Perf / *FrameBudget 的功能测试
 make vet       # go vet ./... + go tool mygo vet .
+make perf      # 无头性能基准（taskset 4 核、3 轮，报告写 <config>/perf/）
+make perf-ui   # 真实窗口帧渲染压测，报告写 <config>/perf-ui/
 gofmt -l .     # 必须为空
 ```
 
-**提交前必须全过。** 修改 UI 后再加跑 `go test ./ui`；修改 Session/SSE 后再加跑 `CGO_ENABLED=1 go test -race ./app ./httpclient`。
+**提交前必须全过。** 性能基准只在 `make perf` / `make perf-ui` 下运行；`API_Z_PERF=1` 启用无头基准，`API_Z_PERF_OUT` 指定报告路径，`make perf-diff A=旧.json B=新.json` 并排对比。 修改 UI 后再加跑 `go test ./ui`；修改 Session/SSE 后再加跑 `CGO_ENABLED=1 go test -race ./app ./httpclient`。
 
 ## 分层与 import 方向（硬约束）
 
@@ -171,8 +173,8 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
   ```
 - UI 测试不碰真实配置：`app.PathsAt(t.TempDir(), t.TempDir())`。
 - HTTP/SSE 测试用 `httptest`；AG-UI 断言消息、工具调用、中断、事件计数。
-- 性能回归：`TestRootAguiLargeStream`（600KB 单帧）与 `TestSessionManyEvents`（10k 事件）。
-- 树刷新/性能：`TestSaveEditorRefreshesTreeRow`、`TestReloadTreeReconcilesCleanEditor`、`TestRequestRefreshPerformance`、`TestRequestSavePerformance`、`TestExistingTabSwitchPerformance`、`TestOpenAPIRefreshUpdatesCleanEditorAndAddsEndpoint`。
+- 性能回归（`make perf`，带预算断言）：`TestRootAguiLargeFramePerf`（600KB AGUI 单帧 p50 ≤ 16ms）、`TestRootAguiStreamingFramesPerf`（流式 frame p90 ≤ 16ms）、`TestSessionManyEventsPerf`（10k 事件）、`TestRequestRefreshRowPerf` / `TestRequestSavePerf` / `TestTabSwitchPerf`。报告在 `<config>/perf/`，`make perf-ui` 写 `<config>/perf-ui/`。
+- 树刷新/性能：`TestSaveEditorRefreshesTreeRow`、`TestReloadTreeReconcilesCleanEditor`、`TestRequestRefreshRowPerf`、`TestRequestSavePerf`、`TestTabSwitchPerf`、`TestOpenAPIRefreshUpdatesCleanEditorAndAddsEndpoint`。
 - 树 CRUD：`TestStoreTreeCRUD`（级联/复制/排序）与 `TestTreeCreateRenameDelete`（真实 UI 流程）。
 - HAR：`TestParseHARCollection`、`TestHARImportUI`。
 - Postman：`TestPostmanImportExport`（字段/auth/禁用项/回导）与 `TestPostmanImportExportUI`（文件导入/导出）。
