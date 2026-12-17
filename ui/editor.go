@@ -398,7 +398,7 @@ func (ed *Editor) requestPane(c *ui.Context) {
 		if ed.ReqTab >= len(tabs) {
 			ed.ReqTab = 0
 		}
-		ui.Tabs(c, &ed.ReqTab, tabs...)
+		compactTabs(c, &ed.ReqTab, tabs...)
 		switch ed.ReqTab {
 		case 0:
 			if _, ok := app.MCPRequestInfo(ed.MetaJSON); ok {
@@ -519,7 +519,7 @@ func (ed *Editor) requestHeader(c *ui.Context) {
 
 func (ed *Editor) authPane(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
+	ui.Column(c).Fill().Padding(10).Gap(6).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "认证类型").Width(140).TextColor(t.TextMuted)
 			option := authTypeOption(ed.Auth.Type)

@@ -88,7 +88,7 @@ func (r *Root) nodeSettingsModal(c *ui.Context) {
 		if r.nodeSettingsSection >= len(labels) {
 			r.nodeSettingsSection = 0
 		}
-		ui.Tabs(c, &r.nodeSettingsSection, labels...)
+		compactTabs(c, &r.nodeSettingsSection, labels...)
 		ui.Column(c).Grow(1).Padding(4).Children(func() {
 			switch {
 			case r.nodeSettingsSection == 0:

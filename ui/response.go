@@ -248,7 +248,7 @@ func (ed *Editor) responseToolbar(c *ui.Context, sess *app.Session, snap app.Ses
 
 func (ed *Editor) responseTabs(c *ui.Context, sess *app.Session, snap app.SessionSnapshot) {
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Tabs(c, &ed.RespTab, "Body", "Headers", "Request", "断言")
+		compactTabs(c, &ed.RespTab, "Body", "Headers", "Request", "断言")
 		ui.Spacer(c)
 		if ed.RespTab == 0 {
 			if mcpRequestIsMCP(ed) {
@@ -397,7 +397,7 @@ func (ed *Editor) historyPane(c *ui.Context) {
 			}
 		})
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Tabs(c, &ed.RespTab, "Body", "Headers", "Request", "断言")
+			compactTabs(c, &ed.RespTab, "Body", "Headers", "Request", "断言")
 			ui.Spacer(c)
 			if ed.RespTab == 0 && ed.histStreamMode == 0 && iconButton(c, iconFormat, "JSON").Clicked() {
 				if ed.histJSONEd == nil {

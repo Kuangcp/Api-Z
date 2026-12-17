@@ -381,7 +381,7 @@ const (
 	tabHeight = 24
 	// paneHeaderHeight matches the sidebar search row with the request URL
 	// row: a controlHeight control centered on both sides of the split.
-	paneHeaderHeight = 44
+	paneHeaderHeight = 40
 	controlHeight    = 30
 	// sendButtonHeight keeps the accent send button a step below the
 	// controls sharing its row, as a compact primary action.
