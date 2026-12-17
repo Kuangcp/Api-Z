@@ -385,7 +385,7 @@ const (
 	controlHeight    = 30
 	// sendButtonHeight keeps the accent send button a step below the
 	// controls sharing its row, as a compact primary action.
-	sendButtonHeight = 26
+	sendButtonHeight = 24
 )
 
 func (r *Root) sidebar(c *ui.Context) {
