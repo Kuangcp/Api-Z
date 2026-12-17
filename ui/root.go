@@ -84,6 +84,7 @@ type Root struct {
 	err            string
 	toastMsg       string
 
+	appIcon    ui.ImageSource
 	dialog     dialogKind
 	dialogOpen bool
 	dlgKind    string
@@ -324,6 +325,13 @@ func (r *Root) Attach(win *mygo.Window) {
 		}
 		_ = app.SaveCookies(r.cookiePath, r.client.SnapshotCookies())
 	})
+}
+
+// SetAppIconPNG provides the icon drawn at the start of the collection bar.
+func (r *Root) SetAppIconPNG(png []byte) {
+	if src, err := ui.DecodeImage(png); err == nil {
+		r.appIcon = src
+	}
 }
 
 func (r *Root) View(c *ui.Context) {

@@ -116,7 +116,7 @@ func (r *Root) collectionTabs() (visible, hidden []app.Collection) {
 	if len(cols) == 0 {
 		return nil, nil
 	}
-	budget := r.sidebarWidth - 14
+	budget := r.sidebarWidth - 32
 	widths := make(map[string]float32, len(cols))
 	total := float32(0)
 	for _, col := range cols {
@@ -173,18 +173,27 @@ func (r *Root) collectionTabs() (visible, hidden []app.Collection) {
 	return visible, hidden
 }
 
+// collectionBarIcon draws the small app icon before the collection tabs.
+func (r *Root) collectionBarIcon(c *ui.Context) {
+	if r.appIcon != nil {
+		ui.Image(c, r.appIcon).Width(15).Height(15).MarginEnd(4)
+	}
+}
+
 func (r *Root) collectionTabBar(c *ui.Context) {
 	t := c.Theme()
 	visible, hidden := r.collectionTabs()
 	if len(visible) == 0 {
 		ui.Row(c).Height(tabStripHeight).AlignItems(ui.Center).DragWindow().
 			BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+			r.collectionBarIcon(c)
 			ui.Text(c, "还没有集合").FontSize(11.5).TextColor(t.TextMuted).Padding(0, 4)
 		})
 		return
 	}
 	ui.Row(c).Gap(collectionTabGap).Height(tabStripHeight).AlignItems(ui.Center).DragWindow().
 		BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+		r.collectionBarIcon(c)
 		for _, col := range visible {
 			col := col
 			active := col.ID == r.activeCollection
