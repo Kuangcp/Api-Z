@@ -383,6 +383,9 @@ const (
 	// row: a controlHeight control centered on both sides of the split.
 	paneHeaderHeight = 44
 	controlHeight    = 30
+	// sendButtonHeight keeps the accent send button a step below the
+	// controls sharing its row, as a compact primary action.
+	sendButtonHeight = 26
 )
 
 func (r *Root) sidebar(c *ui.Context) {

@@ -548,7 +548,7 @@ func (ed *Editor) wsComposer(c *ui.Context, snap app.WSSnapshot) {
 					}
 					ed.wsHistoryPicker(c, historyBtn)
 				})
-				if accentIconButton(c, iconSend, "发送").Height(controlHeight).
+				if accentIconButton(c, iconSend, "发送").Height(sendButtonHeight).
 					Disabled(snap.State != app.WSStateOpen).Clicked() {
 					ed.sendWSText()
 				}

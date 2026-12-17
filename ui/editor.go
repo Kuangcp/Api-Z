@@ -503,7 +503,7 @@ func (ed *Editor) requestHeader(c *ui.Context) {
 			ed.copyCurl(c)
 		}
 		if !running {
-			if accentIconButton(c, iconSend, "发送").Height(controlHeight).Clicked() {
+			if accentIconButton(c, iconSend, "发送").Height(sendButtonHeight).Clicked() {
 				ed.send()
 			}
 		} else {

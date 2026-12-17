@@ -89,7 +89,7 @@ func iconMenuButtonPlainSized(c *ui.Context, icon *ui.SVG, label string, size, p
 func accentIconButton(c *ui.Context, icon *ui.SVG, label string) ui.Element {
 	t := c.Theme()
 	b := ui.ButtonBase(c).Label(label).Tooltip(label).
-		Padding(0, t.Space(2.5)).Radius(t.Space(1.5)).Background(t.Accent)
+		Padding(0, t.Space(2)).Radius(t.Space(1.5)).Background(t.Accent)
 	// Reads theme colors: hover/pressed come from the resolved scheme,
 	// so light and dark both stay legible without hardcoded colors.
 	if b.Pressed() {

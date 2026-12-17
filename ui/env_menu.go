@@ -168,8 +168,6 @@ func (r *Root) envMenu(c *ui.Context) {
 			ui.Text(c, "|").FontSize(12).TextColor(t.TextMuted)
 		}
 		ui.Text(c, name).FontSize(12.5).SingleLine().MaxWidth(150).TextColor(nameColor)
-		ui.Box(c).Width(4)
-		ui.Text(c, "▾").FontSize(10).TextColor(t.TextMuted)
 	})
 	if anchor.Clicked() {
 		if !r.envMenuOpen {
