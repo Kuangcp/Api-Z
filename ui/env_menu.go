@@ -135,12 +135,12 @@ func envMenuColumnWidth(envs []app.Environment, tag string) float32 {
 			longest = w
 		}
 	}
-	w := longest + 16 + 20 + 6
-	if w < 120 {
-		w = 120
+	w := longest + 14 + 16 + 4
+	if w < 100 {
+		w = 100
 	}
-	if w > 240 {
-		w = 240
+	if w > 200 {
+		w = 200
 	}
 	return w
 }
@@ -199,8 +199,11 @@ func (r *Root) envMenu(c *ui.Context) {
 									r.envGroup = i
 								}
 								btn.Children(func() {
-									ui.Text(c, group.Tag).FontSize(12).Bold().SingleLine().Grow(1)
-									ui.Text(c, "›").FontSize(11).TextColor(t.TextMuted)
+									// Tags hug the gutter between the two columns so
+									// the eye pairs each group with its environments.
+									ui.Spacer(c)
+									ui.Text(c, group.Tag).FontSize(12).Bold().SingleLine().
+										MaxWidth(envMenuTagsWidth - 24)
 								})
 								if btn.Clicked() && len(group.Envs) > 0 {
 									r.activateEnvID(group.Envs[0].ID)
@@ -247,15 +250,15 @@ func (r *Root) envMenu(c *ui.Context) {
 											label = "(未命名)"
 										}
 										btn := ui.ButtonBase(c).Label(label).Justify(ui.Start).
-											Padding(7, 10).Radius(5).FillWidth()
+											Padding(7, 3).Radius(5).FillWidth()
 										if btn.Hovered() {
 											btn.Background(t.SurfaceHover)
 										}
 										btn.Children(func() {
 											if active {
-												ui.Text(c, "✓").FontSize(12).TextColor(t.Accent).Width(16)
+												ui.Text(c, "✓").FontSize(12).TextColor(t.Accent).Width(12)
 											} else {
-												ui.Box(c).Width(16)
+												ui.Box(c).Width(12)
 											}
 											ui.Text(c, label).FontSize(13.5).SingleLine().
 												TextColor(envTextColor(c, env))
