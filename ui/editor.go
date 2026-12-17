@@ -507,7 +507,7 @@ func (ed *Editor) requestHeader(c *ui.Context) {
 				ed.send()
 			}
 		} else {
-			if ui.Button(c, "取消").Height(controlHeight).Clicked() {
+			if iconButtonPlainTint(c, iconStop, "取消请求", t.Danger).Height(sendButtonHeight).Clicked() {
 				sess.Cancel()
 			}
 		}

@@ -14,6 +14,7 @@ var (
 	iconSend          = lucideIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></svg>`)
 	iconSave          = lucideIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></svg>`)
 	iconChevronDown   = lucideIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`)
+	iconStop          = lucideIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="5" y="5" rx="2"/></svg>`)
 	iconSearch        = lucideIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`)
 	iconChevronRight  = lucideIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>`)
 	iconFolder        = lucideIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>`)
@@ -55,9 +56,19 @@ func iconButtonPlain(c *ui.Context, icon *ui.SVG, label string) ui.Element {
 // iconButtonPlainSized is iconButtonPlain with an explicit icon size and
 // padding (in theme space units), for toolbars that need a bigger hit area.
 func iconButtonPlainSized(c *ui.Context, icon *ui.SVG, label string, size, pad float32) ui.Element {
+	return iconButtonPlainTintSized(c, icon, label, size, pad, c.Theme().Text)
+}
+
+// iconButtonPlainTint is a borderless icon button whose glyph carries a
+// semantic color, as a destructive action's.
+func iconButtonPlainTint(c *ui.Context, icon *ui.SVG, label string, color ui.Color) ui.Element {
+	return iconButtonPlainTintSized(c, icon, label, 15, 0.5, color)
+}
+
+func iconButtonPlainTintSized(c *ui.Context, icon *ui.SVG, label string, size, pad float32, color ui.Color) ui.Element {
 	t := c.Theme()
 	b := ui.ButtonBase(c).Label(label).Tooltip(label).Padding(t.Space(pad)).Radius(t.Space(1))
-	b.Children(func() { ui.Icon(c, icon).FontSize(size) })
+	b.Children(func() { ui.Icon(c, icon).FontSize(size).TextColor(color) })
 	if b.Hovered() {
 		b.Background(t.SurfaceHover)
 	}
