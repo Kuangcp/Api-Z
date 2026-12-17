@@ -177,13 +177,13 @@ func (r *Root) collectionTabBar(c *ui.Context) {
 	t := c.Theme()
 	visible, hidden := r.collectionTabs()
 	if len(visible) == 0 {
-		ui.Row(c).Height(tabStripHeight).AlignItems(ui.Center).
+		ui.Row(c).Height(tabStripHeight).AlignItems(ui.Center).DragWindow().
 			BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
 			ui.Text(c, "还没有集合").FontSize(11.5).TextColor(t.TextMuted).Padding(0, 4)
 		})
 		return
 	}
-	ui.Row(c).Gap(collectionTabGap).Height(tabStripHeight).AlignItems(ui.Center).
+	ui.Row(c).Gap(collectionTabGap).Height(tabStripHeight).AlignItems(ui.Center).DragWindow().
 		BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
 		for _, col := range visible {
 			col := col

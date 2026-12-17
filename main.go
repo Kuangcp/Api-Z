@@ -117,7 +117,6 @@ func main() {
 	mygo.Use(updaterNative.New(updater.Options{Icon: appIconPNG}))
 
 	root := ui.NewRoot(paths, store, tree, env)
-	root.SetAppIconPNG(appIconPNG)
 	uiPanic := false
 	mygo.App.WhenReady(func() {
 		defer app.RecoverPanic("startup")

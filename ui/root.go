@@ -140,7 +140,6 @@ type Root struct {
 	nodeSettingsMCPProtocol string
 	nodeSettingsDesc        string
 	nodeSettingsShown       map[string]bool
-	appIcon                 ui.ImageSource
 
 	themePrefs   app.ThemePrefs
 	themePath    string
@@ -327,13 +326,6 @@ func (r *Root) Attach(win *mygo.Window) {
 	})
 }
 
-// SetAppIconPNG provides the icon drawn in the custom title bar.
-func (r *Root) SetAppIconPNG(png []byte) {
-	if src, err := ui.DecodeImage(png); err == nil {
-		r.appIcon = src
-	}
-}
-
 func (r *Root) View(c *ui.Context) {
 	r.applyTheme(c)
 	r.syncSessionNotify()
@@ -345,11 +337,13 @@ func (r *Root) View(c *ui.Context) {
 	r.handleShortcuts(c)
 	t := c.Theme()
 	ui.Column(c).Fill().Children(func() {
-		r.titleBar(c)
 		ui.Split(c, &r.sidebarWidth, func() {
 			r.sidebar(c)
 		}, func() {
-			r.main(c)
+			ui.Column(c).Fill().Children(func() {
+				r.titleBar(c)
+				r.main(c)
+			})
 		}).Grow(1)
 		ui.Row(c).Padding(4, 12).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
 			ui.Text(c, r.status).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
@@ -378,10 +372,11 @@ func (r *Root) View(c *ui.Context) {
 }
 
 const (
-	titleBarHeight = 26
 	// tabStripHeight is shared by the collection tabs and the request tabs so
-	// both strips line up across the split.
-	tabStripHeight = 32
+	// both strips line up across the split; the title bar matches it too, so
+	// the sidebar starts at the window top.
+	tabStripHeight = 30
+	titleBarHeight = tabStripHeight
 	// tabHeight keeps a tab as tall when its label turns bold (dirty/active).
 	tabHeight = 24
 	// paneHeaderHeight matches the sidebar search row with the request URL
@@ -390,52 +385,15 @@ const (
 	controlHeight    = 30
 )
 
-// titleBar is the frameless window's own title bar: drag anywhere on the
-// strip, double-click to maximize, window controls on the right.
-func (r *Root) titleBar(c *ui.Context) {
-	t := c.Theme()
-	ui.Row(c).Height(titleBarHeight).FillWidth().Padding(0, 12).Gap(8).
-		AlignItems(ui.Center).DragWindow().Background(t.Surface).Children(func() {
-		if r.appIcon != nil {
-			ui.Image(c, r.appIcon).Width(16).Height(16)
-		}
-		ui.Text(c, "Api-Z").FontSize(12).Bold()
-		ui.Spacer(c)
-		if iconButtonPlain(c, iconTerminal, "从剪贴板导入 cURL").Clicked() {
-			r.importCurlFromClipboard(c)
-		}
-		r.envMenu(c)
-		if iconButtonPlain(c, iconSettings, "设置").Clicked() {
-			r.settingsOpen = true
-		}
-		ui.Box(c).Width(6)
-		if r.win != nil {
-			if iconButtonPlain(c, iconMinus, "最小化").Clicked() {
-				r.win.Minimize()
-			}
-			if r.win.IsMaximized() {
-				if iconButtonPlain(c, iconRestore, "还原").Clicked() {
-					r.win.ToggleMaximize()
-				}
-			} else if iconButtonPlain(c, iconMaximize, "最大化").Clicked() {
-				r.win.ToggleMaximize()
-			}
-			if iconButtonPlain(c, iconX, "关闭窗口").Clicked() {
-				r.win.Close()
-			}
-		}
-	})
-}
-
 func (r *Root) sidebar(c *ui.Context) {
 	t := c.Theme()
 	r.treeFocusID = ""
 	ui.Column(c).Fill().Padding(0, 6, 6, 6).Children(func() {
 		r.collectionTabBar(c)
-		ui.Row(c).Gap(6).Height(paneHeaderHeight).AlignItems(ui.Center).Children(func() {
-			ui.TextInput(c, &r.search).Placeholder("搜索当前集合 / URL").Grow(1).Height(controlHeight)
+		ui.Row(c).Gap(6).Height(tabStripHeight).AlignItems(ui.Center).Children(func() {
+			ui.TextInput(c, &r.search).Placeholder("搜索当前集合 / URL").Grow(1).Height(tabHeight)
 			iconButtonPlain(c, iconX, "清空搜索").Disabled(r.search == "").OnClick(func() { r.search = "" }).
-				Height(controlHeight)
+				Height(tabHeight)
 		})
 		ui.Row(c).Gap(2).Height(30).AlignItems(ui.Center).Children(func() {
 			if iconButtonPlainSized(c, iconFolderPlus, "新建集合", 17, 1).Clicked() {
@@ -1110,7 +1068,7 @@ func (r *Root) main(c *ui.Context) {
 	emptyNotice := func() {
 		ui.Text(c, "从左侧选择一个请求开始调试").FontSize(14).TextColor(t.TextMuted).Margin(ui.Auto)
 	}
-	ui.Column(c).Fill().Children(func() {
+	ui.Column(c).Grow(1).FillWidth().Children(func() {
 		if len(r.tabs) == 0 {
 			emptyNotice()
 			return

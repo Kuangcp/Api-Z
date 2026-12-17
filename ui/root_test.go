@@ -85,7 +85,7 @@ func TestRootRequestLoop(t *testing.T) {
 	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
 	tt := ui.NewTester(root.View, 1200, 800)
 	tt.Frame()
-	if !tt.HasText("Api-Z") || !tt.HasText("Demo") || !tt.HasText("GET Echo") {
+	if !tt.HasText("搜索请求") || !tt.HasText("Demo") || !tt.HasText("GET Echo") {
 		t.Fatalf("initial texts = %v", tt.Texts())
 	}
 	if err := tt.Click("GET Echo"); err != nil {
@@ -209,8 +209,9 @@ func TestRootAguiLargeStream(t *testing.T) {
 	}
 }
 
-// The sidebar and the request pane are separate split children; their tab
-// strips and their first control rows must still line up across the split.
+// The sidebar starts at the window top: its collection tabs share the top
+// row with the main column's title bar, and the request tabs sit one title
+// bar below. The first control rows must still line up across the split.
 func TestSidebarRowsAlignWithRequestPane(t *testing.T) {
 	store, paths := collectionTestStore(t)
 	cid, _ := store.CreateCollection("默认集合")
@@ -233,20 +234,21 @@ func TestSidebarRowsAlignWithRequestPane(t *testing.T) {
 	if !ok {
 		t.Fatal("request tab not found")
 	}
-	if !near(leftTab.Bounds.Y, rightTab.Bounds.Y) || !near(leftTab.Bounds.H, rightTab.Bounds.H) {
-		t.Fatalf("tab strips not aligned: collection=%+v request=%+v", leftTab.Bounds, rightTab.Bounds)
+	if !near(leftTab.Bounds.H, rightTab.Bounds.H) {
+		t.Fatalf("tab heights differ: collection=%+v request=%+v", leftTab.Bounds, rightTab.Bounds)
+	}
+	if !near(rightTab.Bounds.Y, leftTab.Bounds.Y+titleBarHeight) {
+		t.Fatalf("request tabs not below the title row: collection=%+v request=%+v",
+			leftTab.Bounds, rightTab.Bounds)
 	}
 
 	search, ok := tt.AccessByRole(ui.RoleTextField, "")
 	if !ok {
 		t.Fatal("search input not found")
 	}
-	send, ok := tt.AccessByRole(ui.RoleButton, "发送")
-	if !ok {
-		t.Fatal("send button not found")
-	}
-	if !near(search.Bounds.Y, send.Bounds.Y) || !near(search.Bounds.H, send.Bounds.H) {
-		t.Fatalf("control rows not aligned: search=%+v send=%+v", search.Bounds, send.Bounds)
+	if !near(search.Bounds.Y, rightTab.Bounds.Y) || !near(search.Bounds.H, rightTab.Bounds.H) {
+		t.Fatalf("sidebar search not on the request tab row: search=%+v tab=%+v",
+			search.Bounds, rightTab.Bounds)
 	}
 }
 
