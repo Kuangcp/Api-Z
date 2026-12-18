@@ -255,8 +255,12 @@ func (r *Root) envMenu(c *ui.Context) {
 											btn.Background(t.SurfaceHover)
 										}
 										btn.Children(func() {
+											// The active environment gets a dot of the
+											// accent color: it marks the pick without
+											// taking the eye from the names.
 											if active {
-												ui.Text(c, "✓").FontSize(12).TextColor(t.Accent).Width(12)
+												ui.Box(c).Width(6).Height(6).Radius(3).
+													Background(t.Accent).Margin(0, 3)
 											} else {
 												ui.Box(c).Width(12)
 											}
