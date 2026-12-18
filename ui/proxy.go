@@ -24,7 +24,6 @@ func (r *Root) applyProxyFields() {
 }
 
 func (r *Root) proxySettings(c *ui.Context, t *ui.Theme) {
-	ui.Text(c, "网络代理").FontSize(13).Bold()
 	ui.Text(c, "默认跟随 HTTP_PROXY / HTTPS_PROXY / NO_PROXY；修改后对下一次发送生效。").
 		FontSize(11).TextColor(t.TextMuted)
 	ui.Segmented(c, &r.proxyMode, "跟随系统", "直连", "手动").Label("代理模式")

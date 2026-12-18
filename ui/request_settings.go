@@ -24,44 +24,44 @@ func (r *Root) requestTimeoutsMS() (int, int) {
 }
 
 func (r *Root) requestSettings(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).Children(func() {
-		ui.Text(c, "请求超时").FontSize(13).Bold()
-		ui.Text(c, "调试 AI SSE 时可把总超时调大；流式响应持续期间也受总超时限制。").
-			FontSize(11).TextColor(t.TextMuted)
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "首字节读超时（秒）").Width(160).TextColor(t.TextMuted)
-			ui.TextInput(c, &r.readTimeoutInput).Placeholder("120").Width(130)
-			ui.Text(c, "等待响应头/首字节的最长时间；默认 120s").
+	ui.Column(c).Gap(10).Children(func() {
+		settingsSection(c, t, "请求超时", func() {
+			ui.Text(c, "调试 AI SSE 时可把总超时调大；流式响应持续期间也受总超时限制。").
+				FontSize(11).TextColor(t.TextMuted)
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "首字节读超时（秒）").Width(160).TextColor(t.TextMuted)
+				ui.TextInput(c, &r.readTimeoutInput).Placeholder("120").Width(130)
+				ui.Text(c, "等待响应头/首字节的最长时间；默认 120s").
+					FontSize(10.5).TextColor(t.TextMuted)
+			})
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "完整请求超时（秒）").Width(160).TextColor(t.TextMuted)
+				ui.TextInput(c, &r.totalTimeoutInput).Placeholder("120").Width(130)
+				ui.Text(c, "包含连接、等待和读取完整响应；默认 120s").
+					FontSize(10.5).TextColor(t.TextMuted)
+			})
+			ui.Text(c, "范围 1–86400 秒；修改后对下一次发送生效。").
 				FontSize(10.5).TextColor(t.TextMuted)
-		})
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "完整请求超时（秒）").Width(160).TextColor(t.TextMuted)
-			ui.TextInput(c, &r.totalTimeoutInput).Placeholder("120").Width(130)
-			ui.Text(c, "包含连接、等待和读取完整响应；默认 120s").
-				FontSize(10.5).TextColor(t.TextMuted)
-		})
-		ui.Text(c, "范围 1–86400 秒；修改后对下一次发送生效。").
-			FontSize(10.5).TextColor(t.TextMuted)
-		ui.Row(c).Gap(8).Children(func() {
-			if ui.PrimaryButton(c, "保存请求设置").Clicked() {
-				r.saveRequestSettings()
-			}
-			if ui.Button(c, "恢复默认").Clicked() {
-				r.readTimeoutInput = fmtTimeoutSeconds(app.DefaultReadTimeoutMS)
-				r.totalTimeoutInput = fmtTimeoutSeconds(app.DefaultTotalTimeoutMS)
-				r.requestPrefs = app.DefaultRequestPrefs()
-				if err := app.SaveRequestPrefs(r.requestPrefsPath, r.requestPrefs); err != nil {
-					r.settingsErr = "保存请求设置失败: " + err.Error()
-					return
+			ui.Row(c).Gap(8).Children(func() {
+				if ui.PrimaryButton(c, "保存请求设置").Clicked() {
+					r.saveRequestSettings()
 				}
-				r.settingsErr = ""
-				r.status = "请求超时已恢复默认"
-			}
+				if ui.Button(c, "恢复默认").Clicked() {
+					r.readTimeoutInput = fmtTimeoutSeconds(app.DefaultReadTimeoutMS)
+					r.totalTimeoutInput = fmtTimeoutSeconds(app.DefaultTotalTimeoutMS)
+					r.requestPrefs = app.DefaultRequestPrefs()
+					if err := app.SaveRequestPrefs(r.requestPrefsPath, r.requestPrefs); err != nil {
+						r.settingsErr = "保存请求设置失败: " + err.Error()
+						return
+					}
+					r.settingsErr = ""
+					r.status = "请求超时已恢复默认"
+				}
+			})
 		})
-		ui.Box(c).Height(1).Margin(8, 0).Background(t.Border)
-		r.proxySettings(c, t)
-		ui.Box(c).Height(1).Margin(8, 0).Background(t.Border)
-		r.cookieSettings(c, t)
+
+		settingsSection(c, t, "网络代理", func() { r.proxySettings(c, t) })
+		settingsSection(c, t, "Cookie 管理", func() { r.cookieSettings(c, t) })
 		if r.settingsErr != "" {
 			ui.Text(c, r.settingsErr).FontSize(11.5).TextColor(t.Danger)
 		}
