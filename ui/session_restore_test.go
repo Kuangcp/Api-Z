@@ -114,48 +114,6 @@ func TestThemeSchemeAndRadius(t *testing.T) {
 	}
 }
 
-func TestWindowContentRadius(t *testing.T) {
-	def := WindowContentRadius(app.ThemePrefs{}, false, false)
-	if WindowRoundsInView() {
-		if def != 6 {
-			t.Fatalf("default content radius = %v, want 6", def)
-		}
-		if got := WindowContentRadius(app.ThemePrefs{Radius: 8}, false, false); got != 8 {
-			t.Fatalf("radius 8 content radius = %v", got)
-		}
-	} else if def != 0 {
-		t.Fatalf("content radius = %v, want the platform's own rounding", def)
-	}
-	if got := WindowContentRadius(app.ThemePrefs{}, true, false); got != 0 {
-		t.Fatalf("maximized content radius = %v", got)
-	}
-	if got := WindowContentRadius(app.ThemePrefs{}, false, true); got != 0 {
-		t.Fatalf("full screen content radius = %v", got)
-	}
-}
-
-// The view itself rounds a Linux window's corners: the pixels outside the
-// clip stay transparent for the desktop to show.
-func TestWindowCornersRoundedInView(t *testing.T) {
-	store, paths := collectionTestStore(t)
-	root := NewRoot(paths, store, app.Tree{}, app.EnvState{Version: 1})
-	tt := ui.NewTester(root.View, 1200, 800)
-	tt.Frame()
-	img := tt.Image()
-	if !WindowRoundsInView() {
-		if a := img.RGBAAt(0, 0).A; a != 255 {
-			t.Fatalf("corner alpha = %d, want the platform-rounded window opaque", a)
-		}
-		return
-	}
-	if a := img.RGBAAt(0, 0).A; a != 0 {
-		t.Fatalf("corner alpha = %d, want it clipped", a)
-	}
-	if a := img.RGBAAt(600, 400).A; a != 255 {
-		t.Fatalf("center alpha = %d, want the content opaque", a)
-	}
-}
-
 func TestRestoreExpandsTreePathAndScrolls(t *testing.T) {
 	store, paths := collectionTestStore(t)
 	cid, _ := store.CreateCollection("Demo")

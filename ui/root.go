@@ -348,17 +348,6 @@ func (r *Root) View(c *ui.Context) {
 	r.handleRecording(c)
 	r.handleShortcuts(c)
 	t := c.Theme()
-	// The view rounds a frameless Linux window's corners itself, since the
-	// platform leaves them square; maximized and full screen windows keep
-	// square corners. The window is created Transparent (main.go), so what
-	// the clip hides shows the desktop.
-	if WindowRoundsInView() {
-		maximized := r.win != nil && r.win.IsMaximized()
-		fullScreen := r.win != nil && r.win.IsFullScreen()
-		if radius := WindowContentRadius(r.themePrefs, maximized, fullScreen); radius > 0 {
-			c.Root().ClipInset(0, 0, 0, 0, radius)
-		}
-	}
 	ui.Column(c).Fill().Children(func() {
 		ui.Split(c, &r.sidebarWidth, func() {
 			r.sidebar(c)

@@ -173,23 +173,11 @@ func WindowCornerRadius(p app.ThemePrefs) int {
 	return int(themeRadius(p))
 }
 
-// WindowRoundsInView reports whether the platform leaves a frameless
-// window's corners square, so that the view clips its root to
-// WindowContentRadius and the window is created Transparent for the
-// corners to show the desktop. macOS rounds the window natively, and
-// Windows 11 rounds it with its own windows.
+// WindowRoundsInView reports whether the platform needs a transparent
+// frameless window for mygo's native UI to round its content corners.
+// macOS rounds the window natively, and Windows 11 rounds its own windows,
+// so only Linux needs the transparent backing.
 func WindowRoundsInView() bool { return runtime.GOOS == "linux" }
-
-// WindowContentRadius returns the radius, in DIPs, the view clips the
-// window's content to: none where the platform rounds the window itself,
-// where the window is maximized or full screen (the desktop fills its
-// corners), or with no radius.
-func WindowContentRadius(p app.ThemePrefs, maximized, fullScreen bool) float32 {
-	if !WindowRoundsInView() || maximized || fullScreen {
-		return 0
-	}
-	return float32(WindowCornerRadius(p))
-}
 
 func themeRadius(p app.ThemePrefs) float32 {
 	r := p.Radius
