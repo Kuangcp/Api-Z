@@ -259,8 +259,8 @@ func (r *Root) envMenu(c *ui.Context) {
 											// accent color: it marks the pick without
 											// taking the eye from the names.
 											if active {
-												ui.Box(c).Width(6).Height(6).Radius(3).
-													Background(t.Accent).Margin(0, 3)
+												ui.Box(c).Width(8).Height(8).Radius(4).
+													Background(t.Accent).MarginStart(1).MarginEnd(3)
 											} else {
 												ui.Box(c).Width(12)
 											}
