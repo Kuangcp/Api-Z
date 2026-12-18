@@ -55,6 +55,9 @@ func (r *Root) settingsModal(c *ui.Context) {
 						}
 					}
 				}
+				ui.Spacer(c)
+				ui.Text(c, app.VersionLabel()).FontSize(11).TextColor(t.TextMuted).
+					Selectable().Padding(4, 4)
 			})
 			ui.Column(c).Grow(1).Children(func() {
 				ui.Scroll(c).Grow(1).Children(func() {
@@ -84,15 +87,6 @@ func (r *Root) settingsModal(c *ui.Context) {
 		if r.settingsErr != "" {
 			ui.Text(c, r.settingsErr).FontSize(12).TextColor(t.Danger)
 		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, app.VersionLabel()).FontSize(11).TextColor(t.TextMuted).Selectable()
-			ui.Spacer(c)
-			if r.settingsTab == 1 {
-				if ui.Button(c, "恢复默认字体与缩放").Clicked() {
-					r.resetFontPrefs()
-				}
-			}
-		})
 		// The close sits at the modal's top-right corner, clear of the
 		// content's padding, as the window's red light does.
 		trafficLightButton(c, windowDotClose, windowInkClose, windowGlyphClose, "关闭设置", func() {
@@ -326,6 +320,11 @@ func settingsSection(c *ui.Context, t *ui.Theme, title string, body func()) {
 
 func (r *Root) fontSettings(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).Gap(10).Children(func() {
+		ui.Row(c).Gap(8).Children(func() {
+			if ui.Button(c, "恢复默认字体与缩放").Clicked() {
+				r.resetFontPrefs()
+			}
+		})
 		settingsSection(c, t, "界面", func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "界面字体").Width(84).TextColor(t.TextMuted)
