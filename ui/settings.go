@@ -56,8 +56,7 @@ func (r *Root) settingsModal(c *ui.Context) {
 				}
 			})
 			ui.Column(c).Grow(1).Height(660).Children(func() {
-				ui.Text(c, settingsSections[r.settingsTab]).FontSize(15).Bold()
-				ui.Scroll(c).Height(620).Children(func() {
+				ui.Scroll(c).Height(660).Children(func() {
 					switch r.settingsTab {
 					case 0:
 						r.themeSettings(c, t)
