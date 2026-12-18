@@ -107,7 +107,7 @@ func (ed *Editor) ensureHistEventEditor() {
 	}
 	b := editor.NewBuffer(buf.String())
 	b.SetLanguage(editor.LanguageFor("response.json"))
-	ed.histEventEd = &editor.State{Buffer: b, ReadOnly: true, Font: ed.root.bodyEditorFont()}
+	ed.histEventEd = &editor.State{Buffer: b, ReadOnly: true, Font: ed.root.bodyEditorFont(), GutterDigits: gutterDigits}
 }
 
 func (ed *Editor) histEventPanel(c *ui.Context) {

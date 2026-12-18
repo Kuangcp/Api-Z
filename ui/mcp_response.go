@@ -286,7 +286,7 @@ func mcpMessageEditor(msg mcpMessage, font ui.Font) *editor.State {
 	}
 	b := editor.NewBuffer(string(raw))
 	b.SetLanguage(editor.LanguageFor("response.json"))
-	return &editor.State{Buffer: b, ReadOnly: true, Font: font}
+	return &editor.State{Buffer: b, ReadOnly: true, Font: font, GutterDigits: gutterDigits}
 }
 
 func mcpKindLabel(kind string) string {

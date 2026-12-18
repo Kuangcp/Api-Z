@@ -572,7 +572,7 @@ func mcpLogEditor(entry app.MCPLogEntry, font ui.Font) *editor.State {
 	}
 	b := editor.NewBuffer(raw)
 	b.SetLanguage(editor.LanguageFor("response.json"))
-	return &editor.State{Buffer: b, ReadOnly: true, Font: font}
+	return &editor.State{Buffer: b, ReadOnly: true, Font: font, GutterDigits: gutterDigits}
 }
 
 func formatMCPLogs(logs []app.MCPLogEntry) string {

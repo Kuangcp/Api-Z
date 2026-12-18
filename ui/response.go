@@ -405,7 +405,7 @@ func (ed *Editor) historyPane(c *ui.Context) {
 					}
 					b := editor.NewBuffer(raw)
 					b.SetLanguage(editor.LanguageFor("response.json"))
-					ed.histJSONEd = &editor.State{Buffer: b, ReadOnly: true}
+					ed.histJSONEd = &editor.State{Buffer: b, ReadOnly: true, GutterDigits: gutterDigits}
 				}
 				ed.histJSON = !ed.histJSON
 			}
@@ -521,7 +521,7 @@ func (ed *Editor) openJSON(sess *app.Session, snap app.SessionSnapshot) {
 	}
 	b := editor.NewBuffer(raw)
 	b.SetLanguage(editor.LanguageFor("response.json"))
-	ed.jsonEd = &editor.State{Buffer: b, ReadOnly: true, Font: ed.root.bodyEditorFont()}
+	ed.jsonEd = &editor.State{Buffer: b, ReadOnly: true, Font: ed.root.bodyEditorFont(), GutterDigits: gutterDigits}
 	ed.jsonSource = snap.SpoolPath
 	ed.jsonTreeSource = ""
 	ed.jsonTreeRoot = nil
@@ -747,7 +747,7 @@ func (ed *Editor) ensureEventEditor(sess *app.Session, idx int) {
 	}
 	b := editor.NewBuffer(buf.String())
 	b.SetLanguage(editor.LanguageFor("response.json"))
-	ed.eventEd = &editor.State{Buffer: b, ReadOnly: true, Font: ed.root.bodyEditorFont()}
+	ed.eventEd = &editor.State{Buffer: b, ReadOnly: true, Font: ed.root.bodyEditorFont(), GutterDigits: gutterDigits}
 }
 
 func (ed *Editor) sseEventPanel(c *ui.Context, sess *app.Session, snap app.SessionSnapshot) {

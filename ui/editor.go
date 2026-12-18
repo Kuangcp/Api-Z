@@ -15,6 +15,10 @@ import (
 	"api-z/httpclient"
 )
 
+// gutterDigits is the least digits body editors reserve for line numbers:
+// the text is the focus, so the gutter stays narrow.
+const gutterDigits = 2
+
 type Editor struct {
 	root *Root
 
@@ -247,7 +251,7 @@ func NewEditor(root *Root, req app.Request) *Editor {
 func (ed *Editor) resetBodyEditor() {
 	buf := editor.NewBuffer(ed.Body)
 	buf.SetLanguage(editor.LanguageFor("body.json"))
-	ed.bodyEd = &editor.State{Buffer: buf}
+	ed.bodyEd = &editor.State{Buffer: buf, GutterDigits: gutterDigits}
 	ed.bodyEd.OnCompletion = ed.completeBody
 	ed.bodyVer = buf.Version()
 }

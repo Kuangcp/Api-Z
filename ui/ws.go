@@ -143,7 +143,7 @@ func (ed *Editor) setWSPayload(payload string, binary bool) {
 	}
 	b := editor.NewBuffer(buf.String())
 	b.SetLanguage(editor.LanguageFor("response.json"))
-	ed.wsPayloadEd = &editor.State{Buffer: b, ReadOnly: true, Font: ed.root.bodyEditorFont()}
+	ed.wsPayloadEd = &editor.State{Buffer: b, ReadOnly: true, Font: ed.root.bodyEditorFont(), GutterDigits: gutterDigits}
 }
 
 func (ed *Editor) wsResponsePane(c *ui.Context) {
