@@ -21,7 +21,7 @@ func (r *Root) settingsModal(c *ui.Context) {
 		r.settingsTab = 0
 	}
 	ui.Modal(c, &r.settingsOpen, func() {
-		ui.Row(c).Gap(18).Grow(1).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).Gap(12).Grow(1).AlignItems(ui.Stretch).Children(func() {
 			ui.Column(c).Width(176).Padding(10).Gap(3).Radius(10).
 				Background(t.Surface).Children(func() {
 				ui.Text(c, "设置").FontSize(15).Bold().Padding(4, 4)
@@ -60,27 +60,31 @@ func (r *Root) settingsModal(c *ui.Context) {
 					Selectable().Padding(4, 4)
 			})
 			ui.Column(c).Grow(1).Children(func() {
-				ui.Scroll(c).Grow(1).Children(func() {
-					switch r.settingsTab {
-					case 0:
-						r.themeSettings(c, t)
-					case 1:
-						r.fontSettings(c, t)
-					case 2:
-						r.requestSettings(c, t)
-					case 3:
-						r.snippetSettings(c, t)
-					case 4:
-						r.syncSettings(c, t)
-					case 5:
-						r.keymapSettings(c, t)
-					case 6:
-						r.mcpServerSettings(c, t)
-					case 7:
-						r.pricingSettings(c, t)
-					case 8:
-						r.aboutSettings(c, t)
-					}
+				// The right gutter keeps cards clear of the scrollbar, and
+				// the inset bar keeps it clear of the close dot.
+				ui.Scroll(c).Grow(1).ScrollbarInsets(0, 20, 0, 0).Children(func() {
+					ui.Column(c).FillWidth().Padding(0, 30, 0, 0).Children(func() {
+						switch r.settingsTab {
+						case 0:
+							r.themeSettings(c, t)
+						case 1:
+							r.fontSettings(c, t)
+						case 2:
+							r.requestSettings(c, t)
+						case 3:
+							r.snippetSettings(c, t)
+						case 4:
+							r.syncSettings(c, t)
+						case 5:
+							r.keymapSettings(c, t)
+						case 6:
+							r.mcpServerSettings(c, t)
+						case 7:
+							r.pricingSettings(c, t)
+						case 8:
+							r.aboutSettings(c, t)
+						}
+					})
 				})
 			})
 		})
@@ -93,7 +97,7 @@ func (r *Root) settingsModal(c *ui.Context) {
 			r.recording = ""
 			r.settingsOpen = false
 		}).Absolute().Top(2).Right(4)
-	}).Width(900).Height(760).Padding(12)
+	}).Width(940).Height(760).Padding(12)
 }
 
 func (r *Root) themeSettings(c *ui.Context, t *ui.Theme) {
