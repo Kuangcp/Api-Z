@@ -1,8 +1,10 @@
 package ui
 
 import (
+	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/egoist/mygo/plugins/updater"
 	"github.com/egoist/mygo/ui"
@@ -62,8 +64,8 @@ func (r *Root) settingsModal(c *ui.Context) {
 			ui.Column(c).Grow(1).Children(func() {
 				// The right gutter keeps cards clear of the scrollbar, and
 				// the inset bar keeps it clear of the close dot.
-				ui.Scroll(c).Grow(1).ScrollbarInsets(0, 10, 0, 0).Children(func() {
-					ui.Column(c).FillWidth().Padding(0, 20, 0, 0).Children(func() {
+				ui.Scroll(c).Grow(1).ScrollbarInsets(0, 9, 0, 0).Children(func() {
+					ui.Column(c).FillWidth().Padding(0, 16, 0, 0).Children(func() {
 						switch r.settingsTab {
 						case 0:
 							r.themeSettings(c, t)
@@ -324,6 +326,17 @@ func settingsSection(c *ui.Context, t *ui.Theme, title string, body func()) {
 
 func (r *Root) fontSettings(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).Gap(10).Children(func() {
+		settingsSection(c, t, "预览", func() {
+			ui.Row(c).Gap(8).Padding(12).Radius(8).Background(t.Background).Children(func() {
+				ui.PrimaryButton(c, "主按钮")
+				ui.Button(c, "次按钮")
+				tree := ui.Text(c, "GET  /users/{{id}}").FontSize(r.treeTextSize(12.5))
+				if f := r.treeFontFamily(); f != "" {
+					tree.Font(f)
+				}
+				ui.Text(c, "正文示例").TextColor(t.Text)
+			})
+		})
 		ui.Row(c).Gap(8).Children(func() {
 			if ui.Button(c, "恢复默认字体与缩放").Clicked() {
 				r.resetFontPrefs()
@@ -332,14 +345,12 @@ func (r *Root) fontSettings(c *ui.Context, t *ui.Theme) {
 		settingsSection(c, t, "界面", func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "界面字体").Width(84).TextColor(t.TextMuted)
-				if ui.TextInput(c, &r.fontInput).
-					Placeholder("留空使用系统字体，如 Noto Sans CJK SC").
-					Label("界面字体").Grow(1).Changed() {
+				fontPicker(c, t, &r.fontInput, "界面字体", "留空使用系统字体", false, func() {
 					r.themePrefs.Font = r.fontInput
 					r.saveThemePrefs()
-				}
+				})
 			})
-			ui.Text(c, "字体名需与系统已安装字体一致。").
+			ui.Text(c, "点击选择系统字体，也可以直接输入字体名。").
 				FontSize(11).TextColor(t.TextMuted)
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "界面缩放").Width(84).TextColor(t.TextMuted)
@@ -358,12 +369,10 @@ func (r *Root) fontSettings(c *ui.Context, t *ui.Theme) {
 		settingsSection(c, t, "左侧请求树", func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "字体").Width(84).TextColor(t.TextMuted)
-				if ui.TextInput(c, &r.treeFontInput).
-					Placeholder("留空跟随界面字体").
-					Label("请求树字体").Grow(1).Changed() {
+				fontPicker(c, t, &r.treeFontInput, "请求树字体", "留空跟随界面字体", false, func() {
 					r.themePrefs.TreeFont = r.treeFontInput
 					r.saveThemePrefs()
-				}
+				})
 			})
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "字号").Width(84).TextColor(t.TextMuted)
@@ -378,12 +387,10 @@ func (r *Root) fontSettings(c *ui.Context, t *ui.Theme) {
 		settingsSection(c, t, "请求 / 响应 Body", func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "字体").Width(84).TextColor(t.TextMuted)
-				if ui.TextInput(c, &r.bodyFontInput).
-					Placeholder("留空使用等宽字体").
-					Label("Body 字体").Grow(1).Changed() {
+				fontPicker(c, t, &r.bodyFontInput, "Body 字体", "留空使用等宽字体", true, func() {
 					r.themePrefs.BodyFont = r.bodyFontInput
 					r.saveThemePrefs()
-				}
+				})
 			})
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "字号").Width(84).TextColor(t.TextMuted)
@@ -398,12 +405,10 @@ func (r *Root) fontSettings(c *ui.Context, t *ui.Theme) {
 		settingsSection(c, t, "WebSocket 消息", func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "字体").Width(84).TextColor(t.TextMuted)
-				if ui.TextInput(c, &r.wsFontInput).
-					Placeholder("留空使用等宽字体").
-					Label("WebSocket 消息字体").Grow(1).Changed() {
+				fontPicker(c, t, &r.wsFontInput, "WebSocket 消息字体", "留空使用等宽字体", true, func() {
 					r.themePrefs.WSFont = r.wsFontInput
 					r.saveThemePrefs()
-				}
+				})
 			})
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "字号").Width(84).TextColor(t.TextMuted)
@@ -414,19 +419,89 @@ func (r *Root) fontSettings(c *ui.Context, t *ui.Theme) {
 				ui.Text(c, "默认 13；应用到消息时间、类型与内容").FontSize(11).TextColor(t.TextMuted)
 			})
 		})
+	})
+}
 
-		settingsSection(c, t, "预览", func() {
-			ui.Row(c).Gap(8).Padding(12).Radius(8).Background(t.Background).Children(func() {
-				ui.PrimaryButton(c, "主按钮")
-				ui.Button(c, "次按钮")
-				tree := ui.Text(c, "GET  /users/{{id}}").FontSize(r.treeTextSize(12.5))
-				if f := r.treeFontFamily(); f != "" {
-					tree.Font(f)
-				}
-				ui.Text(c, "正文示例").TextColor(t.Text)
-			})
+// fontPicker edits a font family with a searchable list of the system's
+// families, while typing any other name stays possible.
+func fontPicker(c *ui.Context, t *ui.Theme, value *string, label, placeholder string, monoFirst bool, save func()) {
+	cb := ui.ComboboxBase(c, value)
+	ui.Row(c).Gap(4).Grow(1).AlignItems(ui.Center).Children(func() {
+		cb.Input.Padding(t.Space(1.5), t.Space(2.5)).Radius(t.Radius).
+			Background(t.Surface).Border(1, t.Border).
+			Placeholder(placeholder).Label(label).Grow(1)
+		arrow := ui.ButtonBase(c).Label("选择系统字体").Tooltip("选择系统字体").
+			Width(24).Height(24).Justify(ui.Center).AlignItems(ui.Center)
+		if arrow.Clicked() {
+			cb.SetOpen(!cb.Open())
+			cb.Input.Focus()
+		}
+		arrow.Children(func() {
+			ui.Icon(c, iconChevronDown).FontSize(14).TextColor(t.TextMuted)
 		})
 	})
+	cb.Popup(func(panel ui.Element) {
+		options := fontOptions(*value, cb.Filtering(), monoFirst)
+		panel.Padding(4).Background(t.Surface).Border(1, t.Border).Radius(8)
+		ui.Scroll(c).Height(240).Children(func() {
+			for _, f := range options {
+				f := f
+				item := cb.Item(f.Name).Padding(4, 6).Radius(4).FillWidth()
+				if item.Highlighted() {
+					item.Background(t.Accent.Alpha(0.14))
+				}
+				item.Children(func() {
+					ui.Text(c, f.Name).FontSize(12).SingleLine().Grow(1)
+					if f.Monospaced {
+						ui.Text(c, "等宽").FontSize(10).TextColor(t.TextMuted)
+					}
+				})
+			}
+		})
+	})
+	if name, ok := cb.Chosen(); ok {
+		*value = name
+		save()
+	} else if cb.Input.Changed() {
+		save()
+	}
+}
+
+var (
+	systemFontsOnce sync.Once
+	systemFonts     []ui.FontFamily
+)
+
+func systemFontFamilies() []ui.FontFamily {
+	systemFontsOnce.Do(func() { systemFonts = ui.FontFamilies() })
+	return systemFonts
+}
+
+// fontOptions filters the system families by query and keeps the list
+// short; monospaced families come first where a code font fits.
+func fontOptions(query string, filtering, monoFirst bool) []ui.FontFamily {
+	all := systemFontFamilies()
+	out := make([]ui.FontFamily, 0, len(all))
+	q := strings.ToLower(strings.TrimSpace(query))
+	if filtering {
+		for _, f := range all {
+			if q == "" || strings.Contains(strings.ToLower(f.Name), q) {
+				out = append(out, f)
+			}
+		}
+	} else {
+		out = append(out, all...)
+	}
+	if monoFirst {
+		sort.SliceStable(out, func(i, j int) bool {
+			return out[i].Monospaced && !out[j].Monospaced
+		})
+	}
+	const limit = 80
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out
 }
 
 func (r *Root) resetFontPrefs() {

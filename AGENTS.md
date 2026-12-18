@@ -157,7 +157,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - URL 输入用 `ui/url_input.go` 在 `{{var}}` 下绘制主题强调色底纹并用强调色重绘变量文字；仅在文本未超出输入框时绘制，光标位于变量内时跳过该变量，避免横向滚动/光标遮挡。
 - 主题：MyGo 每帧都会把 Context 主题重置为桌面默认，`applyTheme` 必须每帧 `SetTheme`，不能用 themeKey 跳过；themeKey 只用于 SetZoom 与原生窗口底色。配色方案在 `ui/theme_schemes.go`（default/ocean/forest/warm/slate/midnight/lavender/sakura/mint/contrast/custom），custom 用 `theme.json` 的 `customLight`/`customDark` 覆盖；未显式选强调色时由 `schemeAccentFor` 取方案建议色，显式 `accent` 优先。
 - 变量补全：URL/Headers 用 `ui.Popover` + `Element.TextSelection/SetTextSelection`；Body 用 `editor.OnCompletion`。插入格式统一 `{{key}}`，不要在每个输入框里各写一套。
-- 字体：`theme.json` 的 `treeFont/treeFontSize` 只作用于左侧请求树；`bodyFont/bodyFontSize` 作用于请求 Body 编辑器、响应 Raw/Model、JSON/事件编辑器；空字体/0 字号走默认。
+- 字体：`theme.json` 的 `treeFont/treeFontSize` 只作用于左侧请求树；`bodyFont/bodyFontSize` 作用于请求 Body 编辑器、响应 Raw/Model、JSON/事件编辑器；空字体/0 字号走默认。设置里的字体输入统一走 `ui/settings.go` 的 `fontPicker`：`ui.ComboboxBase` + `ui.FontFamilies()`（结果缓存一次），点击箭头或输入时弹出可搜索的系统字体列表，等宽字体优先并标注「等宽」，但仍允许直接输入任意字体名；字体页「预览」固定在最上方。
 - 主题/字体/缩放/GPU 渲染/快捷键：持久化到 `<config>/theme.json` / `keymap.json`；关闭 GPU 时 `main` 在首帧前设 `MYGO_GPU=0`，重启生效；`theme.json` 含 `mode`/`accent`/`font`/`scale`/`scheme`/`radius`/`customLight`/`customDark`（百分比），字体用 draft 字段避免逐键 trim，缩放走 `Context.SetZoom`；动作表在 `ui/keymap.go`，不要在 View 里散写 `c.Shortcut`；树行焦点用 `Root.treeFocusID`，删除快捷键仅在焦点行与选中请求一致且未聚焦文本输入时生效。录制用 `detectChord`（`Context.KeyDown` + `Modifiers`），冲突时删除旧绑定。
 - 不要用缓存跳过 `SetTheme`：MyGo 每帧重置主题，`applyTheme` 每帧重设；`themeKey` 只控制 SetZoom 和窗口底色。强调色必须是 `#rrggbb`。
 - 环境管理器编辑的是 `Root.envDraft` 深拷贝，按「保存环境」才 `Clean()` 落盘；不要在视图里直接改 `Root.env`。

@@ -265,6 +265,39 @@ func TestThemeSchemeAndRadiusSettings(t *testing.T) {
 	}
 }
 
+func TestFontSettingsPreviewAndManualEntry(t *testing.T) {
+	store, paths := collectionTestStore(t)
+	root := NewRoot(paths, store, app.Tree{}, app.EnvState{Version: 1})
+	root.settingsOpen = true
+	root.settingsTab = 1
+	tt := ui.NewTester(root.View, 1200, 900)
+	tt.Frame()
+	preview, ok := tt.Find("预览")
+	if !ok {
+		t.Fatal("font preview missing")
+	}
+	input, ok := tt.Find("界面字体")
+	if !ok {
+		t.Fatal("interface font input missing")
+	}
+	if preview.Y > input.Y {
+		t.Fatalf("preview at y=%v, below the font input at %v", preview.Y, input.Y)
+	}
+	if err := tt.Click("界面字体"); err != nil {
+		t.Fatal(err)
+	}
+	tt.ClickAt(input.X+input.W+60, input.Y+input.H/2)
+	tt.Frame()
+	tt.Type("Custom Sans")
+	tt.Frame()
+	if root.themePrefs.Font != "Custom Sans" {
+		t.Fatalf("typed font = %q", root.themePrefs.Font)
+	}
+	if got := app.LoadThemePrefs(root.themePath); got.Font != "Custom Sans" {
+		t.Fatalf("persisted font = %q", got.Font)
+	}
+}
+
 func TestTreeAndBodyFontPreferences(t *testing.T) {
 	store, paths := collectionTestStore(t)
 	cid, _ := store.CreateCollection("Demo")
