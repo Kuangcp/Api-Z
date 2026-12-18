@@ -147,15 +147,6 @@ func TestFontSettings(t *testing.T) {
 	if got := app.LoadThemePrefs(root.themePath); got.WSFont != "Fira Code" || got.WSFontSize != 16 {
 		t.Fatalf("persisted ws font = %#v", got)
 	}
-	tt.Frame()
-	if err := tt.Click("恢复默认字体与缩放"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if root.themePrefs.Font != "" || root.themePrefs.Scale != app.DefaultThemeScale ||
-		root.themePrefs.WSFont != "" || root.themePrefs.WSFontSize != 0 {
-		t.Fatalf("font reset = %#v", root.themePrefs)
-	}
 }
 
 func TestResolveThemeFont(t *testing.T) {

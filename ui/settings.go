@@ -337,11 +337,6 @@ func (r *Root) fontSettings(c *ui.Context, t *ui.Theme) {
 				ui.Text(c, "正文示例").TextColor(t.Text)
 			})
 		})
-		ui.Row(c).Gap(8).Children(func() {
-			if ui.Button(c, "恢复默认字体与缩放").Clicked() {
-				r.resetFontPrefs()
-			}
-		})
 		settingsSection(c, t, "界面", func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "界面字体").Width(84).TextColor(t.TextMuted)
@@ -502,22 +497,6 @@ func fontOptions(query string, filtering, monoFirst bool) []ui.FontFamily {
 		out = out[:limit]
 	}
 	return out
-}
-
-func (r *Root) resetFontPrefs() {
-	r.fontInput = ""
-	r.treeFontInput = ""
-	r.bodyFontInput = ""
-	r.wsFontInput = ""
-	r.themePrefs.Font = ""
-	r.themePrefs.Scale = app.DefaultThemeScale
-	r.themePrefs.TreeFont = ""
-	r.themePrefs.TreeFontSize = 0
-	r.themePrefs.BodyFont = ""
-	r.themePrefs.BodyFontSize = 0
-	r.themePrefs.WSFont = ""
-	r.themePrefs.WSFontSize = 0
-	r.saveThemePrefs()
 }
 
 var fontSizeOptions = []int{0, 10, 11, 12, 13, 14, 16, 18, 20}
