@@ -213,6 +213,11 @@ func TestThemeSchemeAndRadiusSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	for _, label := range []string{"海洋", "石板", "午夜", "薰衣草", "樱花", "薄荷", "高对比", "自定义"} {
+		if !tt.HasText(label) {
+			t.Fatalf("scheme gallery misses %q: %v", label, tt.Texts())
+		}
+	}
 	if err := tt.Click("海洋"); err != nil {
 		t.Fatal(err)
 	}
@@ -233,6 +238,30 @@ func TestThemeSchemeAndRadiusSettings(t *testing.T) {
 	}
 	if bg := WindowBackgroundColor(root.themePrefs); !strings.Contains(bg, "#edf4fb") {
 		t.Fatalf("window bg = %q", bg)
+	}
+
+	if err := tt.Click("自定义"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if root.themePrefs.Scheme != "custom" || !tt.HasText("自定义配色") || !tt.HasText("清空自定义") {
+		t.Fatalf("custom scheme = %q, texts %v", root.themePrefs.Scheme, tt.Texts())
+	}
+	root.paletteLight.Background = "#101820"
+	root.paletteDark.Surface = "#1b2430"
+	root.applyPaletteDrafts()
+	if root.paletteErr != "" || root.themePrefs.CustomLight.Background != "#101820" {
+		t.Fatalf("palette = %#v, err %q", root.themePrefs.CustomLight, root.paletteErr)
+	}
+	persisted := app.LoadThemePrefs(root.themePath)
+	if persisted.Scheme != "custom" || persisted.CustomLight.Background != "#101820" ||
+		persisted.CustomDark.Surface != "#1b2430" {
+		t.Fatalf("persisted palette = %#v", persisted)
+	}
+	root.paletteLight.Border = "nope"
+	root.applyPaletteDrafts()
+	if root.paletteErr == "" || root.themePrefs.CustomLight.Border != "" {
+		t.Fatalf("invalid color accepted: %q %#v", root.paletteErr, root.themePrefs.CustomLight)
 	}
 }
 

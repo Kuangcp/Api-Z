@@ -8,6 +8,16 @@ import (
 	"strings"
 )
 
+// ThemePalette overrides a scheme's colors; an empty field keeps the
+// scheme's (or default palette's) color.
+type ThemePalette struct {
+	Background string `json:"background,omitempty"`
+	Surface    string `json:"surface,omitempty"`
+	Border     string `json:"border,omitempty"`
+	Text       string `json:"text,omitempty"`
+	TextMuted  string `json:"textMuted,omitempty"`
+}
+
 // ThemePrefs is persisted at <config>/theme.json. Mode: 0 system, 1 light,
 // 2 dark. Accent is "#rrggbb" or empty for the theme's own. Font is a family
 // name or empty for the system's. Scale is the interface zoom in percent.
@@ -18,6 +28,10 @@ type ThemePrefs struct {
 	Scale  int    `json:"scale,omitempty"`
 	Scheme string `json:"scheme,omitempty"`
 	Radius int    `json:"radius,omitempty"`
+	// CustomLight/CustomDark apply when Scheme is "custom"; empty fields
+	// keep the default palette's color.
+	CustomLight ThemePalette `json:"customLight,omitempty"`
+	CustomDark  ThemePalette `json:"customDark,omitempty"`
 
 	TreeFont     string `json:"treeFont,omitempty"`
 	TreeFontSize int    `json:"treeFontSize,omitempty"`
@@ -61,11 +75,14 @@ func NormalizeThemePrefs(p ThemePrefs) ThemePrefs {
 	switch strings.ToLower(strings.TrimSpace(p.Scheme)) {
 	case "", "default":
 		p.Scheme = ""
-	case "ocean", "forest", "warm":
+	case "ocean", "forest", "warm", "slate", "midnight",
+		"lavender", "sakura", "mint", "contrast", "custom":
 		p.Scheme = strings.ToLower(strings.TrimSpace(p.Scheme))
 	default:
 		p.Scheme = ""
 	}
+	p.CustomLight = NormalizeThemePalette(p.CustomLight)
+	p.CustomDark = NormalizeThemePalette(p.CustomDark)
 	if p.Radius < 0 || p.Radius > 12 {
 		p.Radius = 0
 	}
@@ -78,6 +95,24 @@ func NormalizeThemePrefs(p ThemePrefs) ThemePrefs {
 	if p.Scale > MaxThemeScale {
 		p.Scale = MaxThemeScale
 	}
+	return p
+}
+
+// NormalizeThemePalette trims and validates a custom palette; a color that
+// is not "#rrggbb" clears, so the scheme's own color shows.
+func NormalizeThemePalette(p ThemePalette) ThemePalette {
+	norm := func(v string) string {
+		v = strings.ToLower(strings.TrimSpace(v))
+		if !ValidHex(v) {
+			return ""
+		}
+		return v
+	}
+	p.Background = norm(p.Background)
+	p.Surface = norm(p.Surface)
+	p.Border = norm(p.Border)
+	p.Text = norm(p.Text)
+	p.TextMuted = norm(p.TextMuted)
 	return p
 }
 

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -76,6 +77,40 @@ func TestThemeSchemeAndRadius(t *testing.T) {
 	}
 	if got := themeRadius(app.ThemePrefs{}); got != 6 {
 		t.Fatalf("default radius = %v", got)
+	}
+	// A scheme suggests an accent until the user picks one.
+	if got := light.Accent; got != hexColor("#0369a1") {
+		t.Fatalf("ocean light accent = %#v", got)
+	}
+	if got := dark.Accent; got != hexColor("#38bdf8") {
+		t.Fatalf("ocean dark accent = %#v", got)
+	}
+	explicit := resolveTheme(uiLight(), app.ThemePrefs{Scheme: "ocean", Accent: "#22c55e"})
+	if explicit.Accent != hexColor("#22c55e") {
+		t.Fatalf("explicit accent = %#v", explicit.Accent)
+	}
+	for _, opt := range schemeOptions {
+		if opt.key == "custom" {
+			continue
+		}
+		pal := schemePaletteFor(app.ThemePrefs{Scheme: opt.key}, false)
+		if pal.Background == "" || pal.Text == "" {
+			t.Fatalf("scheme %q has no palette", opt.key)
+		}
+	}
+	custom := app.ThemePrefs{Scheme: "custom",
+		CustomLight: app.ThemePalette{Background: "#123456", Text: "#abcdef"},
+		CustomDark:  app.ThemePalette{Background: "#0a0b0c", TextMuted: "#8899aa"}}
+	cl := resolveTheme(uiLight(), custom)
+	if cl.Background != hexColor("#123456") || cl.Text != hexColor("#abcdef") {
+		t.Fatalf("custom light = %#v", cl)
+	}
+	cd := resolveTheme(uiLight(), app.ThemePrefs{Mode: 2, Scheme: "custom", CustomDark: custom.CustomDark})
+	if cd.Background != hexColor("#0a0b0c") || cd.TextMuted != hexColor("#8899aa") {
+		t.Fatalf("custom dark = %#v", cd)
+	}
+	if got := WindowBackgroundColor(custom); !strings.Contains(got, "#123456") || !strings.Contains(got, "#0a0b0c") {
+		t.Fatalf("custom window bg = %q", got)
 	}
 }
 

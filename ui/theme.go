@@ -20,10 +20,13 @@ func resolveTheme(base *ui.Theme, p app.ThemePrefs) *ui.Theme {
 		base = ui.DarkTheme()
 	}
 	cp := *base
-	applySchemePalette(&cp, schemePaletteFor(p.Scheme, cp.Dark))
+	applySchemePalette(&cp, schemePaletteFor(p, cp.Dark))
 	cp.Font = strings.TrimSpace(p.Font)
 	cp.Radius = themeRadius(p)
 	accent := strings.TrimSpace(p.Accent)
+	if accent == "" || !app.ValidHex(accent) {
+		accent = schemeAccentFor(p, cp.Dark)
+	}
 	if accent == "" || !app.ValidHex(accent) {
 		return &cp
 	}
@@ -74,7 +77,12 @@ func (r *Root) resetTheme() {
 	r.themePrefs.Accent = ""
 	r.themePrefs.Scheme = ""
 	r.themePrefs.Radius = 0
+	r.themePrefs.CustomLight = app.ThemePalette{}
+	r.themePrefs.CustomDark = app.ThemePalette{}
 	r.accentHex = ""
+	r.paletteLight, r.paletteDark = app.ThemePalette{}, app.ThemePalette{}
+	r.paletteLoaded = false
+	r.paletteErr = ""
 	r.saveThemePrefs()
 }
 

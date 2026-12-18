@@ -2,6 +2,7 @@ package ui
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo/plugins/updater"
 	"github.com/egoist/mygo/ui"
@@ -110,15 +111,7 @@ func (r *Root) themeSettings(c *ui.Context, t *ui.Theme) {
 				r.saveThemePrefs()
 			}
 			ui.Text(c, "配色方案").FontSize(12).TextColor(t.TextMuted)
-			labels := make([]string, 0, len(schemeOptions))
-			for _, opt := range schemeOptions {
-				labels = append(labels, opt.label)
-			}
-			scheme := schemeIndex(r.themePrefs.Scheme)
-			if ui.Segmented(c, &scheme, labels...).Label("配色方案").Changed() {
-				r.themePrefs.Scheme = schemeOptions[scheme].key
-				r.saveThemePrefs()
-			}
+			r.schemeGallery(c, t)
 			ui.Text(c, "圆角").FontSize(12).TextColor(t.TextMuted)
 			radiusValues := []int{0, 4, 6, 8, 12}
 			radiusLabels := []string{"默认", "4", "6", "8", "12"}
@@ -134,12 +127,39 @@ func (r *Root) themeSettings(c *ui.Context, t *ui.Theme) {
 			}
 		})
 
+		if r.themePrefs.Scheme == "custom" {
+			settingsSection(c, t, "自定义配色", func() { r.paletteEditor(c, t) })
+		}
+
 		settingsSection(c, t, "强调色", func() {
-			presets := []string{"#4f8cff", "#22c55e", "#a855f7", "#f59e0b", "#ef4444", "#06b6d4"}
-			ui.Row(c).Gap(8).Children(func() {
+			base := ui.LightTheme()
+			if t.Dark {
+				base = ui.DarkTheme()
+			}
+			ui.Row(c).Gap(8).Wrap().Children(func() {
+				followColor := base.Accent
+				if a := schemeAccentFor(r.themePrefs, t.Dark); a != "" {
+					followColor = ui.Hex(a)
+				}
+				follow := ui.ButtonBase(c).Label("方案默认").Tooltip("使用配色方案建议的强调色").Padding(2).Radius(999)
+				follow.Children(func() {
+					box := ui.Box(c).Size(20, 20).Radius(10).Background(followColor)
+					if r.themePrefs.Accent == "" {
+						box.Border(2, t.Text)
+					}
+				})
+				if follow.Clicked() {
+					r.accentHex = ""
+					r.themePrefs.Accent = ""
+					r.saveThemePrefs()
+				}
+				presets := []string{
+					"#2563eb", "#4f46e5", "#7c3aed", "#e11d48", "#be185d",
+					"#ea580c", "#d97706", "#16a34a", "#0f766e",
+				}
 				for _, hex := range presets {
 					hex := hex
-					btn := ui.ButtonBase(c).Label(hex).Padding(4).Radius(999)
+					btn := ui.ButtonBase(c).Label(hex).Tooltip(hex).Padding(4).Radius(999)
 					btn.Children(func() {
 						box := ui.Box(c).Size(20, 20).Radius(10).Background(ui.Hex(hex))
 						if r.accentHex == hex {
@@ -181,6 +201,114 @@ func (r *Root) themeSettings(c *ui.Context, t *ui.Theme) {
 			})
 		})
 	})
+}
+
+// schemeGallery shows every scheme as a card painted with its own colors,
+// so the choice previews the result before it is applied.
+func (r *Root) schemeGallery(c *ui.Context, t *ui.Theme) {
+	ui.Row(c).Gap(8).Wrap().Children(func() {
+		for _, opt := range schemeOptions {
+			opt := opt
+			preview := r.themePrefs
+			preview.Scheme = opt.key
+			pal := schemePaletteFor(preview, t.Dark)
+			accent := t.Accent
+			if a := r.themePrefs.Accent; a != "" && app.ValidHex(a) {
+				accent = ui.Hex(a)
+			} else if a := schemeAccentFor(preview, t.Dark); a != "" {
+				accent = ui.Hex(a)
+			}
+			selected := r.themePrefs.Scheme == opt.key
+			card := ui.ButtonBase(c).Label(opt.label).Tooltip(opt.label).
+				Width(118).Height(48).Padding(6, 7).Gap(4).Radius(8).
+				Background(ui.Hex(pal.Background)).Border(1, ui.Hex(pal.Border))
+			if selected {
+				card.Border(2, t.Accent)
+			} else if card.Hovered() {
+				card.Border(1, ui.Hex(pal.TextMuted))
+			}
+			if card.Clicked() {
+				r.themePrefs.Scheme = opt.key
+				r.paletteLoaded = false
+				r.saveThemePrefs()
+			}
+			card.Children(func() {
+				ui.Row(c).Gap(4).Children(func() {
+					for _, color := range []ui.Color{
+						ui.Hex(pal.Surface), ui.Hex(pal.Border), ui.Hex(pal.TextMuted), accent,
+					} {
+						ui.Box(c).Size(10, 10).Radius(3).Background(color).Border(1, ui.Hex(pal.Border))
+					}
+				})
+				ui.Text(c, opt.label).FontSize(12).TextColor(ui.Hex(pal.Text)).SingleLine()
+			})
+		}
+	})
+}
+
+// paletteEditor edits the custom scheme's light and dark colors. Empty
+// fields keep the default palette's color.
+func (r *Root) paletteEditor(c *ui.Context, t *ui.Theme) {
+	if !r.paletteLoaded {
+		r.paletteLight, r.paletteDark = r.themePrefs.CustomLight, r.themePrefs.CustomDark
+		r.paletteLoaded = true
+		r.paletteErr = ""
+	}
+	fields := []struct {
+		label       string
+		light, dark *string
+	}{
+		{"背景", &r.paletteLight.Background, &r.paletteDark.Background},
+		{"表面", &r.paletteLight.Surface, &r.paletteDark.Surface},
+		{"边框", &r.paletteLight.Border, &r.paletteDark.Border},
+		{"文字", &r.paletteLight.Text, &r.paletteDark.Text},
+		{"次要文字", &r.paletteLight.TextMuted, &r.paletteDark.TextMuted},
+	}
+	for _, f := range fields {
+		f := f
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, f.label).Width(64).FontSize(12).TextColor(t.TextMuted)
+			if ui.TextInput(c, f.light).Placeholder("浅色 #rrggbb").Label("浅色" + f.label).Grow(1).Changed() {
+				r.applyPaletteDrafts()
+			}
+			if ui.TextInput(c, f.dark).Placeholder("深色 #rrggbb").Label("深色" + f.label).Grow(1).Changed() {
+				r.applyPaletteDrafts()
+			}
+		})
+	}
+	ui.Text(c, "留空的颜色沿用默认配色；修改立即生效。").
+		FontSize(10.5).TextColor(t.TextMuted)
+	if r.paletteErr != "" {
+		ui.Text(c, r.paletteErr).FontSize(11.5).TextColor(t.Danger)
+	}
+	ui.Row(c).Gap(8).Children(func() {
+		if ui.Button(c, "清空自定义").Clicked() {
+			r.paletteLight, r.paletteDark = app.ThemePalette{}, app.ThemePalette{}
+			r.themePrefs.CustomLight, r.themePrefs.CustomDark = app.ThemePalette{}, app.ThemePalette{}
+			r.paletteErr = ""
+			r.saveThemePrefs()
+		}
+	})
+}
+
+func (r *Root) applyPaletteDrafts() {
+	if !validThemePalette(r.paletteLight) || !validThemePalette(r.paletteDark) {
+		r.paletteErr = "颜色必须是 #rrggbb 或留空"
+		return
+	}
+	r.paletteErr = ""
+	r.themePrefs.CustomLight = app.NormalizeThemePalette(r.paletteLight)
+	r.themePrefs.CustomDark = app.NormalizeThemePalette(r.paletteDark)
+	r.saveThemePrefs()
+}
+
+func validThemePalette(p app.ThemePalette) bool {
+	for _, v := range []string{p.Background, p.Surface, p.Border, p.Text, p.TextMuted} {
+		if v = strings.TrimSpace(v); v != "" && !app.ValidHex(v) {
+			return false
+		}
+	}
+	return true
 }
 
 // settingsSection groups a page's controls in a card: a title with the

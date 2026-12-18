@@ -49,6 +49,29 @@ func TestThemePrefsRoundTrip(t *testing.T) {
 	}
 }
 
+func TestThemeCustomPalettePrefs(t *testing.T) {
+	path := ThemePath(t.TempDir())
+	p := ThemePrefs{Scheme: "custom",
+		CustomLight: ThemePalette{Background: " #AABBCC ", Surface: "#ffffff", Border: "nope"},
+		CustomDark:  ThemePalette{Text: "#112233"}}
+	if err := SaveThemePrefs(path, p); err != nil {
+		t.Fatal(err)
+	}
+	got := LoadThemePrefs(path)
+	want := ThemePalette{Background: "#aabbcc", Surface: "#ffffff"}
+	if got.Scheme != "custom" || got.CustomLight != want || got.CustomDark.Text != "#112233" {
+		t.Fatalf("custom prefs = %#v", got)
+	}
+	if n := NormalizeThemePrefs(ThemePrefs{Scheme: "bogus"}); n.Scheme != "" {
+		t.Fatalf("unknown scheme = %q", n.Scheme)
+	}
+	for _, scheme := range []string{"slate", "midnight", "lavender", "sakura", "mint", "contrast"} {
+		if n := NormalizeThemePrefs(ThemePrefs{Scheme: scheme}); n.Scheme != scheme {
+			t.Fatalf("scheme %q normalized to %q", scheme, n.Scheme)
+		}
+	}
+}
+
 func TestKeymapPrefsRoundTrip(t *testing.T) {
 	path := KeymapPath(t.TempDir())
 	in := KeymapPrefs{"search": "Ctrl+Shift+K"}

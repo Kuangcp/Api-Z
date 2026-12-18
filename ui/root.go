@@ -181,6 +181,10 @@ type Root struct {
 	syncMsg            string
 	syncErr            string
 	accentHex          string
+	paletteLight       app.ThemePalette
+	paletteDark        app.ThemePalette
+	paletteLoaded      bool
+	paletteErr         string
 	fontInput          string
 	treeFontInput      string
 	bodyFontInput      string
