@@ -148,6 +148,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 - 请求保存不要 `reloadTree()`：`app.Store.SaveRequestVersion` 返回 `updated_at`，`Root.refreshRequestRow` 原地更新树行并失效 rows cache。只有增删/移动/导入/同步/刷新等结构变化才全量 reload。
 - `reloadTree()` 会 `reconcileEditors()`：干净、无活动流的标签按 `updated_at` 从 DB 重载；Dirty 或正在运行的请求保留内存。
 - 集合/文件夹设置走 `ui/node_settings.go` + `Store.UpdateNodeMeta`：Auth 用 `app.MergeAuth`，OpenAPI 绑定用 `app.SetCollectionOpenAPI`（保留 auth/color 等其它 meta）；设置弹窗不要直接改数据库。
+- 设置弹窗（`ui/settings.go`）仍是内嵌 `ui.Modal`，不另开窗口；右下角关闭复用标题栏红灯 `trafficLightButton`（红点，悬停显示叉、提示「关闭设置」）。
 - 集合/文件夹 Auth 的密文字段统一用 `(*Root).authFieldInput`（眼睛 + 复制图标），不要各写一套；文件夹 meta 的 `description` 由设置「说明」页写入（`app.SetFolderDescription`），树中文件夹行通过 `Tooltip` 展示，别渲染成额外行。
 - 左侧集合 Tab 由 `ui/collection_tabs.go` 管理：`Root.activeCollection` / `colMRU`，树只渲染当前集合；Tab 放不下时保留最近使用项，其余进「更多集合」下拉。新增集合/导入/OpenAPI 刷新/打开其他集合的请求后必须调用 `activateCollection`。
 - 切换编辑器 Tab（点击/Ctrl+Tab/关闭后激活相邻 Tab）前先保存当前 Editor，并调用 `Root.focusRequest`：切集合、选中 Request、展开并滚动树。

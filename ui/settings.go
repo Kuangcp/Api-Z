@@ -92,10 +92,10 @@ func (r *Root) settingsModal(c *ui.Context) {
 					r.resetFontPrefs()
 				}
 			}
-			if ui.Button(c, "关闭").Clicked() {
+			trafficLightButton(c, windowDotClose, windowInkClose, windowGlyphClose, "关闭设置", func() {
 				r.recording = ""
 				r.settingsOpen = false
-			}
+			})
 		})
 	}).Width(900).Height(760)
 }

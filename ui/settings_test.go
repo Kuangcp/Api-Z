@@ -74,7 +74,7 @@ func TestSettingsThemeAndKeymap(t *testing.T) {
 		t.Fatalf("persisted keymap = %#v", got)
 	}
 
-	if err := tt.Click("关闭"); err != nil {
+	if err := tt.Click("关闭设置"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

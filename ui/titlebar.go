@@ -103,22 +103,29 @@ func (r *Root) windowButtons(c *ui.Context) {
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 		for _, act := range actions {
 			act := act
-			b := ui.ButtonBase(c).Label(act.label).Tooltip(act.label).
-				Width(20).Height(20).Justify(ui.Center).AlignItems(ui.Center)
-			if b.Clicked() {
-				act.run()
-			}
-			b.DrawOver(func(p *ui.Painter, rect ui.Rect) {
-				cx, cy := rect.X+rect.W/2, rect.Y+rect.H/2
-				size := windowDotSize
-				if b.Hovered() {
-					size *= 1.25
-				}
-				p.Fill(ui.Rect{X: cx - size/2, Y: cy - size/2, W: size, H: size}, act.dot, size/2)
-				if b.Hovered() {
-					paintWindowGlyph(p, act.glyph, cx, cy, act.ink)
-				}
-			})
+			trafficLightButton(c, act.dot, act.ink, act.glyph, act.label, act.run)
+		}
+	})
+}
+
+// trafficLightButton draws one of the window's traffic lights: a colored
+// dot, its glyph shown while the pointer rests on it, that runs run as it
+// is clicked. Settings reuses the red one as its in-modal close button.
+func trafficLightButton(c *ui.Context, dot, ink ui.Color, glyph windowGlyph, label string, run func()) {
+	b := ui.ButtonBase(c).Label(label).Tooltip(label).
+		Width(20).Height(20).Justify(ui.Center).AlignItems(ui.Center)
+	if run != nil && b.Clicked() {
+		run()
+	}
+	b.DrawOver(func(p *ui.Painter, rect ui.Rect) {
+		cx, cy := rect.X+rect.W/2, rect.Y+rect.H/2
+		size := windowDotSize
+		if b.Hovered() {
+			size *= 1.25
+		}
+		p.Fill(ui.Rect{X: cx - size/2, Y: cy - size/2, W: size, H: size}, dot, size/2)
+		if b.Hovered() {
+			paintWindowGlyph(p, glyph, cx, cy, ink)
 		}
 	})
 }
