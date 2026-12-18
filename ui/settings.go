@@ -62,8 +62,8 @@ func (r *Root) settingsModal(c *ui.Context) {
 			ui.Column(c).Grow(1).Children(func() {
 				// The right gutter keeps cards clear of the scrollbar, and
 				// the inset bar keeps it clear of the close dot.
-				ui.Scroll(c).Grow(1).ScrollbarInsets(0, 20, 0, 0).Children(func() {
-					ui.Column(c).FillWidth().Padding(0, 30, 0, 0).Children(func() {
+				ui.Scroll(c).Grow(1).ScrollbarInsets(0, 10, 0, 0).Children(func() {
+					ui.Column(c).FillWidth().Padding(0, 20, 0, 0).Children(func() {
 						switch r.settingsTab {
 						case 0:
 							r.themeSettings(c, t)
