@@ -111,13 +111,13 @@ func (r *Root) windowButtons(c *ui.Context) {
 // trafficLightButton draws one of the window's traffic lights: a colored
 // dot, its glyph shown while the pointer rests on it, that runs run as it
 // is clicked. Settings reuses the red one as its in-modal close button.
-func trafficLightButton(c *ui.Context, dot, ink ui.Color, glyph windowGlyph, label string, run func()) {
+func trafficLightButton(c *ui.Context, dot, ink ui.Color, glyph windowGlyph, label string, run func()) ui.Element {
 	b := ui.ButtonBase(c).Label(label).Tooltip(label).
 		Width(20).Height(20).Justify(ui.Center).AlignItems(ui.Center)
 	if run != nil && b.Clicked() {
 		run()
 	}
-	b.DrawOver(func(p *ui.Painter, rect ui.Rect) {
+	return b.DrawOver(func(p *ui.Painter, rect ui.Rect) {
 		cx, cy := rect.X+rect.W/2, rect.Y+rect.H/2
 		size := windowDotSize
 		if b.Hovered() {

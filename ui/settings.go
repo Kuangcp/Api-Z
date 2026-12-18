@@ -92,11 +92,13 @@ func (r *Root) settingsModal(c *ui.Context) {
 					r.resetFontPrefs()
 				}
 			}
-			trafficLightButton(c, windowDotClose, windowInkClose, windowGlyphClose, "关闭设置", func() {
-				r.recording = ""
-				r.settingsOpen = false
-			})
 		})
+		// The close sits at the modal's top-right corner, clear of the
+		// content's padding, as the window's red light does.
+		trafficLightButton(c, windowDotClose, windowInkClose, windowGlyphClose, "关闭设置", func() {
+			r.recording = ""
+			r.settingsOpen = false
+		}).Absolute().Top(8).Right(8)
 	}).Width(900).Height(760)
 }
 

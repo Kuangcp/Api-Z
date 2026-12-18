@@ -36,6 +36,11 @@ func TestSettingsThemeAndKeymap(t *testing.T) {
 	if !tt.HasText(app.VersionLabel()) {
 		t.Fatalf("settings version missing: %v", tt.Texts())
 	}
+	if rect, ok := tt.Find("关闭设置"); !ok {
+		t.Fatal("settings close button missing")
+	} else if rect.X < 600 || rect.Y > 200 || rect.X+rect.W < 1035 {
+		t.Fatalf("close button at %+v, want the modal's top right", rect)
+	}
 	if err := tt.Click("启用 GPU 渲染"); err != nil {
 		t.Fatal(err)
 	}
