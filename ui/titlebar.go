@@ -41,7 +41,7 @@ const (
 // 左侧是应用图标与环境切换，中间是命令面板入口，右侧是应用操作与三颗红绿灯。
 func (r *Root) titleBar(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).Height(titleBarHeight).FillWidth().Padding(0, 12).Gap(8).
+	ui.Row(c).Height(titleBarHeight).FillWidth().Padding(0, 8, 0, 12).Gap(8).
 		AlignItems(ui.Center).DragWindow().Background(t.Surface).Children(func() {
 		r.envMenu(c)
 		ui.Row(c).Grow(1).Justify(ui.Center).Children(func() {

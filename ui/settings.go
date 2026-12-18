@@ -97,7 +97,7 @@ func (r *Root) settingsModal(c *ui.Context) {
 		trafficLightButton(c, windowDotClose, windowInkClose, windowGlyphClose, "关闭设置", func() {
 			r.recording = ""
 			r.settingsOpen = false
-		}).Absolute().Top(8).Right(8)
+		}).Absolute().Top(4).Right(4)
 	}).Width(900).Height(760)
 }
 
