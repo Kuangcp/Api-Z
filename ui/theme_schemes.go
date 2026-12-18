@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"runtime"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -93,16 +94,28 @@ func WindowBackgroundColor(p app.ThemePrefs) string {
 	return "light-dark(" + light + ", " + dark + ")"
 }
 
-// WindowCornerRadius returns the frameless window's corner radius.
+// WindowCornerRadius returns the frameless window's corner radius: the
+// theme's radius itself, so the setting's value is the window's.
 func WindowCornerRadius(p app.ThemePrefs) int {
-	r := p.Radius
-	if r <= 0 {
-		r = 6
+	return int(themeRadius(p))
+}
+
+// WindowRoundsInView reports whether the platform leaves a frameless
+// window's corners square, so that the view clips its root to
+// WindowContentRadius and the window is created Transparent for the
+// corners to show the desktop. macOS rounds the window natively, and
+// Windows 11 rounds it with its own windows.
+func WindowRoundsInView() bool { return runtime.GOOS == "linux" }
+
+// WindowContentRadius returns the radius, in DIPs, the view clips the
+// window's content to: none where the platform rounds the window itself,
+// where the window is maximized or full screen (the desktop fills its
+// corners), or with no radius.
+func WindowContentRadius(p app.ThemePrefs, maximized, fullScreen bool) float32 {
+	if !WindowRoundsInView() || maximized || fullScreen {
+		return 0
 	}
-	if r > 12 {
-		r = 12
-	}
-	return r + 4
+	return float32(WindowCornerRadius(p))
 }
 
 func themeRadius(p app.ThemePrefs) float32 {

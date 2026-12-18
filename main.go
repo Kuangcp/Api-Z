@@ -131,13 +131,17 @@ func main() {
 	mygo.App.WhenReady(func() {
 		defer app.RecoverPanic("startup")
 		win := mygo.NewWindow(mygo.WindowOptions{
-			Title:           "Api-Z",
-			Width:           1440,
-			Height:          900,
-			MinWidth:        900,
-			MinHeight:       600,
-			StateKey:        "main",
-			Frameless:       true,
+			Title:     "Api-Z",
+			Width:     1440,
+			Height:    900,
+			MinWidth:  900,
+			MinHeight: 600,
+			StateKey:  "main",
+			Frameless: true,
+			// On Linux the view clips the root to the window's corners, so
+			// the window itself must be transparent for them to show the
+			// desktop; macOS and Windows round the native window instead.
+			Transparent:     ui.WindowRoundsInView(),
 			CornerRadius:    ui.WindowCornerRadius(themePrefs),
 			BackgroundColor: ui.WindowBackgroundColor(themePrefs),
 			Content: mygoui.View(func(c *mygoui.Context) {
