@@ -21,8 +21,8 @@ func (r *Root) settingsModal(c *ui.Context) {
 		r.settingsTab = 0
 	}
 	ui.Modal(c, &r.settingsOpen, func() {
-		ui.Row(c).Gap(18).Height(660).Children(func() {
-			ui.Column(c).Width(176).Height(660).Padding(10).Gap(3).Radius(10).
+		ui.Row(c).Gap(18).Grow(1).AlignItems(ui.Stretch).Children(func() {
+			ui.Column(c).Width(176).Padding(10).Gap(3).Radius(10).
 				Background(t.Surface).Children(func() {
 				ui.Text(c, "设置").FontSize(15).Bold().Padding(4, 4)
 				for i, label := range settingsSections {
@@ -56,8 +56,8 @@ func (r *Root) settingsModal(c *ui.Context) {
 					}
 				}
 			})
-			ui.Column(c).Grow(1).Height(660).Children(func() {
-				ui.Scroll(c).Height(660).Children(func() {
+			ui.Column(c).Grow(1).Children(func() {
+				ui.Scroll(c).Grow(1).Children(func() {
 					switch r.settingsTab {
 					case 0:
 						r.themeSettings(c, t)
@@ -98,8 +98,8 @@ func (r *Root) settingsModal(c *ui.Context) {
 		trafficLightButton(c, windowDotClose, windowInkClose, windowGlyphClose, "关闭设置", func() {
 			r.recording = ""
 			r.settingsOpen = false
-		}).Absolute().Top(4).Right(4)
-	}).Width(900).Height(760)
+		}).Absolute().Top(2).Right(4)
+	}).Width(900).Height(760).Padding(12)
 }
 
 func (r *Root) themeSettings(c *ui.Context, t *ui.Theme) {
