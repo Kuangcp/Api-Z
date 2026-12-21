@@ -414,7 +414,10 @@ func (r *Root) sidebar(c *ui.Context) {
 	ui.Column(c).Fill().Padding(0, 6, 6, 6).Children(func() {
 		r.collectionTabBar(c)
 		ui.Row(c).Gap(6).Height(tabStripHeight).AlignItems(ui.Center).Children(func() {
-			ui.TextInput(c, &r.search).Placeholder("搜索当前集合 / URL").Grow(1).Height(tabHeight)
+			// A 24-high input would let its line box overflow the default 6px
+			// vertical padding and sit on the bottom border: keep it above.
+			ui.TextInput(c, &r.search).Placeholder("搜索当前集合 / URL").Grow(1).Height(tabHeight).
+				PaddingTop(0).PaddingBottom(0)
 			iconButtonPlain(c, iconX, "清空搜索").Disabled(r.search == "").OnClick(func() { r.search = "" }).
 				Height(tabHeight)
 		})
