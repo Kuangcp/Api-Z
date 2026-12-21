@@ -173,3 +173,86 @@ func TestCurlImportBelowSelectedRequest(t *testing.T) {
 		t.Fatalf("order = %v (requests %#v)", names, tree.Requests)
 	}
 }
+
+func TestCurlImportMiddleClick(t *testing.T) {
+	if got := defaultKeymap()["curl_import"]; got != mouseMiddleChord {
+		t.Fatalf("default curl_import = %q", got)
+	}
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("Demo")
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.selected = ""
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+	tt.SetClipboard(`curl 'https://api.example.com/middle' -X POST`)
+	tt.PressButton(2, 600, 400)
+	tt.ReleaseButton(2, 600, 400)
+	tt.Frame()
+	tree, _ = store.LoadTree()
+	if len(tree.Requests) != 1 {
+		t.Fatalf("requests = %#v", tree.Requests)
+	}
+	req := tree.Requests[0]
+	if req.CollectionID != cid || req.Method != "POST" || req.URL != "https://api.example.com/middle" {
+		t.Fatalf("request = %#v", req)
+	}
+	if len(root.tabs) != 1 || root.tabs[0].ID != req.ID {
+		t.Fatalf("tabs = %#v", root.tabs)
+	}
+}
+
+func TestCurlImportMouseBindingRemappable(t *testing.T) {
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("Demo")
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.keymap["curl_import"] = "F2"
+	root.selected = ""
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+	tt.SetClipboard(`curl 'https://api.example.com/remap'`)
+	tt.PressButton(2, 600, 400)
+	tt.ReleaseButton(2, 600, 400)
+	tt.Frame()
+	if tree, _ = store.LoadTree(); len(tree.Requests) != 0 {
+		t.Fatalf("middle click should not import after remap: %#v", tree.Requests)
+	}
+	tt.Key(0, ui.KeyF2)
+	tt.Frame()
+	tree, _ = store.LoadTree()
+	if len(tree.Requests) != 1 || tree.Requests[0].CollectionID != cid || tree.Requests[0].URL != "https://api.example.com/remap" {
+		t.Fatalf("requests = %#v", tree.Requests)
+	}
+}
+
+func TestCurlImportRecordsMiddleMouse(t *testing.T) {
+	store, paths := collectionTestStore(t)
+	store.CreateCollection("Demo")
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.settingsOpen = true
+	root.settingsTab = 5
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+	root.keymap["curl_import"] = "F2"
+	root.recording = "curl_import"
+	tt.Frame()
+	rect, ok := tt.Find("按下快捷键…")
+	if !ok {
+		t.Fatalf("recording row not shown: %v", tt.Texts())
+	}
+	x, y := rect.X+rect.W/2, rect.Y+rect.H/2
+	tt.PressButton(2, x, y)
+	tt.ReleaseButton(2, x, y)
+	tt.Frame()
+	if root.recording != "" {
+		t.Fatalf("still recording %q", root.recording)
+	}
+	if root.keymap["curl_import"] != mouseMiddleChord {
+		t.Fatalf("keymap = %#v", root.keymap)
+	}
+	if !tt.HasText("已设置为 鼠标中键") {
+		t.Fatalf("settings show %v", tt.Texts())
+	}
+}

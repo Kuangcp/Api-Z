@@ -41,3 +41,19 @@ func TestResolveTheme(t *testing.T) {
 		t.Fatal("system mode should keep base")
 	}
 }
+
+func TestMouseBindingRoundTrip(t *testing.T) {
+	if _, _, ok := parseChord(mouseMiddleChord); ok {
+		t.Fatal("mouse binding parsed as a keyboard chord")
+	}
+	button, ok := parseMouseChord(mouseMiddleChord)
+	if !ok || button != 2 {
+		t.Fatalf("parseMouseChord = %d, %v", button, ok)
+	}
+	if got := chordLabel(mouseMiddleChord); got != "鼠标中键" {
+		t.Fatalf("label = %q", got)
+	}
+	if got := mergedKeymap(map[string]string{"send": mouseMiddleChord})["send"]; got != mouseMiddleChord {
+		t.Fatalf("saved mouse binding dropped: %q", got)
+	}
+}

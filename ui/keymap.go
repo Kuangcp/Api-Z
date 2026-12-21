@@ -14,12 +14,37 @@ type keyAction struct {
 	Default string
 }
 
+// mouseMiddleChord binds an action to the middle mouse button. Bindings are
+// stored in the same keymap as keyboard chords; parseChord rejects them, so
+// handleShortcuts skips them and handlePointerInput runs them.
+const mouseMiddleChord = "MouseMiddle"
+
+// parseMouseChord maps a mouse binding to the button PressedButton reports:
+// 2 is the middle button.
+func parseMouseChord(s string) (int, bool) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "mousemiddle", "middle", "鼠标中键":
+		return 2, true
+	}
+	return 0, false
+}
+
+// chordLabel shows a binding in settings: mouse bindings get a Chinese name,
+// keyboard chords their canonical text.
+func chordLabel(s string) string {
+	if _, ok := parseMouseChord(s); ok {
+		return "鼠标中键"
+	}
+	return s
+}
+
 var keyActions = []keyAction{
 	{"send", "发送请求", "Ctrl+Enter"},
 	{"save", "保存请求", "Ctrl+S"},
 	{"search", "全局搜索", "Ctrl+K"},
 	{"recent", "最近请求切换", "Ctrl+Tab"},
 	{"new_request", "新建请求", "Ctrl+N"},
+	{"curl_import", "从剪贴板导入 cURL", mouseMiddleChord},
 	{"close_tab", "关闭当前标签", "Ctrl+W"},
 	{"delete_request", "删除选中请求", "Ctrl+D"},
 	{"find", "响应搜索", "Ctrl+F"},
@@ -41,6 +66,10 @@ func mergedKeymap(saved map[string]string) map[string]string {
 			continue
 		}
 		if _, _, ok := parseChord(chord); ok {
+			m[id] = chord
+			continue
+		}
+		if _, ok := parseMouseChord(chord); ok {
 			m[id] = chord
 		}
 	}
@@ -221,6 +250,8 @@ func (r *Root) runAction(id string, mods ui.Modifiers, c *ui.Context) {
 		r.openRecentOverlay(mods&ui.Shift != 0, mods)
 	case "new_request":
 		r.newRequestFromSelection()
+	case "curl_import":
+		r.importCurlFromClipboard(c)
 	case "close_tab":
 		if !r.closeTabAt(r.active) && r.active >= 0 && r.active < len(r.tabs) {
 			c.Toast("请求运行中，无法关闭")
@@ -264,6 +295,7 @@ func (r *Root) saveKeymap() {
 
 func (r *Root) handleRecording(c *ui.Context) {
 	if r.recording == "" {
+		r.pendingBinding = ""
 		return
 	}
 	if c.KeyDown(ui.KeyEscape) && c.Modifiers() == 0 {
@@ -271,11 +303,21 @@ func (r *Root) handleRecording(c *ui.Context) {
 		r.recordMsg = "已取消"
 		return
 	}
+	if chord := r.pendingBinding; chord != "" {
+		r.pendingBinding = ""
+		r.applyBinding(r.recording, chord)
+		return
+	}
 	chord, ok := detectChord(c)
 	if !ok {
 		return
 	}
-	id := r.recording
+	r.applyBinding(r.recording, chord)
+}
+
+// applyBinding records chord for action id, dropping a conflicting binding
+// held by another action.
+func (r *Root) applyBinding(id, chord string) {
 	for other, ch := range r.keymap {
 		if other != id && strings.EqualFold(ch, chord) {
 			delete(r.keymap, other)
@@ -284,5 +326,28 @@ func (r *Root) handleRecording(c *ui.Context) {
 	r.keymap[id] = chord
 	r.saveKeymap()
 	r.recording = ""
-	r.recordMsg = "已设置为 " + chord
+	r.pendingBinding = ""
+	r.recordMsg = "已设置为 " + chordLabel(chord)
+}
+
+// handlePointerInput runs mouse bindings from the keymap. It is wired as an
+// input observer, so it sees presses over the window's widgets without
+// taking them; the action runs in the next View, where keyboard actions do.
+func (r *Root) handlePointerInput(ev ui.InputEvent) {
+	if ev.Kind != ui.InputPointerDown || ev.Button != 2 {
+		return
+	}
+	if r.recording != "" {
+		r.pendingBinding = mouseMiddleChord
+		return
+	}
+	if r.settingsOpen || r.dialogOpen || r.searchOpen || r.recentOpen || r.moveOpen || r.envOpen || r.curlOpen {
+		return
+	}
+	for _, a := range keyActions {
+		if button, ok := parseMouseChord(r.keymap[a.ID]); ok && button == ev.Button {
+			r.pendingMouseAction = a.ID
+			return
+		}
+	}
 }

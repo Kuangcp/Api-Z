@@ -23,7 +23,7 @@ func (r *Root) settingsModal(c *ui.Context) {
 		r.settingsTab = 0
 	}
 	ui.Modal(c, &r.settingsOpen, func() {
-		ui.Row(c).Gap(12).Grow(1).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).Gap(12).Grow(1).AlignItems(ui.Stretch).ObserveInput(r.handlePointerInput).Children(func() {
 			ui.Column(c).Width(176).Padding(10).Gap(3).Radius(10).
 				Background(t.Surface).Children(func() {
 				ui.Text(c, "设置").FontSize(15).Bold().Padding(4, 4)
@@ -539,7 +539,7 @@ func fontSizeSelect(c *ui.Context, current int) (int, bool) {
 }
 
 func (r *Root) keymapSettings(c *ui.Context, t *ui.Theme) {
-	ui.Text(c, "点击「录制」后按下组合键；Esc 取消。冲突的旧绑定会被移除。").
+	ui.Text(c, "点击「录制」后按下组合键或鼠标中键；Esc 取消。冲突的旧绑定会被移除。").
 		FontSize(11.5).TextColor(t.TextMuted)
 	ui.Column(c).Children(func() {
 		for _, a := range keyActions {
@@ -549,7 +549,7 @@ func (r *Root) keymapSettings(c *ui.Context, t *ui.Theme) {
 				if r.recording == a.ID {
 					ui.Text(c, "按下快捷键…").FontSize(11.5).TextColor(t.Accent).Grow(1)
 				} else {
-					ui.Text(c, r.keymap[a.ID]).Font("monospace").FontSize(11.5).Width(150)
+					ui.Text(c, chordLabel(r.keymap[a.ID])).Font("monospace").FontSize(11.5).Width(150)
 					ui.Spacer(c)
 				}
 				if r.recording == a.ID {

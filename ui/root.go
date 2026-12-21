@@ -195,6 +195,10 @@ type Root struct {
 	recording   string
 	recordMsg   string
 	settingsErr string
+	// pendingBinding and pendingMouseAction carry input observers' events to
+	// the next View: a recorded mouse binding, and a bound mouse action.
+	pendingBinding     string
+	pendingMouseAction string
 
 	openAPIOpen   bool
 	openAPIName   string
@@ -347,8 +351,12 @@ func (r *Root) View(c *ui.Context) {
 	}
 	r.handleRecording(c)
 	r.handleShortcuts(c)
+	if id := r.pendingMouseAction; id != "" {
+		r.pendingMouseAction = ""
+		r.runAction(id, c.Modifiers(), c)
+	}
 	t := c.Theme()
-	ui.Column(c).Fill().Children(func() {
+	ui.Column(c).Fill().ObserveInput(r.handlePointerInput).Children(func() {
 		ui.Split(c, &r.sidebarWidth, func() {
 			r.sidebar(c)
 		}, func() {
