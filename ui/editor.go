@@ -477,8 +477,6 @@ func (ed *Editor) requestHeader(c *ui.Context) {
 		}
 		methodSel.Trigger.Children(func() {
 			ui.Text(c, ed.Method).FontSize(12).Bold().TextColor(methodColor(c, ed.Method))
-			ui.Spacer(c)
-			ui.Text(c, "▾").FontSize(9).TextColor(t.TextMuted)
 		})
 		methodSel.Popup(func(panel ui.Element) {
 			panel.Padding(4).Background(t.Surface).Border(1, t.Border).Radius(6)
