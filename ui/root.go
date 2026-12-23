@@ -397,6 +397,23 @@ func (r *Root) View(c *ui.Context) {
 	r.responseFind(c)
 	r.curlDialog(c)
 	r.snippetManager(c)
+	r.windowRim(c)
+}
+
+// windowRim draws a 1px border around the whole window in the theme's border
+// color, so the frameless window stands out from the desktop behind it. The
+// radius follows the window's native corners (square when maximized or in
+// full screen); the rim is painted last, over dialogs, and takes no input.
+func (r *Root) windowRim(c *ui.Context) {
+	t := c.Theme()
+	radius := themeRadius(r.themePrefs)
+	if r.win != nil && (r.win.IsMaximized() || r.win.IsFullScreen()) {
+		radius = 0
+	}
+	ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).IgnoreInput(true).AccessHidden(true).
+		Draw(func(p *ui.Painter, rect ui.Rect) {
+			p.Stroke(rect, t.Border, radius, 1)
+		})
 }
 
 const (

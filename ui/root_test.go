@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"image/color"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -250,4 +251,28 @@ func near(a, b float32) bool {
 		d = -d
 	}
 	return d < 0.6
+}
+
+func TestWindowRimDrawsBorder(t *testing.T) {
+	store, paths := collectionTestStore(t)
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	tt := ui.NewTester(root.View, 640, 400)
+	tt.Frame()
+	img := tt.Image()
+	b := img.Bounds()
+	midX, midY := b.Dx()/2, b.Dy()/2
+	left := img.RGBAAt(0, midY)
+	for _, c := range []color.RGBA{
+		img.RGBAAt(b.Dx()-1, midY),
+		img.RGBAAt(midX, 0),
+		img.RGBAAt(midX, b.Dy()-1),
+	} {
+		if c != left {
+			t.Fatalf("window rim not uniform: left=%v other=%v", left, c)
+		}
+	}
+	if inner := img.RGBAAt(1, midY); inner == left {
+		t.Fatalf("window rim missing: edge and inner pixel both %v", left)
+	}
 }
