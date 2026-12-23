@@ -205,6 +205,16 @@ func (r *Root) handleShortcuts(c *ui.Context) {
 		}
 		return
 	}
+	if r.respFindOpen {
+		if c.KeyDown(ui.KeyEscape) {
+			r.closeResponseFind()
+			return
+		}
+		if c.Shortcut(ui.Ctrl, ui.KeyF) {
+			r.openResponseFind()
+			return
+		}
+	}
 	if r.settingsOpen || r.dialogOpen || r.searchOpen || r.moveOpen || r.envOpen || r.recording != "" {
 		return
 	}

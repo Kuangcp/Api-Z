@@ -5,7 +5,37 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+
+	"api-z/httpclient"
 )
+
+// responseFindLimit caps the stored hits; the response lists stay virtualized
+// and searching a 600KB response stays interactive.
+const responseFindLimit = 500
+
+const (
+	findViewRaw = iota
+	findViewModel
+	findViewAgui
+)
+
+// findEntry is one searchable line of the response view that is on screen:
+// row is the index in that view's list to scroll to.
+type findEntry struct {
+	row  int
+	text string
+}
+
+// closeResponseFind drops the find state and the lines it searched.
+func (r *Root) closeResponseFind() {
+	r.respFindOpen = false
+	r.respFindQuery = ""
+	r.respFindLastQuery = ""
+	r.respFindEntries = nil
+	r.respFindHits = nil
+	r.respFindSel = 0
+	r.respFindVersion = 0
+}
 
 func (r *Root) openResponseFind() {
 	ed := r.activeEditor()
@@ -13,116 +43,265 @@ func (r *Root) openResponseFind() {
 		r.status = "没有打开的请求"
 		return
 	}
-	r.respFindHistory = ed.hist != nil
-	text := ""
-	if ed.hist != nil {
-		text = strings.TrimSuffix(ed.hist.Body, "\n")
-	} else {
-		text = r.session(ed.ID).CopyText()
+	if r.respFindOpen && r.respFindEditor == ed.ID && r.respFindHistory == (ed.hist != nil) {
+		return
 	}
-	if text == "" {
+	view, version, ok := r.responseFindSource(ed)
+	if !ok {
+		r.status = "响应为空，暂无可搜索内容"
+		return
+	}
+	entries := r.buildFindEntries(ed, view)
+	if len(entries) == 0 && view == findViewRaw {
 		r.status = "响应为空，暂无可搜索内容"
 		return
 	}
 	r.respFindOpen = true
+	r.respFindHistory = ed.hist != nil
+	r.respFindEditor = ed.ID
+	r.respFindView = view
+	r.respFindVersion = version
+	r.respFindEntries = entries
 	r.respFindQuery = ""
 	r.respFindLastQuery = "\x00"
-	r.respFindLines = strings.Split(text, "\n")
 	r.respFindHits = nil
 	r.respFindSel = 0
-	r.respFindEditor = ed.ID
-	r.respFindList = ui.ListState{}
 }
 
-func (r *Root) responseFind(c *ui.Context) {
-	if !r.respFindOpen {
+// responseFindSource reports which view is on screen, a version that changes
+// when its content does, and whether there is anything to search.
+func (r *Root) responseFindSource(ed *Editor) (int, uint64, bool) {
+	if ed.hist != nil {
+		switch ed.histStreamMode {
+		case 1:
+			return findViewModel, uint64(len(ed.histModelLines)), true
+		case 2:
+			return findViewAgui, uint64(len(ed.histAguiRows)), true
+		default:
+			return findViewRaw, uint64(len(ed.histLines)), true
+		}
+	}
+	snap := r.session(ed.ID).Snapshot()
+	switch ed.StreamMode {
+	case 1:
+		return findViewModel, snap.ModelVer, true
+	case 2:
+		return findViewAgui, snap.AguiVer, true
+	default:
+		if snap.LineCount == 0 {
+			return findViewRaw, 0, false
+		}
+		return findViewRaw, uint64(snap.LineCount), true
+	}
+}
+
+// buildFindEntries lists what the current view shows, so the search follows
+// the Model and AGUI views instead of only the Raw events.
+func (r *Root) buildFindEntries(ed *Editor, view int) []findEntry {
+	switch view {
+	case findViewModel:
+		lines := ed.modelLines
+		if ed.hist != nil {
+			lines = ed.histModelLines
+		}
+		entries := make([]findEntry, 0, len(lines))
+		for i, line := range lines {
+			entries = append(entries, findEntry{row: i, text: line})
+		}
+		return entries
+	case findViewAgui:
+		rows := ed.aguiRows
+		if ed.hist != nil {
+			rows = ed.histAguiRows
+		}
+		entries := make([]findEntry, 0, len(rows))
+		for i, row := range rows {
+			entries = append(entries, findEntry{row: i, text: aguiRowFindText(row)})
+		}
+		return entries
+	default:
+		var text string
+		if ed.hist != nil {
+			text = strings.Join(ed.histLines, "\n")
+		} else {
+			text = r.session(ed.ID).CopyText()
+		}
+		lines := strings.Split(text, "\n")
+		entries := make([]findEntry, 0, len(lines))
+		for i, line := range lines {
+			entries = append(entries, findEntry{row: i, text: line})
+		}
+		return entries
+	}
+}
+
+// aguiRowFindText is the text a rendered AGUI row shows, for searching.
+func aguiRowFindText(row aguiRow) string {
+	m := row.msg
+	switch row.kind {
+	case httpclient.AguiText:
+		return row.text
+	case httpclient.AguiToolCall:
+		return strings.Join([]string{m.ToolName, m.Args, m.Result, m.Reason, m.UIContent}, "\n")
+	case httpclient.AguiInterrupt:
+		return strings.Join([]string{m.Text, m.UIContent}, "\n")
+	default:
+		return m.Text
+	}
+}
+
+// responseFindBar is the floating find widget at the response area's top
+// right: input, match count, previous/next and close.
+func (r *Root) responseFindBar(c *ui.Context) {
+	t := c.Theme()
+	ed := r.editorByID(r.respFindEditor)
+	if ed == nil {
+		r.closeResponseFind()
 		return
 	}
-	t := c.Theme()
-	ui.Modal(c, &r.respFindOpen, func() {
-		ui.Text(c, "搜索响应").FontSize(15).Bold()
-		input := ui.TextInput(c, &r.respFindQuery).
-			Placeholder("搜索 Raw/响应正文；Enter 跳到第一个结果").AutoFocus()
-		q := strings.ToLower(strings.TrimSpace(r.respFindQuery))
-		if q != r.respFindLastQuery {
-			r.respFindLastQuery = q
-			r.respFindHits = r.respFindHits[:0]
-			if q != "" {
-				for i, line := range r.respFindLines {
-					if strings.Contains(strings.ToLower(line), q) {
-						r.respFindHits = append(r.respFindHits, i)
-						if len(r.respFindHits) >= 500 {
-							break
+	// Follow the view: switching Raw/Model/AGUI while the bar is open
+	// re-targets the search instead of leaving it on stale lines.
+	if view, version, ok := r.responseFindSource(ed); !ok {
+		r.closeResponseFind()
+		return
+	} else if view != r.respFindView || version != r.respFindVersion {
+		r.respFindView = view
+		r.respFindVersion = version
+		r.respFindEntries = r.buildFindEntries(ed, view)
+		r.respFindLastQuery = "\x00"
+	}
+	ui.Row(c).Absolute().Top(t.Space(1)).Right(t.Space(1.5)).Gap(4).
+		AlignItems(ui.Center).Padding(2, 6).Radius(6).
+		Background(t.Surface).Border(1, t.Border).Width(t.Space(84)).
+		ObserveInput(func(ev ui.InputEvent) {
+			if ev.Kind != ui.InputKeyDown || ev.Key != ui.KeyEnter {
+				return
+			}
+			if ev.Mods&ui.Shift != 0 {
+				r.stepResponseHit(-1)
+			} else {
+				r.stepResponseHit(1)
+			}
+		}).
+		Children(func() {
+			ui.Icon(c, iconSearch).FontSize(13).TextColor(t.TextMuted)
+			input := ui.TextInput(c, &r.respFindQuery).
+				Placeholder("搜索响应").Label("搜索响应").
+				Height(24).Grow(1).Padding(0, 4)
+			// Keep the caret in the find box so Enter always means
+			// next/previous rather than activating a focused arrow button.
+			input.Focus()
+			q := strings.ToLower(strings.TrimSpace(r.respFindQuery))
+			if q != r.respFindLastQuery {
+				r.respFindLastQuery = q
+				r.respFindHits = r.respFindHits[:0]
+				if q != "" {
+					for i, entry := range r.respFindEntries {
+						if strings.Contains(strings.ToLower(entry.text), q) {
+							r.respFindHits = append(r.respFindHits, i)
+							if len(r.respFindHits) >= responseFindLimit {
+								break
+							}
 						}
 					}
 				}
-			}
-		}
-		if q == "" {
-			ui.Text(c, "输入关键字搜索当前响应正文。").FontSize(11).TextColor(t.TextMuted)
-		} else {
-			label := fmt.Sprintf("%d 处匹配", len(r.respFindHits))
-			if len(r.respFindHits) == 500 {
-				label += "（上限）"
-			}
-			ui.Text(c, label).FontSize(11).TextColor(t.TextMuted)
-		}
-		if len(r.respFindHits) == 0 {
-			if q != "" {
-				ui.Text(c, "没有匹配内容").FontSize(12).TextColor(t.TextMuted).Padding(8)
-			}
-		} else {
-			ui.List(c, &r.respFindList, len(r.respFindHits), func(i int) {
-				lineNo := r.respFindHits[i]
-				line := r.respFindLines[lineNo]
-				btn := ui.ButtonBase(c).Label(fmt.Sprintf("第 %d 行", lineNo+1)).
-					Justify(ui.Start).Padding(3, 6).Radius(4)
-				if btn.Hovered() {
-					btn.Background(t.SurfaceHover)
+				r.respFindSel = 0
+				if len(r.respFindHits) > 0 {
+					r.scrollResponseHit()
 				}
-				btn.Children(func() {
-					ui.Text(c, fmt.Sprintf("%d", lineNo+1)).Font("monospace").
-						FontSize(10.5).TextColor(t.TextMuted).Width(58)
-					ui.Text(c, clipLine(line, 600)).Font("monospace").FontSize(11).
-						SingleLine().Grow(1)
-				})
-				if btn.Clicked() {
-					r.jumpResponseLine(lineNo)
-				}
-			}).Height(360)
-			if input.Submitted() {
-				r.jumpResponseLine(r.respFindHits[0])
 			}
-		}
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, "关闭").Clicked() {
-				r.respFindOpen = false
+			switch {
+			case q == "":
+				ui.Text(c, "0/0").FontSize(10.5).TextColor(t.TextMuted)
+			case len(r.respFindHits) == 0:
+				ui.Text(c, "0/0").FontSize(10.5).TextColor(t.Danger)
+			default:
+				label := fmt.Sprintf("%d/%d", r.respFindSel+1, len(r.respFindHits))
+				if len(r.respFindHits) >= responseFindLimit {
+					label += "+"
+				}
+				ui.Text(c, label).FontSize(10.5).TextColor(t.TextMuted)
+			}
+			if iconButtonPlain(c, iconArrowUp, "上一个匹配").Disabled(len(r.respFindHits) == 0).Clicked() {
+				r.stepResponseHit(-1)
+			}
+			if iconButtonPlain(c, iconArrowDown, "下一个匹配").Disabled(len(r.respFindHits) == 0).Clicked() {
+				r.stepResponseHit(1)
+			}
+			if iconButtonPlain(c, iconX, "关闭搜索").Clicked() {
+				r.closeResponseFind()
 			}
 		})
-	}).Width(820).Height(560)
 }
 
-func (r *Root) jumpResponseLine(line int) {
+// stepResponseHit moves to the next/previous match, wrapping around, and
+// keeps the find bar open as VSCode's find widget does.
+func (r *Root) stepResponseHit(delta int) {
+	n := len(r.respFindHits)
+	if n == 0 {
+		return
+	}
+	i := (r.respFindSel + delta) % n
+	if i < 0 {
+		i += n
+	}
+	r.respFindSel = i
+	r.scrollResponseHit()
+	// Keep the caret in the find box, as VSCode's widget does, so Enter and
+	// typing continue to work after clicking the arrows.
+}
+
+// scrollResponseHit centers the current match in its own view: Raw lines,
+// Model lines and AGUI rows each keep the view the user is looking at.
+func (r *Root) scrollResponseHit() {
+	if r.respFindSel < 0 || r.respFindSel >= len(r.respFindHits) {
+		return
+	}
+	hit := r.respFindHits[r.respFindSel]
+	if hit < 0 || hit >= len(r.respFindEntries) {
+		return
+	}
+	row := r.respFindEntries[hit].row
 	ed := r.editorByID(r.respFindEditor)
-	if ed != nil {
-		ed.RespTab = 0
-		if r.respFindHistory {
+	if ed == nil {
+		return
+	}
+	ed.RespTab = 0
+	if ed.hist != nil {
+		switch r.respFindView {
+		case findViewModel:
+			ed.histStreamMode = 1
+			ed.histModelList.ScrollTo(row, ui.Center)
+		case findViewAgui:
+			ed.histStreamMode = 2
+			ed.histAguiList.ScrollTo(row, ui.Center)
+		default:
 			ed.histStreamMode = 0
 			ed.histSelectedEvent = -1
 			ed.histEventIdx = -1
 			ed.histEventEd = nil
-			ed.histList.ScrollTo(line, ui.Center)
-		} else {
+			ed.histList.ScrollTo(row, ui.Center)
+		}
+	} else {
+		switch r.respFindView {
+		case findViewModel:
+			ed.StreamMode = 1
+			ed.viewPicked = true
+			ed.ModelList.ScrollTo(row, ui.Center)
+		case findViewAgui:
+			ed.StreamMode = 2
+			ed.viewPicked = true
+			ed.AguiList.ScrollTo(row, ui.Center)
+		default:
 			ed.StreamMode = 0
 			ed.viewPicked = true
 			ed.mcpViewMode = 1
-			ed.RawList.ScrollTo(line, ui.Center)
+			ed.RawList.ScrollTo(row, ui.Center)
 		}
-		r.active = r.tabIndex(ed.ID)
-		r.selected = ed.ID
-		r.touchMRU(ed.ID)
 	}
-	r.respFindOpen = false
+	r.active = r.tabIndex(ed.ID)
+	r.selected = ed.ID
+	r.touchMRU(ed.ID)
 }
 
 func (r *Root) tabIndex(id string) int {

@@ -237,13 +237,14 @@ type Root struct {
 
 	respFindOpen      bool
 	respFindQuery     string
-	respFindLines     []string
+	respFindEntries   []findEntry
 	respFindHits      []int
-	respFindList      ui.ListState
 	respFindSel       int
 	respFindEditor    string
 	respFindHistory   bool
 	respFindLastQuery string
+	respFindView      int
+	respFindVersion   uint64
 
 	curlOpen bool
 	curlText string
@@ -438,7 +439,6 @@ func (r *Root) View(c *ui.Context) {
 	r.mcpDialog(c)
 	r.mcpLogModal(c)
 	r.mcpRetryModal(c)
-	r.responseFind(c)
 	r.curlDialog(c)
 	r.snippetManager(c)
 	r.windowRim(c)
@@ -1182,7 +1182,16 @@ func (r *Root) main(c *ui.Context) {
 		ui.SplitPercent(c, &r.requestPercent, func() {
 			ed.requestPane(c)
 		}, func() {
-			ed.responsePane(c)
+			ui.Column(c).Fill().Children(func() {
+				ed.responsePane(c)
+				if r.respFindOpen && r.respFindEditor == ed.ID {
+					if r.respFindHistory != (ed.hist != nil) {
+						r.closeResponseFind()
+					} else {
+						r.responseFindBar(c)
+					}
+				}
+			})
 		}).Grow(1)
 	})
 }

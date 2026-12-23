@@ -323,7 +323,7 @@ func TestGlobalSearchCollectionFilter(t *testing.T) {
 func TestResponseSearch(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain")
-		fmt.Fprint(w, "line one\nneedle here\nline three")
+		fmt.Fprint(w, "line one\nneedle here\nline three\nanother needle line")
 	}))
 	defer srv.Close()
 	store, paths := collectionTestStore(t)
@@ -346,12 +346,76 @@ func TestResponseSearch(t *testing.T) {
 	}
 	root.respFindQuery = "needle"
 	tt.Frame()
-	if !tt.HasText("1 处匹配") || !tt.HasText("第 2 行") {
-		t.Fatalf("response search results = %v", tt.Texts())
+	if len(root.respFindHits) != 2 || root.respFindHits[0] != 1 || root.respFindHits[1] != 3 {
+		t.Fatalf("hits = %v", root.respFindHits)
 	}
-	root.jumpResponseLine(root.respFindHits[0])
-	tt.Frame()
-	if root.respFindOpen || ed.RespTab != 0 || ed.StreamMode != 0 {
+	if !tt.HasText("1/2") {
+		t.Fatalf("find counter = %v", tt.Texts())
+	}
+	// The first hit shows itself in the Raw view without closing the bar.
+	if ed.RespTab != 0 || ed.StreamMode != 0 || !root.respFindOpen {
 		t.Fatalf("jump = open:%v tab:%d mode:%d", root.respFindOpen, ed.RespTab, ed.StreamMode)
+	}
+	if err := tt.Click("下一个匹配"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if root.respFindSel != 1 || !tt.HasText("2/2") {
+		t.Fatalf("next = sel:%d texts:%v", root.respFindSel, tt.Texts())
+	}
+	if err := tt.Click("下一个匹配"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if root.respFindSel != 0 || !tt.HasText("1/2") {
+		t.Fatalf("wrap = sel:%d", root.respFindSel)
+	}
+	if err := tt.Click("上一个匹配"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if root.respFindSel != 1 || !tt.HasText("2/2") {
+		t.Fatalf("prev wrap = sel:%d", root.respFindSel)
+	}
+	// Enter steps to the next match and Shift+Enter to the previous one.
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !root.respFindOpen || root.respFindSel != 0 {
+		t.Fatalf("enter = open:%v sel:%d", root.respFindOpen, root.respFindSel)
+	}
+	tt.Key(ui.Shift, ui.KeyEnter)
+	tt.Frame()
+	if root.respFindSel != 1 || !tt.HasText("2/2") {
+		t.Fatalf("shift+enter = sel:%d", root.respFindSel)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if root.respFindOpen {
+		t.Fatal("escape did not close the find bar")
+	}
+
+	// The same floating bar searches the HAR history.
+	list, _ := store.ListExchanges(rid, 1)
+	if len(list) != 1 {
+		t.Fatalf("exchanges = %d", len(list))
+	}
+	ed.openHistory(list[0].HARPath)
+	tt.Frame()
+	tt.Key(ui.Ctrl, ui.KeyF)
+	tt.Frame()
+	if !root.respFindOpen || !root.respFindHistory {
+		t.Fatalf("history find = open:%v history:%v", root.respFindOpen, root.respFindHistory)
+	}
+	root.respFindQuery = "needle"
+	tt.Frame()
+	if len(root.respFindHits) != 2 || ed.histStreamMode != 0 {
+		t.Fatalf("history hits = %v mode=%d", root.respFindHits, ed.histStreamMode)
+	}
+	if err := tt.Click("关闭搜索"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if root.respFindOpen || root.respFindEntries != nil {
+		t.Fatalf("history find not closed: open=%v entries=%d", root.respFindOpen, len(root.respFindEntries))
 	}
 }

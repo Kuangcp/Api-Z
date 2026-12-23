@@ -308,6 +308,9 @@ func (ed *Editor) openHistory(path string) {
 		return
 	}
 	ed.hist = &resp
+	if ed.root != nil {
+		ed.root.closeResponseFind()
+	}
 	if ed.RespTab > 2 {
 		ed.RespTab = 0
 	}
