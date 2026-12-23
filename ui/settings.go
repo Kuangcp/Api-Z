@@ -61,7 +61,7 @@ func (r *Root) settingsModal(c *ui.Context) {
 						case "请求":
 							r.reloadCookieDraft()
 						case "响应":
-							r.modelPathInput = r.responsePrefs.ModelPath
+							r.loadModelPathDraft()
 						case "片段":
 							r.reloadSnippets()
 						case "成本":

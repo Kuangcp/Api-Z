@@ -41,9 +41,10 @@ type Spec struct {
 	RequestTimeout    time.Duration
 	// ReadTimeout bounds the wait for the response headers/first byte.
 	ReadTimeout time.Duration
-	// ModelPath is a JSONPath subset used by the Model view to extract text
-	// from each SSE data event. Empty keeps the provider heuristics.
-	ModelPath string
+	// ModelPaths are JSONPath subsets used by the Model view to extract text
+	// from each SSE data event, concatenated in order. Empty keeps the
+	// provider heuristics.
+	ModelPaths []string
 	// UseCookies lets the client jar send saved cookies and store Set-Cookie
 	// for this exchange. Requests with any other auth type stay cookie-free.
 	UseCookies bool

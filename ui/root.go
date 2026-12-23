@@ -177,7 +177,7 @@ type Root struct {
 	requestPrefs       app.RequestPrefs
 	responsePrefsPath  string
 	responsePrefs      app.ResponsePrefs
-	modelPathInput     string
+	modelPathDraft     []string
 	readTimeoutInput   string
 	totalTimeoutInput  string
 	syncKeyInput       string
@@ -307,7 +307,7 @@ func NewRoot(paths app.Paths, store *app.Store, tree app.Tree, env app.EnvState)
 	r.syncPrefs, _ = app.LoadSyncPrefs(r.syncPath)
 	r.requestPrefs = app.LoadRequestPrefs(r.requestPrefsPath)
 	r.responsePrefs = app.LoadResponsePrefs(r.responsePrefsPath)
-	r.modelPathInput = r.responsePrefs.ModelPath
+	r.loadModelPathDraft()
 	r.pricing = app.LoadPricing(r.pricingPath)
 	r.reloadPricingDraft()
 	r.readTimeoutInput = fmtTimeoutSeconds(r.requestPrefs.ReadTimeoutMS)
@@ -342,13 +342,13 @@ func (r *Root) Attach(win *mygo.Window) {
 	})
 }
 
-// modelExtractPath is the JSONPath the Model view uses for SSE payloads,
+// modelExtractPaths are the JSONPaths the Model view uses for SSE payloads,
 // configured once in 设置 → 响应 → SSE and applied to every request.
-func (r *Root) modelExtractPath() string {
+func (r *Root) modelExtractPaths() []string {
 	if r == nil {
-		return ""
+		return nil
 	}
-	return r.responsePrefs.ModelPath
+	return r.responsePrefs.ModelPaths
 }
 
 // SetAppIconPNG provides the icon drawn at the start of the collection bar.

@@ -678,7 +678,7 @@ func (ed *Editor) buildSpecE() (httpclient.Spec, error) {
 	readMS, totalMS := ed.root.requestTimeoutsMS()
 	spec.ReadTimeout = time.Duration(readMS) * time.Millisecond
 	spec.RequestTimeout = time.Duration(totalMS) * time.Millisecond
-	spec.ModelPath = ed.root.modelExtractPath()
+	spec.ModelPaths = ed.root.modelExtractPaths()
 	ed.resetMCPResponse()
 	return spec, nil
 }

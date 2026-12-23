@@ -121,7 +121,7 @@ type Session struct {
 	sse        httpclient.SSEParser
 	agui       *httpclient.AguiState
 	model      *httpclient.ModelState
-	modelPath  string
+	modelPaths []string
 	modelEpoch uint64
 
 	lastNotify  time.Time
@@ -268,8 +268,8 @@ func (s *Session) start(spec httpclient.Spec, logMsg string, run func(context.Co
 	s.agui = httpclient.NewAguiState()
 	s.model = &httpclient.ModelState{}
 	s.modelEpoch++
-	s.modelPath = strings.TrimSpace(spec.ModelPath)
-	if extractor := ModelTextExtractor(s.modelPath); extractor != nil {
+	s.modelPaths = NormalizeResponsePrefs(ResponsePrefs{ModelPaths: spec.ModelPaths}).ModelPaths
+	if extractor := ModelTextExtractor(s.modelPaths); extractor != nil {
 		s.model.SetExtractor(extractor)
 	}
 	s.doneCh = make(chan struct{})
@@ -501,14 +501,14 @@ func (s *Session) ModelVersion() uint64 {
 	return s.modelVersionLocked()
 }
 
-// SetModelPath switches the Model view between automatic provider heuristics
-// and a JSONPath extraction. Events already received are replayed so the view
-// updates immediately.
-func (s *Session) SetModelPath(path string) {
+// SetModelPaths switches the Model view between automatic provider
+// heuristics and JSONPath extractions. Events already received are replayed
+// so the view updates immediately.
+func (s *Session) SetModelPaths(paths []string) {
 	s.mu.Lock()
-	s.modelPath = strings.TrimSpace(path)
+	s.modelPaths = NormalizeResponsePrefs(ResponsePrefs{ModelPaths: paths}).ModelPaths
 	s.modelEpoch++
-	s.model.SetExtractor(ModelTextExtractor(s.modelPath))
+	s.model.SetExtractor(ModelTextExtractor(s.modelPaths))
 	for _, ev := range s.sseEvents {
 		s.model.Apply(ev)
 	}

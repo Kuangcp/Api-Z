@@ -228,8 +228,8 @@ func TestModelCustomExtractPathLiveAndHistory(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		fl := w.(http.Flusher)
-		fmt.Fprint(w, "data: {\"payload\":{\"msg\":\"A\"}}\n\n")
-		fmt.Fprint(w, "data: {\"payload\":{\"msg\":\"B\"}}\n\n")
+		fmt.Fprint(w, "data: {\"payload\":{\"msg\":\"A\",\"tag\":\"1\"}}\n\n")
+		fmt.Fprint(w, "data: {\"payload\":{\"msg\":\"B\",\"tag\":\"2\"}}\n\n")
 		fl.Flush()
 	}))
 	defer srv.Close()
@@ -260,16 +260,22 @@ func TestModelCustomExtractPathLiveAndHistory(t *testing.T) {
 	root.settingsOpen = true
 	root.settingsTab = settingsSectionIndex("响应")
 	tt.Frame()
-	if _, ok := tt.Find("Model 提取路径"); !ok {
+	if err := tt.Click("Model 提取路径 1"); err != nil {
 		t.Fatalf("settings extraction input missing: %v", tt.Texts())
-	}
-	if err := tt.Click("Model 提取路径"); err != nil {
-		t.Fatal(err)
 	}
 	tt.Frame()
 	tt.Type("$.payload.msg")
-	if root.modelPathInput != "$.payload.msg" {
-		t.Fatalf("typed path = %q", root.modelPathInput)
+	if err := tt.Click("添加路径"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("Model 提取路径 2"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Type("$.payload.tag")
+	if got := len(root.modelPathDraft); got != 2 {
+		t.Fatalf("draft paths = %v", root.modelPathDraft)
 	}
 	if err := tt.Click("应用"); err != nil {
 		t.Fatal(err)
@@ -277,14 +283,15 @@ func TestModelCustomExtractPathLiveAndHistory(t *testing.T) {
 	tt.Frame()
 	root.settingsOpen = false
 	tt.Frame()
-	if got := root.session(rid).ModelText(); got != "AB" {
+	if got := root.session(rid).ModelText(); got != "A1B2" {
 		t.Fatalf("live model text = %q", got)
 	}
-	if !tt.HasText("AB") {
+	if !tt.HasText("A1B2") {
 		t.Fatalf("model view = %v", ed.modelLines)
 	}
-	if got := app.LoadResponsePrefs(root.responsePrefsPath).ModelPath; got != "$.payload.msg" {
-		t.Fatalf("persisted path = %q", got)
+	persisted := app.LoadResponsePrefs(root.responsePrefsPath).ModelPaths
+	if len(persisted) != 2 || persisted[0] != "$.payload.msg" || persisted[1] != "$.payload.tag" {
+		t.Fatalf("persisted paths = %v", persisted)
 	}
 
 	exchanges, _ := store.ListExchanges(rid, 1)
@@ -294,10 +301,31 @@ func TestModelCustomExtractPathLiveAndHistory(t *testing.T) {
 	ed.openHistory(exchanges[0].HARPath)
 	ed.histStreamMode = 1
 	tt.Frame()
-	if got := strings.Join(ed.histModelLines, ""); got != "AB" {
+	if got := strings.Join(ed.histModelLines, ""); got != "A1B2" {
 		t.Fatalf("history model text = %q", got)
 	}
-	if !tt.HasText("AB") {
+	if !tt.HasText("A1B2") {
 		t.Fatalf("history model view = %v", ed.histModelLines)
+	}
+
+	// Dropping the second path falls back to the first alone, live and in
+	// the open history view.
+	root.settingsOpen = true
+	tt.Frame()
+	if err := tt.Click("删除路径 2"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("应用"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	root.settingsOpen = false
+	tt.Frame()
+	if got := root.session(rid).ModelText(); got != "AB" {
+		t.Fatalf("live model text after delete = %q", got)
+	}
+	if got := strings.Join(ed.histModelLines, ""); got != "AB" {
+		t.Fatalf("history model text after delete = %q", got)
 	}
 }
