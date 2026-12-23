@@ -1053,6 +1053,12 @@ func splitMarkdown(s string, n int) []string {
 		buf.Reset()
 	}
 	for i := 0; i < len(lines); {
+		if end, closing, ok := markdownFenceAt(lines, i); ok {
+			flush()
+			out = append(out, splitMarkdownFence(lines[i:end], closing != "", n)...)
+			i = end
+			continue
+		}
 		if end, ok := markdownTableEnd(lines, i); ok {
 			flush()
 			out = append(out, splitMarkdownTable(lines[i:end], n)...)
@@ -1087,6 +1093,106 @@ func splitLinesKeepEnds(s string) []string {
 		}
 		out = append(out, s[:i+1])
 		s = s[i+1:]
+	}
+	return out
+}
+
+// markdownFenceAt reports whether lines[i] opens a fenced code block, where
+// the block ends (after the closing fence, or at the end while still open)
+// and the closing fence line when there is one.
+func markdownFenceAt(lines []string, i int) (int, string, bool) {
+	ch, count, ok := markdownFenceMarker(lines[i])
+	if !ok {
+		return 0, "", false
+	}
+	for j := i + 1; j < len(lines); j++ {
+		if markdownFenceCloses(lines[j], ch, count) {
+			return j + 1, lines[j], true
+		}
+	}
+	return len(lines), "", true
+}
+
+// markdownFenceMarker reports the fence character and run length of an
+// opening (or closing) ``` / ~~~ line.
+func markdownFenceMarker(line string) (byte, int, bool) {
+	t := strings.TrimLeft(line, " \t")
+	if len(t) < 3 {
+		return 0, 0, false
+	}
+	ch := t[0]
+	if ch != '`' && ch != '~' {
+		return 0, 0, false
+	}
+	n := 0
+	for n < len(t) && t[n] == ch {
+		n++
+	}
+	if n < 3 {
+		return 0, 0, false
+	}
+	return ch, n, true
+}
+
+// markdownFenceCloses reports a closing fence line for the given marker.
+func markdownFenceCloses(line string, ch byte, n int) bool {
+	t := strings.TrimSpace(line)
+	if len(t) < n {
+		return false
+	}
+	for k := 0; k < n; k++ {
+		if t[k] != ch {
+			return false
+		}
+	}
+	return strings.TrimSpace(t[n:]) == ""
+}
+
+// splitMarkdownFence splits a fenced code block, repeating the opening fence
+// (and the closing one when the block has it) in every chunk, so a chunk
+// never starts with naked code lines that would render as prose.
+func splitMarkdownFence(block []string, closed bool, n int) []string {
+	opening := block[0]
+	body := block[1:]
+	closing := ""
+	if closed && len(body) > 0 {
+		closing = body[len(body)-1]
+		body = body[:len(body)-1]
+	}
+	total := len(opening) + len(closing)
+	for _, line := range body {
+		total += len(line)
+	}
+	if total <= n || len(body) == 0 {
+		return []string{strings.Join(block, "")}
+	}
+	out := make([]string, 0, total/n+2)
+	emit := func(cur string) {
+		out = append(out, cur+closing)
+	}
+	var buf strings.Builder
+	buf.WriteString(opening)
+	for _, line := range body {
+		if len(line) > n {
+			if buf.Len() > len(opening) {
+				emit(buf.String())
+				buf.Reset()
+				buf.WriteString(opening)
+			}
+			for _, part := range splitText(line, n) {
+				out = append(out, opening+part+closing)
+			}
+			continue
+		}
+		if buf.Len() > len(opening) && buf.Len()+len(line)+len(closing) > n {
+			emit(buf.String())
+			buf.Reset()
+			buf.WriteString(opening)
+		}
+		buf.WriteString(line)
+	}
+	if buf.Len() > len(opening) {
+		emit(buf.String())
 	}
 	return out
 }
