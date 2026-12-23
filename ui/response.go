@@ -454,7 +454,7 @@ func (ed *Editor) historyPane(c *ui.Context) {
 		case 1:
 			if ed.histModelMarkdown {
 				if ed.histModelMdRows == nil {
-					ed.histModelMdRows = splitText(strings.Join(ed.histModelLines, "\n"), aguiChunkSize)
+					ed.histModelMdRows = splitMarkdown(strings.Join(ed.histModelLines, "\n"), aguiChunkSize)
 				}
 				ui.List(c, &ed.histModelList, len(ed.histModelMdRows), func(i int) {
 					ui.Column(c).MaxWidth(920).Children(func() {
@@ -883,7 +883,7 @@ func (ed *Editor) syncModelMarkdownRows() {
 	if ed.modelMdVer == ed.modelVer && ed.modelMdRows != nil {
 		return
 	}
-	ed.modelMdRows = splitText(strings.Join(ed.modelLines, "\n"), aguiChunkSize)
+	ed.modelMdRows = splitMarkdown(strings.Join(ed.modelLines, "\n"), aguiChunkSize)
 	ed.modelMdVer = ed.modelVer
 }
 
@@ -938,7 +938,7 @@ func appendAguiMessageRows(rows *[]aguiRow, m httpclient.AguiMessage) aguiMsgSpa
 		span.count = 1
 		return span
 	}
-	chunks := splitText(m.Text, aguiChunkSize)
+	chunks := splitMarkdown(m.Text, aguiChunkSize)
 	for i, chunk := range chunks {
 		row := aguiRow{kind: m.Kind, msg: m, text: chunk, first: i == 0, last: i == len(chunks)-1}
 		if i == 0 {
@@ -1014,7 +1014,7 @@ func (ed *Editor) appendAguiTail(span *aguiMsgSpan, m httpclient.AguiMessage) {
 	if span.textLen <= len(m.Text) {
 		tail += m.Text[span.textLen:]
 	}
-	chunks := splitText(tail, aguiChunkSize)
+	chunks := splitMarkdown(tail, aguiChunkSize)
 	for i, chunk := range chunks {
 		row := aguiRow{
 			kind:  m.Kind,
@@ -1033,6 +1033,120 @@ func (ed *Editor) appendAguiTail(span *aguiMsgSpan, m httpclient.AguiMessage) {
 	for i := start; i < start+span.count; i++ {
 		ed.aguiRows[i].msg = m
 	}
+}
+
+// splitMarkdown chunks Markdown for rendering without breaking a table
+// across views: blocks are packed up to n bytes, and a table longer than n is
+// split by rows with its header and separator repeated in every chunk, so no
+// chunk starts with naked table rows that would render as literal pipes.
+func splitMarkdown(s string, n int) []string {
+	if len(s) <= n {
+		return []string{s}
+	}
+	lines := splitLinesKeepEnds(s)
+	var out []string
+	var buf strings.Builder
+	flush := func() {
+		if strings.TrimSpace(buf.String()) != "" {
+			out = append(out, buf.String())
+		}
+		buf.Reset()
+	}
+	for i := 0; i < len(lines); {
+		if end, ok := markdownTableEnd(lines, i); ok {
+			flush()
+			out = append(out, splitMarkdownTable(lines[i:end], n)...)
+			i = end
+			continue
+		}
+		line := lines[i]
+		if len(line) > n {
+			flush()
+			out = append(out, splitText(line, n)...)
+			i++
+			continue
+		}
+		if buf.Len() > 0 && buf.Len()+len(line) > n {
+			flush()
+		}
+		buf.WriteString(line)
+		i++
+	}
+	flush()
+	return out
+}
+
+// splitLinesKeepEnds splits s into lines that keep their trailing newline.
+func splitLinesKeepEnds(s string) []string {
+	var out []string
+	for len(s) > 0 {
+		i := strings.IndexByte(s, '\n')
+		if i < 0 {
+			out = append(out, s)
+			break
+		}
+		out = append(out, s[:i+1])
+		s = s[i+1:]
+	}
+	return out
+}
+
+// markdownTableEnd reports where the table starting at lines[i] ends, when
+// lines[i] is a header row followed by the |---| separator.
+func markdownTableEnd(lines []string, i int) (int, bool) {
+	head := strings.TrimSpace(lines[i])
+	if !strings.HasPrefix(head, "|") || i+1 >= len(lines) || !isMarkdownTableDelimiter(lines[i+1]) {
+		return 0, false
+	}
+	j := i + 2
+	for j < len(lines) {
+		row := strings.TrimSpace(lines[j])
+		if row == "" || !strings.HasPrefix(row, "|") {
+			break
+		}
+		j++
+	}
+	return j, true
+}
+
+// isMarkdownTableDelimiter reports a |---|:---:| table separator line.
+func isMarkdownTableDelimiter(line string) bool {
+	t := strings.TrimSpace(line)
+	if t == "" || !strings.Contains(t, "|") || !strings.Contains(t, "-") {
+		return false
+	}
+	for _, r := range t {
+		switch r {
+		case '|', '-', ':', ' ', '\t':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// splitMarkdownTable splits a table by rows, repeating header and separator
+// at the start of every chunk so each chunk renders as a complete table.
+func splitMarkdownTable(rows []string, n int) []string {
+	if len(rows) <= 2 {
+		return []string{strings.Join(rows, "")}
+	}
+	head := rows[0] + rows[1]
+	out := make([]string, 0, len(rows)/4+1)
+	var buf strings.Builder
+	buf.WriteString(head)
+	for _, row := range rows[2:] {
+		if buf.Len() > len(head) && buf.Len()+len(row) > n {
+			out = append(out, buf.String())
+			buf.Reset()
+			buf.WriteString(head)
+		}
+		buf.WriteString(row)
+	}
+	if strings.TrimSpace(buf.String()) != "" {
+		out = append(out, buf.String())
+	}
+	return out
 }
 
 func splitText(s string, n int) []string {
