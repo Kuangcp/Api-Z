@@ -260,11 +260,31 @@ func TestModelCustomExtractPathLiveAndHistory(t *testing.T) {
 	root.settingsOpen = true
 	root.settingsTab = settingsSectionIndex("响应")
 	tt.Frame()
+	if err := tt.Click("Model 提取路径备注 1"); err != nil {
+		t.Fatalf("settings remark input missing: %v", tt.Texts())
+	}
+	tt.Frame()
+	tt.Type("消息")
 	if err := tt.Click("Model 提取路径 1"); err != nil {
 		t.Fatalf("settings extraction input missing: %v", tt.Texts())
 	}
 	tt.Frame()
 	tt.Type("$.payload.msg")
+	// The eye hides just the remark input, keeping the row compact.
+	if err := tt.Click("隐藏备注 1"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if _, ok := tt.Find("Model 提取路径备注 1"); ok {
+		t.Fatal("remark input still shown after hiding")
+	}
+	if err := tt.Click("显示备注 1"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if _, ok := tt.Find("Model 提取路径备注 1"); !ok {
+		t.Fatal("remark input not restored")
+	}
 	if err := tt.Click("添加路径"); err != nil {
 		t.Fatal(err)
 	}
@@ -290,8 +310,11 @@ func TestModelCustomExtractPathLiveAndHistory(t *testing.T) {
 		t.Fatalf("model view = %v", ed.modelLines)
 	}
 	persisted := app.LoadResponsePrefs(root.responsePrefsPath).ModelPaths
-	if len(persisted) != 2 || persisted[0] != "$.payload.msg" || persisted[1] != "$.payload.tag" {
-		t.Fatalf("persisted paths = %v", persisted)
+	if len(persisted) != 2 || persisted[0].Path != "$.payload.msg" || persisted[1].Path != "$.payload.tag" {
+		t.Fatalf("persisted paths = %#v", persisted)
+	}
+	if persisted[0].Name != "消息" {
+		t.Fatalf("persisted remark = %#v", persisted[0])
 	}
 
 	exchanges, _ := store.ListExchanges(rid, 1)

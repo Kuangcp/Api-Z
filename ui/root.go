@@ -177,7 +177,8 @@ type Root struct {
 	requestPrefs       app.RequestPrefs
 	responsePrefsPath  string
 	responsePrefs      app.ResponsePrefs
-	modelPathDraft     []string
+	modelPathDraft     []app.ResponseModelPath
+	modelNameShown     []bool
 	readTimeoutInput   string
 	totalTimeoutInput  string
 	syncKeyInput       string
@@ -342,13 +343,39 @@ func (r *Root) Attach(win *mygo.Window) {
 	})
 }
 
+// wrapToggle is the status bar's response wrap switch: the icon is accent
+// colored while the active editor wraps Raw/Model lines, muted while off.
+func (r *Root) wrapToggle(c *ui.Context) {
+	t := c.Theme()
+	ed := r.activeEditor()
+	on := ed != nil && ed.ResponseWrap
+	label := "响应自动折行：关"
+	if on {
+		label = "响应自动折行：开"
+	}
+	b := ui.ButtonBase(c).Label(label).Tooltip(label).Padding(t.Space(0.5)).Radius(t.Space(1))
+	if b.Hovered() {
+		b.Background(t.SurfaceHover)
+	}
+	b.Children(func() {
+		color := t.TextMuted
+		if on {
+			color = t.Accent
+		}
+		ui.Icon(c, iconWrapText).FontSize(15).TextColor(color)
+	})
+	if b.Clicked() && ed != nil {
+		ed.ResponseWrap = !ed.ResponseWrap
+	}
+}
+
 // modelExtractPaths are the JSONPaths the Model view uses for SSE payloads,
 // configured once in 设置 → 响应 → SSE and applied to every request.
 func (r *Root) modelExtractPaths() []string {
 	if r == nil {
 		return nil
 	}
-	return r.responsePrefs.ModelPaths
+	return r.responsePrefs.Paths()
 }
 
 // SetAppIconPNG provides the icon drawn at the start of the collection bar.
@@ -396,6 +423,8 @@ func (r *Root) View(c *ui.Context) {
 				ui.Spacer(c)
 			}
 			ui.Text(c, r.paths.DataDir).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
+			ui.Box(c).Width(8)
+			r.wrapToggle(c)
 		})
 	})
 	r.dialogs(c)

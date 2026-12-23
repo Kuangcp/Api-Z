@@ -379,6 +379,21 @@ func TestResponseWrapShortcut(t *testing.T) {
 	if ed.ResponseWrap {
 		t.Fatal("Alt+Z did not disable response wrap")
 	}
+	// The status bar icon carries the state and toggles it on click.
+	if err := tt.Click("响应自动折行：关"); err != nil {
+		t.Fatalf("wrap icon missing: %v", err)
+	}
+	tt.Frame()
+	if !ed.ResponseWrap {
+		t.Fatal("wrap icon did not enable response wrap")
+	}
+	if err := tt.Click("响应自动折行：开"); err != nil {
+		t.Fatalf("wrap icon state label missing: %v", err)
+	}
+	tt.Frame()
+	if ed.ResponseWrap {
+		t.Fatal("wrap icon did not disable response wrap")
+	}
 }
 
 func TestMultipartBodyTable(t *testing.T) {

@@ -77,7 +77,7 @@ func RunOne(ctx context.Context, store *Store, tree Tree, env EnvState, paths Pa
 	}
 	spec.RequestTimeout = opts.Timeout
 	spec.ReadTimeout = opts.Timeout
-	spec.ModelPaths = LoadResponsePrefs(ResponsePrefsPath(paths.ConfigDir)).ModelPaths
+	spec.ModelPaths = LoadResponsePrefs(ResponsePrefsPath(paths.ConfigDir)).Paths()
 	client := httpclient.NewClient()
 	if err := client.SetProxyConfig(opts.Proxy); err != nil {
 		return RunOneResult{}, err

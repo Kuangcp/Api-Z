@@ -268,7 +268,7 @@ func (s *Session) start(spec httpclient.Spec, logMsg string, run func(context.Co
 	s.agui = httpclient.NewAguiState()
 	s.model = &httpclient.ModelState{}
 	s.modelEpoch++
-	s.modelPaths = NormalizeResponsePrefs(ResponsePrefs{ModelPaths: spec.ModelPaths}).ModelPaths
+	s.modelPaths = NormalizeModelPaths(spec.ModelPaths)
 	if extractor := ModelTextExtractor(s.modelPaths); extractor != nil {
 		s.model.SetExtractor(extractor)
 	}
@@ -506,7 +506,7 @@ func (s *Session) ModelVersion() uint64 {
 // so the view updates immediately.
 func (s *Session) SetModelPaths(paths []string) {
 	s.mu.Lock()
-	s.modelPaths = NormalizeResponsePrefs(ResponsePrefs{ModelPaths: paths}).ModelPaths
+	s.modelPaths = NormalizeModelPaths(paths)
 	s.modelEpoch++
 	s.model.SetExtractor(ModelTextExtractor(s.modelPaths))
 	for _, ev := range s.sseEvents {

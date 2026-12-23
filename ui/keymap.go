@@ -211,11 +211,6 @@ func (r *Root) handleShortcuts(c *ui.Context) {
 	if c.Shortcut(ui.Alt, ui.KeyZ) && !c.FocusTakesText() {
 		if ed := r.activeEditor(); ed != nil {
 			ed.ResponseWrap = !ed.ResponseWrap
-			if ed.ResponseWrap {
-				r.status = "响应自动折行：开"
-			} else {
-				r.status = "响应自动折行：关"
-			}
 		}
 		return
 	}
