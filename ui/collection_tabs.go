@@ -12,7 +12,8 @@ const (
 	collectionTabMaxWidth = 120
 	collectionTabPadding  = 16
 	collectionTabGap      = 2
-	collectionOverflowW   = 30
+	collectionOverflowW   = 20
+	collectionToggleW     = 22
 )
 
 // sortedCollections returns the collections in the same order as the tree.
@@ -116,7 +117,7 @@ func (r *Root) collectionTabs() (visible, hidden []app.Collection) {
 	if len(cols) == 0 {
 		return nil, nil
 	}
-	budget := r.sidebarWidth - 32
+	budget := r.sidebarWidth - 32 - collectionToggleW
 	widths := make(map[string]float32, len(cols))
 	total := float32(0)
 	for _, col := range cols {
@@ -173,10 +174,17 @@ func (r *Root) collectionTabs() (visible, hidden []app.Collection) {
 	return visible, hidden
 }
 
+// sidebarToggle is the hide-sidebar icon at the right of the collection bar.
+func (r *Root) sidebarToggle(c *ui.Context) {
+	if iconButtonPlain(c, iconSidebar, "隐藏侧栏").Clicked() {
+		r.sidebarHidden = true
+	}
+}
+
 // collectionBarIcon draws the small app icon before the collection tabs.
 func (r *Root) collectionBarIcon(c *ui.Context) {
 	if r.appIcon != nil {
-		ui.Image(c, r.appIcon).Width(15).Height(15).MarginEnd(4)
+		ui.Image(c, r.appIcon).Width(18).Height(18).MarginEnd(2)
 	}
 }
 
@@ -188,6 +196,8 @@ func (r *Root) collectionTabBar(c *ui.Context) {
 			BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
 			r.collectionBarIcon(c)
 			ui.Text(c, "还没有集合").FontSize(11.5).TextColor(t.TextMuted).Padding(0, 4)
+			ui.Spacer(c)
+			r.sidebarToggle(c)
 		})
 		return
 	}
@@ -218,8 +228,11 @@ func (r *Root) collectionTabBar(c *ui.Context) {
 				r.collectionTabMenu(c, m, col.ID)
 			})
 		}
+		// The overflow menu and the sidebar toggle stay pinned to the right
+		// edge instead of trailing the collection names.
+		ui.Spacer(c)
 		if len(hidden) > 0 {
-			iconMenuButton(c, iconChevronDown, "更多集合", func(m *ui.Menu) {
+			iconMenuButtonPlainSized(c, iconChevronDown, "更多集合", 13, 0.25, func(m *ui.Menu) {
 				for _, col := range hidden {
 					col := col
 					if m.Item(col.Name).Chosen() {
@@ -228,6 +241,7 @@ func (r *Root) collectionTabBar(c *ui.Context) {
 				}
 			})
 		}
+		r.sidebarToggle(c)
 	})
 }
 

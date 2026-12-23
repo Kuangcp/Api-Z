@@ -101,3 +101,80 @@ func TestCollectionTabsOverflowKeepsRecent(t *testing.T) {
 		t.Fatalf("sidebar overflows: %d tabs in 180px", len(visible))
 	}
 }
+
+func TestSidebarToggleHidesTree(t *testing.T) {
+	store, paths := collectionTestStore(t)
+	id, _ := store.CreateCollection("Alpha")
+	if _, err := store.CreateRequest(id, "", "AReq"); err != nil {
+		t.Fatal(err)
+	}
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.activateCollection(id)
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+	if !tt.HasText("AReq") || !tt.HasText("隐藏侧栏") {
+		t.Fatalf("sidebar not rendered: %v", tt.Texts())
+	}
+	if err := tt.Click("隐藏侧栏"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !root.sidebarHidden {
+		t.Fatal("sidebar still visible after clicking 隐藏侧栏")
+	}
+	if tt.HasText("AReq") || tt.HasText("搜索当前集合 / URL") {
+		t.Fatalf("sidebar tree still rendered: %v", tt.Texts())
+	}
+	if !tt.HasText("搜索请求") {
+		t.Fatalf("main column missing while sidebar hidden: %v", tt.Texts())
+	}
+	if err := tt.Click("显示侧栏"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if root.sidebarHidden {
+		t.Fatal("sidebar still hidden after clicking 显示侧栏")
+	}
+	if !tt.HasText("AReq") {
+		t.Fatalf("sidebar tree missing after restore: %v", tt.Texts())
+	}
+}
+
+func TestCollectionOverflowPinnedRight(t *testing.T) {
+	store, paths := collectionTestStore(t)
+	names := []string{"Collection-One-Long-Name", "Collection-Two-Long-Name", "Collection-Three-Long-Name",
+		"Collection-Four-Long-Name", "Collection-Five-Long-Name", "Collection-Six-Long-Name"}
+	ids := make([]string, 0, len(names))
+	for _, name := range names {
+		id, err := store.CreateCollection(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	root.sidebarWidth = 180
+	root.activateCollection(ids[5])
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+
+	more, ok := tt.Find("更多集合")
+	if !ok {
+		t.Fatalf("更多集合 not rendered: %v", tt.Texts())
+	}
+	hide, ok := tt.Find("隐藏侧栏")
+	if !ok {
+		t.Fatalf("隐藏侧栏 not rendered: %v", tt.Texts())
+	}
+	if more.X >= hide.X {
+		t.Fatalf("更多集合 should sit left of 隐藏侧栏: more=%v hide=%v", more, hide)
+	}
+	if gap := hide.X - (more.X + more.W); gap > 12 {
+		t.Fatalf("更多集合 drifted from 隐藏侧栏: gap=%v more=%v hide=%v", gap, more, hide)
+	}
+	if right := hide.X + hide.W; right < root.sidebarWidth-14 {
+		t.Fatalf("sidebar toggle not pinned right: right edge=%v sidebar=%v", right, root.sidebarWidth)
+	}
+}

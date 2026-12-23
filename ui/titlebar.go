@@ -43,6 +43,11 @@ func (r *Root) titleBar(c *ui.Context) {
 	t := c.Theme()
 	ui.Row(c).Height(titleBarHeight).FillWidth().Padding(0, 8, 0, 12).Gap(8).
 		AlignItems(ui.Center).DragWindow().Background(t.Surface).Children(func() {
+		if r.sidebarHidden {
+			if iconButtonPlain(c, iconSidebar, "显示侧栏").Clicked() {
+				r.sidebarHidden = false
+			}
+		}
 		r.envMenu(c)
 		ui.Row(c).Grow(1).Justify(ui.Center).Children(func() {
 			r.paletteEntry(c)

@@ -79,6 +79,7 @@ type Root struct {
 	envGroup    int
 
 	sidebarWidth   float32
+	sidebarHidden  bool
 	requestPercent float32
 	status         string
 	err            string
@@ -357,14 +358,21 @@ func (r *Root) View(c *ui.Context) {
 	}
 	t := c.Theme()
 	ui.Column(c).Fill().ObserveInput(r.handlePointerInput).Children(func() {
-		ui.Split(c, &r.sidebarWidth, func() {
-			r.sidebar(c)
-		}, func() {
-			ui.Column(c).Fill().Children(func() {
+		if r.sidebarHidden {
+			ui.Column(c).Grow(1).Children(func() {
 				r.titleBar(c)
 				r.main(c)
 			})
-		}).Grow(1)
+		} else {
+			ui.Split(c, &r.sidebarWidth, func() {
+				r.sidebar(c)
+			}, func() {
+				ui.Column(c).Fill().Children(func() {
+					r.titleBar(c)
+					r.main(c)
+				})
+			}).Grow(1)
+		}
 		ui.Row(c).Padding(4, 12).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
 			ui.Text(c, r.status).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
 			ui.Spacer(c)
