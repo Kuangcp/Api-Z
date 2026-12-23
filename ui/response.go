@@ -253,8 +253,20 @@ func (ed *Editor) responseTabs(c *ui.Context, sess *app.Session, snap app.Sessio
 				ui.Segmented(c, &ed.mcpViewMode, "MCP", "Raw").Label("MCP 响应视图")
 			} else {
 				canJSON := snap.Done && !snap.IsSSE && app.IsJSONContentType(snap.ContentType)
-				if iconButton(c, iconFormat, "JSON").Disabled(!canJSON).Clicked() {
-					ed.toggleJSON(sess, snap)
+				modelSSE := app.IsSSEContentType(snap.ContentType) && ed.StreamMode == 1
+				if canJSON || modelSSE {
+					label := "JSON"
+					if modelSSE {
+						label = "Markdown"
+					}
+					on := (canJSON && ed.jsonOpen) || (modelSSE && ed.modelMarkdown)
+					if iconToggleButton(c, iconFormat, label, on).Clicked() {
+						if modelSSE {
+							ed.toggleModelMarkdown()
+						} else {
+							ed.toggleJSON(sess, snap)
+						}
+					}
 				}
 				if ed.jsonOpen && canJSON {
 					ui.Segmented(c, &ed.jsonTreeMode, "文本", "树").Label("JSON 视图")
@@ -398,18 +410,31 @@ func (ed *Editor) historyPane(c *ui.Context) {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			compactTabs(c, &ed.RespTab, "Body", "Headers", "Request", "断言")
 			ui.Spacer(c)
-			if ed.RespTab == 0 && ed.histStreamMode == 0 && iconButton(c, iconFormat, "JSON").Clicked() {
-				if ed.histJSONEd == nil {
-					raw := resp.Body
-					var buf bytes.Buffer
-					if err := json.Indent(&buf, []byte(raw), "", "  "); err == nil {
-						raw = buf.String()
-					}
-					b := editor.NewBuffer(raw)
-					b.SetLanguage(editor.LanguageFor("response.json"))
-					ed.histJSONEd = &editor.State{Buffer: b, ReadOnly: true, GutterDigits: gutterDigits}
+			if ed.RespTab == 0 && (ed.histStreamMode == 0 || ed.histStreamMode == 1) {
+				markdownMode := ed.histStreamMode == 1
+				label := "JSON"
+				if markdownMode {
+					label = "Markdown"
 				}
-				ed.histJSON = !ed.histJSON
+				on := ed.histJSON && !markdownMode || ed.histModelMarkdown
+				if iconToggleButton(c, iconFormat, label, on).Clicked() {
+					if markdownMode {
+						ed.histModelMarkdown = !ed.histModelMarkdown
+						ed.histModelMdRows = nil
+					} else {
+						if ed.histJSONEd == nil {
+							raw := resp.Body
+							var buf bytes.Buffer
+							if err := json.Indent(&buf, []byte(raw), "", "  "); err == nil {
+								raw = buf.String()
+							}
+							b := editor.NewBuffer(raw)
+							b.SetLanguage(editor.LanguageFor("response.json"))
+							ed.histJSONEd = &editor.State{Buffer: b, ReadOnly: true, GutterDigits: gutterDigits}
+						}
+						ed.histJSON = !ed.histJSON
+					}
+				}
 			}
 		})
 		if ed.RespTab == 1 {
@@ -427,6 +452,17 @@ func (ed *Editor) historyPane(c *ui.Context) {
 		}
 		switch ed.histStreamMode {
 		case 1:
+			if ed.histModelMarkdown {
+				if ed.histModelMdRows == nil {
+					ed.histModelMdRows = splitText(strings.Join(ed.histModelLines, "\n"), aguiChunkSize)
+				}
+				ui.List(c, &ed.histModelList, len(ed.histModelMdRows), func(i int) {
+					ui.Column(c).MaxWidth(920).Children(func() {
+						markdown.View(c, ed.histModelMdRows[i], &ed.md)
+					})
+				}).Grow(1).Padding(10, 12)
+				break
+			}
 			ui.List(c, &ed.histModelList, len(ed.histModelLines), func(i int) {
 				line := ed.histModelLines[i]
 				if line == "" {
@@ -803,6 +839,23 @@ func (ed *Editor) modelView(c *ui.Context, snap app.SessionSnapshot) {
 		ui.Text(c, "没有可提取的模型文本（SSE 的 JSON delta；可在 设置 → 响应 → SSE 配置提取路径）").Padding(12).TextColor(t.TextMuted)
 		return
 	}
+	if ed.modelMarkdown {
+		ed.syncModelMarkdownRows()
+		if len(ed.modelMdRows) > 0 {
+			last := len(ed.modelMdRows) - 1
+			ui.List(c, &ed.ModelList, len(ed.modelMdRows), func(i int) {
+				chunk := ed.modelMdRows[i]
+				ui.Column(c).MaxWidth(920).Children(func() {
+					if snap.Running && i == last {
+						markdown.Stream(c, chunk, &ed.md)
+					} else {
+						markdown.View(c, chunk, &ed.md)
+					}
+				})
+			}).Grow(1).Padding(10, 12)
+		}
+		return
+	}
 	if snap.Running {
 		ed.ModelList.FollowEnd = true
 	}
@@ -822,6 +875,25 @@ func (ed *Editor) modelView(c *ui.Context, snap app.SessionSnapshot) {
 				FontSize(ed.root.bodyTextSize(12)).SingleLine()
 		})
 	}).Grow(1).Selectable().HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) })
+}
+
+// syncModelMarkdownRows rechunks the Model text for Markdown rendering only
+// when the model version moved, so no frame re-splits a 600KB reply.
+func (ed *Editor) syncModelMarkdownRows() {
+	if ed.modelMdVer == ed.modelVer && ed.modelMdRows != nil {
+		return
+	}
+	ed.modelMdRows = splitText(strings.Join(ed.modelLines, "\n"), aguiChunkSize)
+	ed.modelMdVer = ed.modelVer
+}
+
+// toggleModelMarkdown switches the Model view between plain text and
+// rendered Markdown, dropping the cached chunks when it turns off.
+func (ed *Editor) toggleModelMarkdown() {
+	ed.modelMarkdown = !ed.modelMarkdown
+	if !ed.modelMarkdown {
+		ed.modelMdRows = nil
+	}
 }
 
 func (ed *Editor) aguiView(c *ui.Context, snap app.SessionSnapshot) {

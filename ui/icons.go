@@ -67,6 +67,27 @@ func iconButtonPlainSized(c *ui.Context, icon *ui.SVG, label string, size, pad f
 	return b
 }
 
+// iconToggleButton is a borderless icon button that marks the state it
+// toggles with an accent tint and accent glyph, for view switches such as
+// JSON and Markdown.
+func iconToggleButton(c *ui.Context, icon *ui.SVG, label string, on bool) ui.Element {
+	t := c.Theme()
+	b := ui.ButtonBase(c).Label(label).Tooltip(label).Padding(t.Space(0.5)).Radius(t.Space(1))
+	if on {
+		b.Background(t.Accent.Alpha(0.16))
+	} else if b.Hovered() {
+		b.Background(t.SurfaceHover)
+	}
+	b.Children(func() {
+		color := t.Text
+		if on {
+			color = t.Accent
+		}
+		ui.Icon(c, icon).FontSize(15).TextColor(color)
+	})
+	return b
+}
+
 func iconMenuButton(c *ui.Context, icon *ui.SVG, label string, build func(*ui.Menu)) ui.Element {
 	b := ui.Button(c, "").Label(label).Tooltip(label)
 	b.Children(func() { ui.Icon(c, icon).FontSize(16) })

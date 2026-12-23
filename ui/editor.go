@@ -124,6 +124,9 @@ type Editor struct {
 	aguiFocusPending bool
 	modelVer         uint64
 	modelLines       []string
+	modelMarkdown    bool
+	modelMdRows      []string
+	modelMdVer       uint64
 
 	jsonOpen              bool
 	jsonSource            string
@@ -161,6 +164,8 @@ type Editor struct {
 	histJSONEd           *editor.State
 	histStreamMode       int
 	histModelLines       []string
+	histModelMarkdown    bool
+	histModelMdRows      []string
 	histModelList        ui.ListState
 	histUsage            httpclient.TokenUsage
 	histModel            string

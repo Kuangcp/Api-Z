@@ -73,6 +73,7 @@ func (ed *Editor) parseHistorySSE() {
 		ed.histModel = model
 	}
 	ed.histModelLines = strings.Split(model.Text(), "\n")
+	ed.histModelMdRows = nil
 	ed.histAguiRows = buildAguiRows(agui.Snapshot())
 }
 
@@ -85,6 +86,7 @@ func (ed *Editor) rebuildHistoryModel() {
 		model.Apply(ev)
 	}
 	ed.histModelLines = strings.Split(model.Text(), "\n")
+	ed.histModelMdRows = nil
 	ed.histModelList.FollowEnd = true
 }
 
