@@ -59,6 +59,7 @@ func (ed *Editor) responsePane(c *ui.Context) {
 	isMCP := mcpRequestIsMCP(ed)
 	ed.updateAssertionResults(sess, snap)
 	if !isMCP {
+		ed.autoSelectSSEView(sess, snap)
 		ed.maybeAutoOpenJSON(sess, snap)
 	}
 
@@ -270,6 +271,7 @@ func (ed *Editor) responseTabs(c *ui.Context, sess *app.Session, snap app.Sessio
 					}
 					cur := modes[mode]
 					if ui.Select(c, &cur, modes).Label("响应视图").Width(110).Changed() {
+						ed.viewPicked = true
 						for i, name := range modes {
 							if name == cur {
 								ed.StreamMode = i
@@ -1159,4 +1161,34 @@ func usageTooltip(u httpclient.TokenUsage) string {
 		parts = append(parts, fmt.Sprintf("推理 %d", u.ReasoningTokens))
 	}
 	return strings.Join(parts, " · ")
+}
+
+// sseViewSniffEvents is how many leading events decide the initial view.
+const sseViewSniffEvents = 5
+
+// autoSelectSSEView picks Raw, Model or AGUI from the format of the first SSE
+// events. It decides once per response, and never overrides a view the user
+// picked before the sniff finished.
+func (ed *Editor) autoSelectSSEView(sess *app.Session, snap app.SessionSnapshot) {
+	if ed.viewSniffed || ed.viewPicked || !app.IsSSEContentType(snap.ContentType) {
+		return
+	}
+	if snap.Events < sseViewSniffEvents && !snap.Done {
+		return
+	}
+	events := make([]httpclient.SSEEvent, 0, sseViewSniffEvents)
+	for i := range min(snap.Events, sseViewSniffEvents) {
+		if ev, ok := sess.Event(i); ok {
+			events = append(events, ev)
+		}
+	}
+	ed.viewSniffed = true
+	switch httpclient.SniffSSEView(events, sseViewSniffEvents) {
+	case httpclient.SSEViewAgui:
+		ed.StreamMode = 2
+	case httpclient.SSEViewModel:
+		ed.StreamMode = 1
+	default:
+		ed.StreamMode = 0
+	}
 }

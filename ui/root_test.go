@@ -179,13 +179,7 @@ func TestRootAguiLargeFramePerf(t *testing.T) {
 	sess := root.session(rid)
 	sess.Wait()
 	tt.Frame()
-	if err := tt.Click("Raw"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if err := tt.Click("AGUI"); err != nil {
-		t.Fatal(err)
-	}
+	root.activeEditor().StreamMode = 2
 	tt.Frame()
 
 	agui := sess.AguiSnapshot()

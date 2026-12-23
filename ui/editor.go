@@ -100,6 +100,8 @@ type Editor struct {
 	mcpMsgSplit   float32
 
 	StreamMode   int
+	viewSniffed  bool
+	viewPicked   bool
 	ResponseWrap bool
 	respPanX     float32
 	RespTab      int
@@ -748,6 +750,8 @@ func (ed *Editor) send() {
 }
 
 func (ed *Editor) resetResponseState() {
+	ed.viewSniffed = false
+	ed.viewPicked = false
 	ed.SelectedEvent = -1
 	ed.eventIdx = -1
 	ed.eventEd = nil
@@ -792,6 +796,7 @@ func (ed *Editor) replayFixture(fx app.Fixture) {
 func (ed *Editor) focusRunStep(toolCallID string) {
 	ed.RespTab = 0
 	ed.StreamMode = 2
+	ed.viewPicked = true
 	ed.aguiFocus = toolCallID
 	ed.aguiFocusPending = true
 }

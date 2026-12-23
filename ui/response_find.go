@@ -114,6 +114,7 @@ func (r *Root) jumpResponseLine(line int) {
 			ed.histList.ScrollTo(line, ui.Center)
 		} else {
 			ed.StreamMode = 0
+			ed.viewPicked = true
 			ed.mcpViewMode = 1
 			ed.RawList.ScrollTo(line, ui.Center)
 		}

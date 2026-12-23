@@ -41,13 +41,7 @@ func TestOpenAINativeChatAGUIView(t *testing.T) {
 	}
 	root.session(rid).Wait()
 	tt.Frame()
-	if err := tt.Click("Raw"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if err := tt.Click("AGUI"); err != nil {
-		t.Fatal(err)
-	}
+	ed.StreamMode = 2
 	tt.Frame()
 
 	snap := root.session(rid).AguiSnapshot()
@@ -148,13 +142,7 @@ func TestToolResultFromNextRequestUpdatesToolCard(t *testing.T) {
 
 	root.openRequest(aID)
 	tt.Frame()
-	if err := tt.Click("Raw"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if err := tt.Click("AGUI"); err != nil {
-		t.Fatal(err)
-	}
+	root.activeEditor().StreamMode = 2
 	tt.Frame()
 	if !tt.HasText("结果") || !tt.HasText("22C") || !tt.HasText("Token 12/3 (15)") {
 		t.Fatalf("attached result or usage not visible: %v", tt.Texts())
@@ -233,13 +221,7 @@ func TestFixtureMenuRecordAndReplay(t *testing.T) {
 		t.Fatalf("replay snapshot = %#v", snap)
 	}
 
-	if err := tt.Click("Raw"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if err := tt.Click("AGUI"); err != nil {
-		t.Fatal(err)
-	}
+	root.activeEditor().StreamMode = 2
 	tt.Frame()
 	if !tt.HasText("先想。") || !tt.HasText("get_weather") || !tt.HasText("Token 5/2 (7)") {
 		t.Fatalf("replay AGUI view = %v", tt.Texts())
@@ -277,13 +259,7 @@ func TestAnthropicNativeAGUIView(t *testing.T) {
 	}
 	root.session(rid).Wait()
 	tt.Frame()
-	if err := tt.Click("Raw"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if err := tt.Click("AGUI"); err != nil {
-		t.Fatal(err)
-	}
+	root.activeEditor().StreamMode = 2
 	tt.Frame()
 	for _, text := range []string{"思考", "先想一下。", "get_weather", "toolu_1", "Token 10/9 (19)"} {
 		if !tt.HasText(text) {

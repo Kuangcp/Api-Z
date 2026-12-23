@@ -56,13 +56,7 @@ func TestRunTimelineViewAndHistory(t *testing.T) {
 
 	root.openRequest(aID)
 	tt.Frame()
-	if err := tt.Click("Raw"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if err := tt.Click("Run"); err != nil {
-		t.Fatal(err)
-	}
+	root.activeEditor().StreamMode = 3
 	tt.Frame()
 	for _, text := range []string{"Thread T1", "Agent A", "Agent B", "get_weather", "search", "Token 5/2 (7)"} {
 		if !tt.HasText(text) {
