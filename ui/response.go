@@ -233,8 +233,13 @@ func (ed *Editor) responseToolbar(c *ui.Context, sess *app.Session, snap app.Ses
 				}
 			})
 			if iconButtonPlain(c, iconCopy, "复制").Clicked() {
-				c.WriteClipboard(sess.CopyText())
-				c.Toast("已复制响应正文")
+				if app.IsSSEContentType(snap.ContentType) && ed.StreamMode == 1 {
+					c.WriteClipboard(sess.ModelText())
+					c.Toast("已复制 Model 文本")
+				} else {
+					c.WriteClipboard(sess.CopyText())
+					c.Toast("已复制响应正文")
+				}
 			}
 		})
 		if snap.Error != "" {
@@ -399,8 +404,13 @@ func (ed *Editor) historyPane(c *ui.Context) {
 			}
 			ui.Box(c).Grow(1)
 			if iconButton(c, iconCopy, "复制").Clicked() {
-				c.WriteClipboard(resp.Body)
-				c.Toast("已复制历史正文")
+				if ed.histStreamMode == 1 {
+					c.WriteClipboard(strings.Join(ed.histModelLines, "\n"))
+					c.Toast("已复制历史 Model 文本")
+				} else {
+					c.WriteClipboard(resp.Body)
+					c.Toast("已复制历史正文")
+				}
 			}
 			if ui.Button(c, "返回实时").Clicked() {
 				ed.hist = nil
