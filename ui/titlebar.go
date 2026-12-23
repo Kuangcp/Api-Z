@@ -70,7 +70,7 @@ func (r *Root) titleBar(c *ui.Context) {
 // trigger (not a text field) that opens the global search overlay.
 func (r *Root) paletteEntry(c *ui.Context) {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label("搜索请求").Height(22).Width(t.Space(75)).
+	b := ui.ButtonBase(c).Label("搜索请求").Height(titleBarHeight-4).Width(t.Space(75)).
 		Padding(0, t.Space(2.5)).Radius(t.Space(1.5)).
 		Border(1, t.Border).Background(t.Background)
 	if b.Hovered() {
