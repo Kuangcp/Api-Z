@@ -16,7 +16,7 @@ func TestPricingSettingsSave(t *testing.T) {
 	tree, _ := store.LoadTree()
 	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
 	root.settingsOpen = true
-	root.settingsTab = 7
+	root.settingsTab = settingsSectionIndex("成本")
 	tt := ui.NewTester(root.View, 1200, 800)
 	tt.Frame()
 	if !tt.HasText("保存成本设置") || !tt.HasText("模型成本") {

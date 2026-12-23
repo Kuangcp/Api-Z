@@ -22,7 +22,7 @@ func (ed *Editor) parseHistorySSE() {
 	}
 	var parser httpclient.SSEParser
 	model := &httpclient.ModelState{}
-	model.SetExtractor(app.ModelTextExtractor(ed.ModelPath))
+	model.SetExtractor(app.ModelTextExtractor(ed.root.modelExtractPath()))
 	agui := httpclient.NewAguiState()
 	var pending []int
 	finish := func(ev httpclient.SSEEvent) {
@@ -80,7 +80,7 @@ func (ed *Editor) parseHistorySSE() {
 // history events without re-reading the HAR.
 func (ed *Editor) rebuildHistoryModel() {
 	model := &httpclient.ModelState{}
-	model.SetExtractor(app.ModelTextExtractor(ed.ModelPath))
+	model.SetExtractor(app.ModelTextExtractor(ed.root.modelExtractPath()))
 	for _, ev := range ed.histEvents {
 		model.Apply(ev)
 	}

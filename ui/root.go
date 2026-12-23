@@ -175,6 +175,9 @@ type Root struct {
 	snippetMsg         string
 	requestPrefsPath   string
 	requestPrefs       app.RequestPrefs
+	responsePrefsPath  string
+	responsePrefs      app.ResponsePrefs
+	modelPathInput     string
 	readTimeoutInput   string
 	totalTimeoutInput  string
 	syncKeyInput       string
@@ -248,29 +251,30 @@ type Root struct {
 
 func NewRoot(paths app.Paths, store *app.Store, tree app.Tree, env app.EnvState) *Root {
 	r := &Root{
-		paths:            paths,
-		store:            store,
-		client:           httpclient.NewClient(),
-		tree:             tree,
-		expanded:         map[string]bool{},
-		sessions:         map[string]*app.Session{},
-		agentRuns:        app.NewAgentRuns(store),
-		env:              env.Normalize(),
-		sidebarWidth:     300,
-		requestPercent:   50,
-		themePath:        app.ThemePath(paths.ConfigDir),
-		keymapPath:       app.KeymapPath(paths.ConfigDir),
-		sessionPath:      app.SessionPath(paths.ConfigDir),
-		recentPath:       app.RecentPath(paths.ConfigDir),
-		cookiePath:       app.CookiePath(paths.ConfigDir),
-		snippetDir:       app.SnippetsDir(paths.ConfigDir),
-		mcpServerPath:    mcpserver.ConfigPath(paths.ConfigDir),
-		proxyPath:        app.ProxyPrefsPath(paths.ConfigDir),
-		syncPath:         app.SyncPrefsPath(paths.ConfigDir),
-		requestPrefsPath: app.RequestPrefsPath(paths.ConfigDir),
-		pricingPath:      app.PricingPath(paths.ConfigDir),
-		mcpService:       app.NewMCPService(),
-		mcpCatalogs:      map[string]app.MCPCatalog{},
+		paths:             paths,
+		store:             store,
+		client:            httpclient.NewClient(),
+		tree:              tree,
+		expanded:          map[string]bool{},
+		sessions:          map[string]*app.Session{},
+		agentRuns:         app.NewAgentRuns(store),
+		env:               env.Normalize(),
+		sidebarWidth:      300,
+		requestPercent:    50,
+		themePath:         app.ThemePath(paths.ConfigDir),
+		keymapPath:        app.KeymapPath(paths.ConfigDir),
+		sessionPath:       app.SessionPath(paths.ConfigDir),
+		recentPath:        app.RecentPath(paths.ConfigDir),
+		cookiePath:        app.CookiePath(paths.ConfigDir),
+		snippetDir:        app.SnippetsDir(paths.ConfigDir),
+		mcpServerPath:     mcpserver.ConfigPath(paths.ConfigDir),
+		proxyPath:         app.ProxyPrefsPath(paths.ConfigDir),
+		syncPath:          app.SyncPrefsPath(paths.ConfigDir),
+		requestPrefsPath:  app.RequestPrefsPath(paths.ConfigDir),
+		responsePrefsPath: app.ResponsePrefsPath(paths.ConfigDir),
+		pricingPath:       app.PricingPath(paths.ConfigDir),
+		mcpService:        app.NewMCPService(),
+		mcpCatalogs:       map[string]app.MCPCatalog{},
 	}
 	r.client.RestoreCookies(app.LoadCookies(r.cookiePath))
 	r.reloadSnippets()
@@ -302,6 +306,8 @@ func NewRoot(paths app.Paths, store *app.Store, tree app.Tree, env app.EnvState)
 	r.loadRecentRequests()
 	r.syncPrefs, _ = app.LoadSyncPrefs(r.syncPath)
 	r.requestPrefs = app.LoadRequestPrefs(r.requestPrefsPath)
+	r.responsePrefs = app.LoadResponsePrefs(r.responsePrefsPath)
+	r.modelPathInput = r.responsePrefs.ModelPath
 	r.pricing = app.LoadPricing(r.pricingPath)
 	r.reloadPricingDraft()
 	r.readTimeoutInput = fmtTimeoutSeconds(r.requestPrefs.ReadTimeoutMS)
@@ -334,6 +340,15 @@ func (r *Root) Attach(win *mygo.Window) {
 		}
 		_ = app.SaveCookies(r.cookiePath, r.client.SnapshotCookies())
 	})
+}
+
+// modelExtractPath is the JSONPath the Model view uses for SSE payloads,
+// configured once in 设置 → 响应 → SSE and applied to every request.
+func (r *Root) modelExtractPath() string {
+	if r == nil {
+		return ""
+	}
+	return r.responsePrefs.ModelPath
 }
 
 // SetAppIconPNG provides the icon drawn at the start of the collection bar.

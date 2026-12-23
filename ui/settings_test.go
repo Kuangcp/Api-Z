@@ -558,7 +558,7 @@ func TestMCPServerSettingsUI(t *testing.T) {
 	tree, _ := store.LoadTree()
 	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
 	root.settingsOpen = true
-	root.settingsTab = 6
+	root.settingsTab = settingsSectionIndex("MCP Server")
 	tt := ui.NewTester(root.View, 1200, 800)
 	tt.Frame()
 	if !tt.HasText("MCP Server（对外）") || !tt.HasText("保存并应用") {

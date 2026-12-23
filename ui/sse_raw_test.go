@@ -254,11 +254,28 @@ func TestModelCustomExtractPathLiveAndHistory(t *testing.T) {
 	if strings.Contains(strings.Join(ed.modelLines, ""), "A") {
 		t.Fatalf("heuristic extracted custom payload: %v", ed.modelLines)
 	}
-	if !tt.HasText("提取路径") || !tt.HasText("应用") {
-		t.Fatalf("model path toolbar missing: %v", tt.Texts())
+
+	// The extraction path is a global response setting, applied from
+	// 设置 → 响应 → SSE to the Model view.
+	root.settingsOpen = true
+	root.settingsTab = settingsSectionIndex("响应")
+	tt.Frame()
+	if _, ok := tt.Find("Model 提取路径"); !ok {
+		t.Fatalf("settings extraction input missing: %v", tt.Texts())
 	}
-	ed.ModelPath = "$.payload.msg"
-	ed.applyModelPath()
+	if err := tt.Click("Model 提取路径"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Type("$.payload.msg")
+	if root.modelPathInput != "$.payload.msg" {
+		t.Fatalf("typed path = %q", root.modelPathInput)
+	}
+	if err := tt.Click("应用"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	root.settingsOpen = false
 	tt.Frame()
 	if got := root.session(rid).ModelText(); got != "AB" {
 		t.Fatalf("live model text = %q", got)
@@ -266,8 +283,7 @@ func TestModelCustomExtractPathLiveAndHistory(t *testing.T) {
 	if !tt.HasText("AB") {
 		t.Fatalf("model view = %v", ed.modelLines)
 	}
-	req, _, _ := store.GetRequest(rid)
-	if got := app.ModelExtractPath(req.MetaJSON); got != "$.payload.msg" {
+	if got := app.LoadResponsePrefs(root.responsePrefsPath).ModelPath; got != "$.payload.msg" {
 		t.Fatalf("persisted path = %q", got)
 	}
 
@@ -277,9 +293,6 @@ func TestModelCustomExtractPathLiveAndHistory(t *testing.T) {
 	}
 	ed.openHistory(exchanges[0].HARPath)
 	ed.histStreamMode = 1
-	tt.Frame()
-	ed.ModelPath = "$.payload.msg"
-	ed.applyModelPath()
 	tt.Frame()
 	if got := strings.Join(ed.histModelLines, ""); got != "AB" {
 		t.Fatalf("history model text = %q", got)

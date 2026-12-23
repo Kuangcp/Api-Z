@@ -32,7 +32,6 @@ type Editor struct {
 	Headers      string
 	Params       string
 	Body         string
-	ModelPath    string
 	MetaJSON     string
 	Auth         app.Auth
 	authVisible  map[string]bool
@@ -217,7 +216,6 @@ func NewEditor(root *Root, req app.Request) *Editor {
 		Headers:           req.HeadersText,
 		Params:            req.ParamsText,
 		Body:              req.BodyText,
-		ModelPath:         app.ModelExtractPath(req.MetaJSON),
 		MetaJSON:          req.MetaJSON,
 		Auth:              app.ParseAuth(req.MetaJSON),
 		Assertions:        app.ParseAssertions(req.MetaJSON),
@@ -298,7 +296,6 @@ func (ed *Editor) snapshotRequest() (app.Request, uint64) {
 	meta = app.MergeAssertions(meta, ed.Assertions)
 	meta = app.MergeExtractions(meta, ed.Extractions)
 	meta = app.MergeCases(meta, ed.Cases)
-	meta = app.MergeModelExtractPath(meta, ed.ModelPath)
 	if ed.isWS() {
 		meta = app.MergeWSSettings(meta, ed.wsSettings)
 	}
@@ -344,7 +341,6 @@ func (ed *Editor) reloadRequest(req app.Request) {
 	ed.Headers = req.HeadersText
 	ed.Params = req.ParamsText
 	ed.Body = req.BodyText
-	ed.ModelPath = app.ModelExtractPath(req.MetaJSON)
 	ed.MetaJSON = req.MetaJSON
 	ed.Auth = app.ParseAuth(req.MetaJSON)
 	ed.Assertions = app.ParseAssertions(req.MetaJSON)
@@ -682,7 +678,7 @@ func (ed *Editor) buildSpecE() (httpclient.Spec, error) {
 	readMS, totalMS := ed.root.requestTimeoutsMS()
 	spec.ReadTimeout = time.Duration(readMS) * time.Millisecond
 	spec.RequestTimeout = time.Duration(totalMS) * time.Millisecond
-	spec.ModelPath = strings.TrimSpace(ed.ModelPath)
+	spec.ModelPath = ed.root.modelExtractPath()
 	ed.resetMCPResponse()
 	return spec, nil
 }

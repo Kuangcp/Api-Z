@@ -1,18 +1,8 @@
 package app
 
-import (
-	"strings"
-	"testing"
-)
+import "testing"
 
-func TestModelExtractPathAndExtractor(t *testing.T) {
-	meta := MergeModelExtractPath(`{"auth":{"type":"bearer"}}`, " $.payload.msg ")
-	if got := ModelExtractPath(meta); got != "$.payload.msg" {
-		t.Fatalf("path = %q", got)
-	}
-	if !strings.Contains(meta, `"auth"`) {
-		t.Fatalf("other meta lost: %s", meta)
-	}
+func TestModelTextExtractor(t *testing.T) {
 	fn := ModelTextExtractor("$.payload.msg")
 	if fn == nil {
 		t.Fatal("extractor missing")
@@ -22,9 +12,6 @@ func TestModelExtractPathAndExtractor(t *testing.T) {
 	}
 	if got := fn([]byte(`{"payload":{}}`)); got != "" {
 		t.Fatalf("missing path = %q", got)
-	}
-	if got := ModelExtractPath(MergeModelExtractPath(meta, "  ")); got != "" {
-		t.Fatalf("path not cleared: %q", got)
 	}
 	if ModelTextExtractor("") != nil {
 		t.Fatal("empty path must keep automatic extraction")

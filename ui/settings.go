@@ -12,7 +12,17 @@ import (
 	"api-z/app"
 )
 
-var settingsSections = []string{"主题", "字体", "请求", "片段", "同步", "快捷键", "MCP Server", "成本", "关于"}
+var settingsSections = []string{"主题", "字体", "请求", "响应", "片段", "同步", "快捷键", "MCP Server", "成本", "关于"}
+
+// settingsSectionIndex is the sidebar tab index of a settings section.
+func settingsSectionIndex(label string) int {
+	for i, name := range settingsSections {
+		if name == label {
+			return i
+		}
+	}
+	return 0
+}
 
 func (r *Root) settingsModal(c *ui.Context) {
 	if !r.settingsOpen {
@@ -50,6 +60,8 @@ func (r *Root) settingsModal(c *ui.Context) {
 						switch settingsSections[i] {
 						case "请求":
 							r.reloadCookieDraft()
+						case "响应":
+							r.modelPathInput = r.responsePrefs.ModelPath
 						case "片段":
 							r.reloadSnippets()
 						case "成本":
@@ -66,24 +78,26 @@ func (r *Root) settingsModal(c *ui.Context) {
 				// the inset bar keeps it clear of the close dot.
 				ui.Scroll(c).Grow(1).ScrollbarInsets(0, 9, 0, 0).Children(func() {
 					ui.Column(c).FillWidth().Padding(0, 16, 0, 0).Children(func() {
-						switch r.settingsTab {
-						case 0:
+						switch settingsSections[r.settingsTab] {
+						case "主题":
 							r.themeSettings(c, t)
-						case 1:
+						case "字体":
 							r.fontSettings(c, t)
-						case 2:
+						case "请求":
 							r.requestSettings(c, t)
-						case 3:
+						case "响应":
+							r.responseSettings(c, t)
+						case "片段":
 							r.snippetSettings(c, t)
-						case 4:
+						case "同步":
 							r.syncSettings(c, t)
-						case 5:
+						case "快捷键":
 							r.keymapSettings(c, t)
-						case 6:
+						case "MCP Server":
 							r.mcpServerSettings(c, t)
-						case 7:
+						case "成本":
 							r.pricingSettings(c, t)
-						case 8:
+						case "关于":
 							r.aboutSettings(c, t)
 						}
 					})
