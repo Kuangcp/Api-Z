@@ -245,6 +245,8 @@ type Root struct {
 	respFindLastQuery string
 	respFindView      int
 	respFindVersion   uint64
+	respFindRowHits   map[int]bool
+	respFindRowSel    int
 
 	curlOpen bool
 	curlText string

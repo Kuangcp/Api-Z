@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"image/color"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -320,6 +321,21 @@ func TestGlobalSearchCollectionFilter(t *testing.T) {
 	}
 }
 
+// rowPixel samples the row background next to text, for highlight assertions.
+func rowPixel(t *testing.T, tt *ui.Tester, text string) color.RGBA {
+	t.Helper()
+	r, ok := tt.Find(text)
+	if !ok {
+		t.Fatalf("row %q not found", text)
+	}
+	img := tt.Image()
+	x := int(r.X + r.W + 16)
+	if x >= img.Bounds().Dx()-2 {
+		x = int(r.X) - 8
+	}
+	return img.RGBAAt(x, int(r.Y+r.H/2))
+}
+
 func TestResponseSearch(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain")
@@ -346,12 +362,18 @@ func TestResponseSearch(t *testing.T) {
 	}
 	root.respFindQuery = "needle"
 	tt.Frame()
+	tt.Frame()
 	if len(root.respFindHits) != 2 || root.respFindHits[0] != 1 || root.respFindHits[1] != 3 {
 		t.Fatalf("hits = %v", root.respFindHits)
 	}
 	if !tt.HasText("1/2") {
 		t.Fatalf("find counter = %v", tt.Texts())
 	}
+	hitPx, missPx := rowPixel(t, tt, "needle here"), rowPixel(t, tt, "line one")
+	if hitPx == missPx {
+		t.Fatalf("matched row not highlighted: %v", hitPx)
+	}
+	firstHit := hitPx
 	// The first hit shows itself in the Raw view without closing the bar.
 	if ed.RespTab != 0 || ed.StreamMode != 0 || !root.respFindOpen {
 		t.Fatalf("jump = open:%v tab:%d mode:%d", root.respFindOpen, ed.RespTab, ed.StreamMode)
@@ -360,8 +382,17 @@ func TestResponseSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	tt.Frame()
 	if root.respFindSel != 1 || !tt.HasText("2/2") {
 		t.Fatalf("next = sel:%d texts:%v", root.respFindSel, tt.Texts())
+	}
+	prevHit := rowPixel(t, tt, "needle here")
+	if prevHit == firstHit {
+		t.Fatalf("previous match still looks current: %v", prevHit)
+	}
+	curPx := rowPixel(t, tt, "another needle line")
+	if curPx == prevHit {
+		t.Fatalf("current match not stronger: %v", curPx)
 	}
 	if err := tt.Click("下一个匹配"); err != nil {
 		t.Fatal(err)
@@ -407,6 +438,7 @@ func TestResponseSearch(t *testing.T) {
 		t.Fatalf("history find = open:%v history:%v", root.respFindOpen, root.respFindHistory)
 	}
 	root.respFindQuery = "needle"
+	tt.Frame()
 	tt.Frame()
 	if len(root.respFindHits) != 2 || ed.histStreamMode != 0 {
 		t.Fatalf("history hits = %v mode=%d", root.respFindHits, ed.histStreamMode)

@@ -470,31 +470,37 @@ func (ed *Editor) historyPane(c *ui.Context) {
 					ed.histModelMdRows = splitMarkdown(strings.Join(ed.histModelLines, "\n"), aguiChunkSize)
 				}
 				ui.List(c, &ed.histModelList, len(ed.histModelMdRows), func(i int) {
-					ui.Column(c).MaxWidth(920).Children(func() {
-						markdown.View(c, ed.histModelMdRows[i], &ed.md)
+					ed.root.findRow(c, ed, findViewModel, i, func() {
+						ui.Column(c).MaxWidth(920).Children(func() {
+							markdown.View(c, ed.histModelMdRows[i], &ed.md)
+						})
 					})
 				}).Grow(1).Padding(10, 12)
 				break
 			}
 			ui.List(c, &ed.histModelList, len(ed.histModelLines), func(i int) {
-				line := ed.histModelLines[i]
-				if line == "" {
-					line = " "
-				}
-				if ed.ResponseWrap {
-					ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
-						FontSize(ed.root.bodyTextSize(12)).Wrap()
-					return
-				}
-				clip := ed.responseLineClip(c, 4096)
-				panResponseRow(c, ed.respPanX, func() {
-					ui.Text(c, clipLine(line, clip)).Font(ed.root.bodyFontFamily("monospace")).
-						FontSize(ed.root.bodyTextSize(12)).SingleLine()
+				ed.root.findRow(c, ed, findViewModel, i, func() {
+					line := ed.histModelLines[i]
+					if line == "" {
+						line = " "
+					}
+					if ed.ResponseWrap {
+						ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
+							FontSize(ed.root.bodyTextSize(12)).Wrap()
+						return
+					}
+					clip := ed.responseLineClip(c, 4096)
+					panResponseRow(c, ed.respPanX, func() {
+						ui.Text(c, clipLine(line, clip)).Font(ed.root.bodyFontFamily("monospace")).
+							FontSize(ed.root.bodyTextSize(12)).SingleLine()
+					})
 				})
 			}).Grow(1).Selectable().HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) })
 		case 2:
 			ui.List(c, &ed.histAguiList, len(ed.histAguiRows), func(i int) {
-				ed.aguiRow(c, ed.histAguiRows[i], false)
+				ed.root.findRow(c, ed, findViewAgui, i, func() {
+					ed.aguiRow(c, ed.histAguiRows[i], false, ed.root.findRowState(ed, findViewAgui, i))
+				})
 			}).Grow(1).Padding(10, 12).Gap(10)
 		case 3:
 			ed.histRunView(c)
@@ -508,38 +514,40 @@ func (ed *Editor) historyRawView(c *ui.Context, resp *app.HARResponse) {
 	n := len(ed.histLines)
 	list := func() {
 		ui.List(c, &ed.histList, n, func(i int) {
-			line := ed.histLines[i]
-			event := -1
-			if resp.IsSSE && i < len(ed.histLineEvent) {
-				event = ed.histLineEvent[i]
-			}
-			if event >= 0 {
-				selected := event == ed.histSelectedEvent
-				ed.sseEventRow(c, line, event, selected, ed.respPanX, func() {
-					if ed.histSelectedEvent == event {
-						ed.histSelectedEvent = -1
-						ed.histEventIdx = -1
-						ed.histEventEd = nil
-					} else {
-						ed.histSelectedEvent = event
-						ed.histEventIdx = -1
-						ed.histEventEd = nil
-					}
+			ed.root.findRow(c, ed, findViewRaw, i, func() {
+				line := ed.histLines[i]
+				event := -1
+				if resp.IsSSE && i < len(ed.histLineEvent) {
+					event = ed.histLineEvent[i]
+				}
+				if event >= 0 {
+					selected := event == ed.histSelectedEvent
+					ed.sseEventRow(c, line, event, selected, ed.respPanX, func() {
+						if ed.histSelectedEvent == event {
+							ed.histSelectedEvent = -1
+							ed.histEventIdx = -1
+							ed.histEventEd = nil
+						} else {
+							ed.histSelectedEvent = event
+							ed.histEventIdx = -1
+							ed.histEventEd = nil
+						}
+					})
+					return
+				}
+				if line == "" {
+					line = " "
+				}
+				if ed.ResponseWrap {
+					ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
+						FontSize(ed.root.bodyTextSize(12)).Wrap()
+					return
+				}
+				clip := ed.responseLineClip(c, 4096)
+				panResponseRow(c, ed.respPanX, func() {
+					ui.Text(c, clipLine(line, clip)).Font(ed.root.bodyFontFamily("monospace")).
+						FontSize(ed.root.bodyTextSize(12)).SingleLine()
 				})
-				return
-			}
-			if line == "" {
-				line = " "
-			}
-			if ed.ResponseWrap {
-				ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
-					FontSize(ed.root.bodyTextSize(12)).Wrap()
-				return
-			}
-			clip := ed.responseLineClip(c, 4096)
-			panResponseRow(c, ed.respPanX, func() {
-				ui.Text(c, clipLine(line, clip)).Font(ed.root.bodyFontFamily("monospace")).
-					FontSize(ed.root.bodyTextSize(12)).SingleLine()
 			})
 		}).Grow(1).Selectable().HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) })
 	}
@@ -665,37 +673,39 @@ func (ed *Editor) rawView(c *ui.Context, sess *app.Session, snap app.SessionSnap
 	ui.Column(c).Grow(1).Children(func() {
 		list := func() {
 			ui.List(c, &ed.RawList, n, func(i int) {
-				line := sess.Line(i)
-				if line == "" {
-					line = " "
-				}
-				event := -1
-				if snap.IsSSE {
-					event = sess.LineEvent(i)
-				}
-				if event >= 0 {
-					ed.sseEventRow(c, line, event, event == ed.SelectedEvent, ed.respPanX, func() {
-						if ed.SelectedEvent == event {
-							ed.SelectedEvent = -1
-							ed.eventIdx = -1
-							ed.eventEd = nil
-						} else {
-							ed.SelectedEvent = event
-							ed.eventIdx = -1
-							ed.eventEd = nil
-						}
+				ed.root.findRow(c, ed, findViewRaw, i, func() {
+					line := sess.Line(i)
+					if line == "" {
+						line = " "
+					}
+					event := -1
+					if snap.IsSSE {
+						event = sess.LineEvent(i)
+					}
+					if event >= 0 {
+						ed.sseEventRow(c, line, event, event == ed.SelectedEvent, ed.respPanX, func() {
+							if ed.SelectedEvent == event {
+								ed.SelectedEvent = -1
+								ed.eventIdx = -1
+								ed.eventEd = nil
+							} else {
+								ed.SelectedEvent = event
+								ed.eventIdx = -1
+								ed.eventEd = nil
+							}
+						})
+						return
+					}
+					if ed.ResponseWrap {
+						ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
+							FontSize(ed.root.bodyTextSize(12)).Wrap()
+						return
+					}
+					clip := ed.responseLineClip(c, 4096)
+					panResponseRow(c, ed.respPanX, func() {
+						ui.Text(c, clipLine(line, clip)).Font(ed.root.bodyFontFamily("monospace")).
+							FontSize(ed.root.bodyTextSize(12)).SingleLine()
 					})
-					return
-				}
-				if ed.ResponseWrap {
-					ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
-						FontSize(ed.root.bodyTextSize(12)).Wrap()
-					return
-				}
-				clip := ed.responseLineClip(c, 4096)
-				panResponseRow(c, ed.respPanX, func() {
-					ui.Text(c, clipLine(line, clip)).Font(ed.root.bodyFontFamily("monospace")).
-						FontSize(ed.root.bodyTextSize(12)).SingleLine()
 				})
 			}).Grow(1).Selectable().HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) }).Children(func() {
 				if n == 0 {
@@ -857,13 +867,15 @@ func (ed *Editor) modelView(c *ui.Context, snap app.SessionSnapshot) {
 		if len(ed.modelMdRows) > 0 {
 			last := len(ed.modelMdRows) - 1
 			ui.List(c, &ed.ModelList, len(ed.modelMdRows), func(i int) {
-				chunk := ed.modelMdRows[i]
-				ui.Column(c).MaxWidth(920).Children(func() {
-					if snap.Running && i == last {
-						markdown.Stream(c, chunk, &ed.md)
-					} else {
-						markdown.View(c, chunk, &ed.md)
-					}
+				ed.root.findRow(c, ed, findViewModel, i, func() {
+					chunk := ed.modelMdRows[i]
+					ui.Column(c).MaxWidth(920).Children(func() {
+						if snap.Running && i == last {
+							markdown.Stream(c, chunk, &ed.md)
+						} else {
+							markdown.View(c, chunk, &ed.md)
+						}
+					})
 				})
 			}).Grow(1).Padding(10, 12)
 		}
@@ -873,19 +885,21 @@ func (ed *Editor) modelView(c *ui.Context, snap app.SessionSnapshot) {
 		ed.ModelList.FollowEnd = true
 	}
 	ui.List(c, &ed.ModelList, len(ed.modelLines), func(i int) {
-		line := ed.modelLines[i]
-		if line == "" {
-			line = " "
-		}
-		if ed.ResponseWrap {
-			ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
-				FontSize(ed.root.bodyTextSize(12)).Wrap()
-			return
-		}
-		clip := ed.responseLineClip(c, 4096)
-		panResponseRow(c, ed.respPanX, func() {
-			ui.Text(c, clipLine(line, clip)).Font(ed.root.bodyFontFamily("monospace")).
-				FontSize(ed.root.bodyTextSize(12)).SingleLine()
+		ed.root.findRow(c, ed, findViewModel, i, func() {
+			line := ed.modelLines[i]
+			if line == "" {
+				line = " "
+			}
+			if ed.ResponseWrap {
+				ui.Text(c, clipLine(line, 4096)).Font(ed.root.bodyFontFamily("monospace")).
+					FontSize(ed.root.bodyTextSize(12)).Wrap()
+				return
+			}
+			clip := ed.responseLineClip(c, 4096)
+			panResponseRow(c, ed.respPanX, func() {
+				ui.Text(c, clipLine(line, clip)).Font(ed.root.bodyFontFamily("monospace")).
+					FontSize(ed.root.bodyTextSize(12)).SingleLine()
+			})
 		})
 	}).Grow(1).Selectable().HandleInput(func(ev ui.InputEvent) bool { return shiftWheelPan(ev, &ed.respPanX) })
 }
@@ -919,7 +933,9 @@ func (ed *Editor) aguiView(c *ui.Context, snap app.SessionSnapshot) {
 		ed.AguiList.FollowEnd = true
 	}
 	ui.List(c, &ed.AguiList, len(ed.aguiRows), func(i int) {
-		ed.aguiRow(c, ed.aguiRows[i], snap.Running)
+		ed.root.findRow(c, ed, findViewAgui, i, func() {
+			ed.aguiRow(c, ed.aguiRows[i], snap.Running, ed.root.findRowState(ed, findViewAgui, i))
+		})
 	}).Grow(1).Padding(10, 12).Gap(10)
 }
 
@@ -1290,7 +1306,7 @@ func splitText(s string, n int) []string {
 	return out
 }
 
-func (ed *Editor) aguiRow(c *ui.Context, row aguiRow, running bool) {
+func (ed *Editor) aguiRow(c *ui.Context, row aguiRow, running bool, find findRowStyle) {
 	t := c.Theme()
 	m := row.msg
 	switch row.kind {
@@ -1307,9 +1323,14 @@ func (ed *Editor) aguiRow(c *ui.Context, row aguiRow, running bool) {
 		})
 	case httpclient.AguiToolCall:
 		card := ui.Column(c).Padding(8).Radius(8).Gap(4)
-		if ed.aguiFocus != "" && ed.aguiFocus == m.ToolCallID {
+		switch {
+		case ed.aguiFocus != "" && ed.aguiFocus == m.ToolCallID:
 			card.Border(1, t.Accent).Background(t.Accent.Alpha(0.08))
-		} else {
+		case find.current:
+			card.Border(2, t.Accent).Background(t.Surface)
+		case find.hit:
+			card.Border(1, t.Accent.Alpha(0.6)).Background(t.Surface)
+		default:
 			card.Border(1, t.Border).Background(t.Surface)
 		}
 		card.Children(func() {

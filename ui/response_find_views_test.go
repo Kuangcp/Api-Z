@@ -35,7 +35,7 @@ func TestResponseFindInModelView(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		fl := w.(http.Flusher)
-		for _, delta := range []string{"第一行 needle A\n", "第二行 needle B\n"} {
+		for _, delta := range []string{"第一行 needle A\n", "第二行 needle B\n", "普通行\n"} {
 			fmt.Fprintf(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":%q},\"finish_reason\":null}]}\n\n", delta)
 		}
 		fmt.Fprint(w, "data: [DONE]\n\n")
@@ -50,8 +50,13 @@ func TestResponseFindInModelView(t *testing.T) {
 	tt.Frame()
 	root.respFindQuery = "needle"
 	tt.Frame()
+	tt.Frame()
 	if root.respFindView != findViewModel || len(root.respFindHits) != 2 {
 		t.Fatalf("model find = view:%d hits:%v", root.respFindView, root.respFindHits)
+	}
+	modelHit, modelMiss := rowPixel(t, tt, "第一行 needle A"), rowPixel(t, tt, "普通行")
+	if modelHit == modelMiss {
+		t.Fatalf("model row not highlighted: %v", modelHit)
 	}
 	if ed.StreamMode != 1 || !tt.HasText("1/2") {
 		t.Fatalf("model search left the view: mode=%d texts=%v", ed.StreamMode, tt.Texts())
@@ -78,10 +83,14 @@ func TestResponseFindInAGUIView(t *testing.T) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		fl := w.(http.Flusher)
 		fmt.Fprint(w, "data: {\"type\":\"RUN_STARTED\",\"runId\":\"r\",\"threadId\":\"t\"}\n\n")
-		for i := 0; i < 2; i++ {
+		for i := 0; i < 3; i++ {
 			id := fmt.Sprintf("m%d", i)
+			text := fmt.Sprintf("第 %d 段 needle", i)
+			if i == 2 {
+				text = "普通行"
+			}
 			fmt.Fprintf(w, "data: {\"type\":\"TEXT_MESSAGE_START\",\"messageId\":%q,\"role\":\"assistant\"}\n\n", id)
-			fmt.Fprintf(w, "data: {\"type\":\"TEXT_MESSAGE_CONTENT\",\"messageId\":%q,\"delta\":\"第 %d 段 needle\"}\n\n", id, i)
+			fmt.Fprintf(w, "data: {\"type\":\"TEXT_MESSAGE_CONTENT\",\"messageId\":%q,\"delta\":%q}\n\n", id, text)
 			fmt.Fprintf(w, "data: {\"type\":\"TEXT_MESSAGE_END\",\"messageId\":%q}\n\n", id)
 		}
 		fmt.Fprint(w, "data: {\"type\":\"RUN_FINISHED\",\"runId\":\"r\",\"threadId\":\"t\"}\n\n")

@@ -35,6 +35,73 @@ func (r *Root) closeResponseFind() {
 	r.respFindHits = nil
 	r.respFindSel = 0
 	r.respFindVersion = 0
+	r.respFindRowHits = nil
+	r.respFindRowSel = -1
+}
+
+// updateFindRows maps the hits to the list rows each view draws, for the
+// match highlight.
+func (r *Root) updateFindRows() {
+	if len(r.respFindHits) == 0 {
+		r.respFindRowHits = nil
+		r.respFindRowSel = -1
+		return
+	}
+	rows := make(map[int]bool, len(r.respFindHits))
+	for _, idx := range r.respFindHits {
+		if idx >= 0 && idx < len(r.respFindEntries) {
+			rows[r.respFindEntries[idx].row] = true
+		}
+	}
+	r.respFindRowHits = rows
+	r.respFindRowSel = -1
+	if r.respFindSel >= 0 && r.respFindSel < len(r.respFindHits) {
+		if idx := r.respFindHits[r.respFindSel]; idx >= 0 && idx < len(r.respFindEntries) {
+			r.respFindRowSel = r.respFindEntries[idx].row
+		}
+	}
+}
+
+// findRowStyle is a row's match state for the highlight.
+type findRowStyle struct {
+	hit     bool
+	current bool
+}
+
+// findRowState returns the match state of row for renderers that cannot be
+// wrapped, such as the AGUI tool card border.
+func (r *Root) findRowState(ed *Editor, view, row int) findRowStyle {
+	hit, current := r.findRowMatch(ed, view, row)
+	return findRowStyle{hit: hit, current: current}
+}
+
+// findRowMatch reports whether row of view is a find match, and whether it is
+// the current one, for the highlight.
+func (r *Root) findRowMatch(ed *Editor, view, row int) (hit, current bool) {
+	if r == nil || ed == nil || !r.respFindOpen || r.respFindEditor != ed.ID ||
+		r.respFindView != view || strings.TrimSpace(r.respFindQuery) == "" {
+		return false, false
+	}
+	if !r.respFindRowHits[row] {
+		return false, false
+	}
+	return true, row == r.respFindRowSel
+}
+
+// findRow draws body over a match highlight: a light accent wash for every
+// hit and a stronger one for the current match.
+func (r *Root) findRow(c *ui.Context, ed *Editor, view, row int, body func()) {
+	hit, current := r.findRowMatch(ed, view, row)
+	if !hit {
+		body()
+		return
+	}
+	t := c.Theme()
+	bg := t.Accent.Alpha(0.10)
+	if current {
+		bg = t.Accent.Alpha(0.26)
+	}
+	ui.Row(c).FillWidth().Background(bg).Children(body)
 }
 
 func (r *Root) openResponseFind() {
@@ -206,6 +273,7 @@ func (r *Root) responseFindBar(c *ui.Context) {
 					}
 				}
 				r.respFindSel = 0
+				r.updateFindRows()
 				if len(r.respFindHits) > 0 {
 					r.scrollResponseHit()
 				}
@@ -246,6 +314,7 @@ func (r *Root) stepResponseHit(delta int) {
 		i += n
 	}
 	r.respFindSel = i
+	r.updateFindRows()
 	r.scrollResponseHit()
 	// Keep the caret in the find box, as VSCode's widget does, so Enter and
 	// typing continue to work after clicking the arrows.
