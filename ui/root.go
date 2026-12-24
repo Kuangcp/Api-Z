@@ -1299,7 +1299,7 @@ func (r *Root) tabBar(c *ui.Context) {
 				if ed.Dirty && !ed.Virtual {
 					label = "● " + label
 				}
-				btn := ui.ButtonBase(c).Label(label).Height(tabHeight).Padding(0, 4, 0, 10).Radius(5)
+				btn := ui.ButtonBase(c).Label(label).Height(tabHeight).Padding(0, 4, 0, 6).Radius(5)
 				if i == r.active {
 					btn.Background(t.Accent.Alpha(0.14))
 				} else if btn.Hovered() {
