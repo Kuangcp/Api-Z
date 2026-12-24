@@ -249,6 +249,14 @@ func (ed *Editor) responseToolbar(c *ui.Context, sess *app.Session, snap app.Ses
 	})
 }
 
+// responseViewSelect is the Raw/Model/AGUI picker in the response toolbar:
+// it follows the 12.5px tabs beside it instead of the default form select.
+func responseViewSelect(c *ui.Context, cur *string, modes []string, label string) bool {
+	t := c.Theme()
+	return ui.Select(c, cur, modes).Label(label).Width(92).Height(26).
+		Padding(0, t.Space(1.5)).Radius(t.Space(1)).FontSize(12.5).Changed()
+}
+
 func (ed *Editor) responseTabs(c *ui.Context, sess *app.Session, snap app.SessionSnapshot) {
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		compactTabs(c, &ed.RespTab, "Body", "Headers", "Request", "断言")
@@ -287,7 +295,7 @@ func (ed *Editor) responseTabs(c *ui.Context, sess *app.Session, snap app.Sessio
 						ed.StreamMode = 0
 					}
 					cur := modes[mode]
-					if ui.Select(c, &cur, modes).Label("响应视图").Width(110).Changed() {
+					if responseViewSelect(c, &cur, modes, "响应视图") {
 						ed.viewPicked = true
 						for i, name := range modes {
 							if name == cur {
@@ -397,7 +405,7 @@ func (ed *Editor) historyPane(c *ui.Context) {
 					ed.histStreamMode = 0
 				}
 				cur := modes[mode]
-				if ui.Select(c, &cur, modes).Label("历史响应视图").Width(110).Changed() {
+				if responseViewSelect(c, &cur, modes, "历史响应视图") {
 					for i, name := range modes {
 						if name == cur {
 							ed.histStreamMode = i
