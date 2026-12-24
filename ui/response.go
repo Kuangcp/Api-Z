@@ -250,13 +250,37 @@ func (ed *Editor) responseToolbar(c *ui.Context, sess *app.Session, snap app.Ses
 }
 
 // responseViewSelect is the Raw/Model/AGUI picker in the response toolbar:
-// it follows the 12.5px tabs beside it instead of the default form select.
+// it follows the 12.5px tabs beside it instead of the default form select,
+// and its popup rows are smaller than the widget's own.
 func responseViewSelect(c *ui.Context, cur *string, modes []string, label string) bool {
 	t := c.Theme()
+	sel := ui.SelectBase(c, cur)
+	trigger := sel.Trigger
 	// Select sets a 140px min-width of its own; clear it so the compact
 	// width takes effect.
-	return ui.Select(c, cur, modes).Label(label).MinWidth(0).Width(76).Height(26).
-		Padding(0, t.Space(1.5)).Radius(t.Space(1)).FontSize(12.5).Changed()
+	trigger.Label(label).MinWidth(0).Width(76).Height(26).
+		Padding(0, t.Space(1.5)).Radius(t.Space(1)).Gap(t.Space(1.5)).
+		Background(t.Surface).Border(1, t.Border).
+		Justify(ui.SpaceBetween).AlignItems(ui.Center)
+	if trigger.Hovered() {
+		trigger.Background(t.SurfaceHover)
+	}
+	trigger.Children(func() {
+		ui.Text(c, *cur).FontSize(12.5).SingleLine()
+		ui.Icon(c, iconChevronDown).FontSize(12).TextColor(t.TextMuted)
+	})
+	sel.Popup(func(panel ui.Element) {
+		panel.Padding(t.Space(0.75)).Background(t.Surface).Border(1, t.Border).
+			Radius(t.Space(1.5))
+		for _, m := range modes {
+			item := sel.Item(m).Padding(t.Space(0.75), t.Space(1.75)).Radius(t.Space(1))
+			if item.Highlighted() {
+				item.Background(t.Accent.Alpha(0.14))
+			}
+			item.Children(func() { ui.Text(c, m).FontSize(12).SingleLine() })
+		}
+	})
+	return trigger.Changed()
 }
 
 func (ed *Editor) responseTabs(c *ui.Context, sess *app.Session, snap app.SessionSnapshot) {
