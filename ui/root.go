@@ -1310,7 +1310,7 @@ func (r *Root) tabBar(c *ui.Context) {
 				}
 				btn.Children(func() {
 					ui.Text(c, ed.Method).FontSize(10).Bold().TextColor(methodColor(c, ed.Method))
-					ui.Box(c).Width(5)
+					ui.Box(c).Width(1)
 					ui.Text(c, ed.Name).FontSize(12).SingleLine().MaxWidth(180)
 					ui.Box(c).Width(1)
 					closeBtn := ui.ButtonBase(c).Label("关闭标签 " + ed.Name).Tooltip("关闭标签").
