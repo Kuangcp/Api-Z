@@ -1,13 +1,22 @@
 GO ?= go
 export CGO_ENABLED=0
 
+# VERSION is the one version every build reports, fed to the binary at link
+# time (-X api-z/version.buildVersion) and to mygo build for installers and
+# update manifests: the nearest tag on HEAD, else 0.0.0+<commit>. Release CI
+# overrides it with the pushed tag. Set it to test another value:
+#
+#	make build VERSION=1.2.3
+VERSION ?= $(shell sh tools/version.sh)
+LDFLAGS ?= -X api-z/version.buildVersion=$(VERSION)
+
 .PHONY: build run test vet fmt gofmt-check ci migrate icon installLinux clean perf perf-diff perf-ui
 
 build:
-	$(GO) build -trimpath -o api-z .
+	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o api-z .
 
 run:
-	$(GO) run .
+	$(GO) run -ldflags "$(LDFLAGS)" .
 
 # 功能测试：跳过性能基准（*Perf、*FrameBudget），它们由 make perf / make perf-ui 单独跑。
 PERF_SKIP := Perf$$|FrameBudget$$
@@ -61,7 +70,7 @@ icon:
 # ~/.local/share/applications/api-z.desktop, as the generated install.sh does.
 installLinux:
 	@test "$$(uname -s)" = Linux || { echo "installLinux: Linux only"; exit 1; }
-	$(GO) tool mygo build -platform linux/amd64
+	MYGO_LDFLAGS="$(LDFLAGS)" $(GO) tool mygo build -version "$(VERSION)" -platform linux/amd64
 	sh dist/linux-amd64/install.sh
 
 clean:

@@ -1,12 +1,9 @@
 package app
 
-// buildVersion is the application version shown by -version, the settings
-// dialog and the update window. Release builds inject the git tag with
-// -ldflags "-X api-z/app.buildVersion=<version>"; development builds keep
-// the default.
-var buildVersion = "0.1.0"
+import "api-z/version"
 
-// Version returns the application version.
-func Version() string { return buildVersion }
+// Version returns the application version, injected at build time (see
+// package version); everything that reports a version reads it here.
+func Version() string { return version.String() }
 
 func VersionLabel() string { return "api-z " + Version() }

@@ -5,10 +5,18 @@
 
 ## 版本号
 
-- 正式版标签为 `v<major>.<minor>.<patch>`，例如 `v0.1.0`。
-- `mygo.json` 的 `version` 只用于本地构建；CI 在检出副本里按标签改写，不提交版本号改动。
+- 正式版标签为 `v<major>.<minor>.<patch>`，例如 `v0.2.0`。
+- 版本号只有一个来源：`version/version.go` 的 `buildVersion`，构建时用
+  `-ldflags "-X api-z/version.buildVersion=<版本>"` 注入。应用的 `-version`、设置「关于」页、
+  HAR creator、MCP 客户端 `clientInfo` 与对外 MCP Server 都读 `version.String()`，不写死版本。
+- 发布 CI 把标签（去掉 `v`）写进 `MYGO_LDFLAGS`，并校验产物 `-version` 等于
+  `api-z <版本>`；标签与二进制版本不一致会让构建失败。
+- 本地 `make build` / `make run` / `make installLinux` 用 `tools/version.sh` 取
+  `git describe` 的结果（最近标签，未打标签时 `0.0.0+<commit>`）；需要别的值时
+  `make build VERSION=1.2.3`。
+- `mygo.json` 的 `version` 只是占位（`0.0.0`）；CI 在检出副本里按标签改写，
+  `make installLinux` 用 `mygo build -version` 传入，不提交版本号改动。
 - 每个标签必须在 `CHANGELOG.md` 有 `## <version>` 小节；该小节会进入更新清单，显示在应用的更新窗口。
-- 应用的 `-version`、设置「关于」页与 HAR creator 都读取 `-X api-z/app.buildVersion=<版本>` 注入的版本。
 
 ## 签名密钥
 
@@ -30,12 +38,19 @@ gh secret set MYGO_UPDATER_PRIVATE_KEY < path/to/mygo-update.key
 make run
 ```
 
-带签名更新的本地构建（产物在 `dist/`）：
+带签名更新的本地构建（产物在 `dist/`，版本取当前标签）：
 
 ```sh
 MYGO_UPDATER_PRIVATE_KEY="$(cat path/to/mygo-update.key)" \
-  CGO_ENABLED=0 MYGO_LDFLAGS="-X api-z/app.buildVersion=0.1.0" \
-  go tool mygo build -platform linux/amd64
+  make installLinux
+```
+
+等价的原生命令（Makefile 内部执行的就是它）：
+
+```sh
+VERSION="$(sh tools/version.sh)"
+CGO_ENABLED=0 MYGO_LDFLAGS="-X api-z/version.buildVersion=$VERSION" \
+  go tool mygo build -version "$VERSION" -platform linux/amd64
 ```
 
 `mygo build` 生成安装包、更新归档 `api-z-<version>-<target>.tar.gz` 与
@@ -57,8 +72,8 @@ desktop 文件写到 `~/.local/share/applications/api-z.desktop`，图标由该�
 2. 打标签并推送：
 
    ```sh
-   git tag v0.1.0
-   git push origin v0.1.0
+   git tag v0.2.0
+   git push origin v0.2.0
    ```
 
 3. `.github/workflows/release.yml` 自动执行：

@@ -15,6 +15,7 @@ import (
 	mcpgo "github.com/mark3labs/mcp-go/server"
 
 	"api-z/app"
+	"api-z/version"
 )
 
 type Options struct {
@@ -48,7 +49,7 @@ func New(opts Options) *Server {
 	if cfg.Limits.MaxConcurrentSends > 0 {
 		s.sendSem = make(chan struct{}, cfg.Limits.MaxConcurrentSends)
 	}
-	s.mcp = mcpgo.NewMCPServer("api-z", "0.1.0",
+	s.mcp = mcpgo.NewMCPServer("api-z", version.String(),
 		mcpgo.WithInstructions("Api-Z local API debugger. Read the tree/request first; use send_request only when execute permission is enabled."),
 	)
 	s.registerTools()

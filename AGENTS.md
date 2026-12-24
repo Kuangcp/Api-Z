@@ -211,6 +211,7 @@ api-z 的存在理由就是这条链路。**不要退回全量字符串 + 每帧
 ## 提交与文档
 
 - 提交信息中文，Conventional Commits：`feat: / fix: / perf: / ui: / docs: / chore:`；一次提交只做一件事。
+- 版本号只有一个来源：`version/version.go` 的 `buildVersion`，构建时用 `-ldflags "-X api-z/version.buildVersion=<tag>"` 注入（Makefile 取 `tools/version.sh`，发布 CI 取标签）。`-version`、设置「关于」、HAR creator、MCP 客户端 `clientInfo` 与对外 MCP Server 都读 `version.String()`；禁止在别处写死版本字符串或再用 `api-z/app.buildVersion`。
 - **不要提交**：编译产物 `api-z`、`.idea/`、日志、`*.db`/`*.db-shm`/`*.db-wal`、`request/` 运行时 artifacts、HAR/spool 测试输出。
 - 完成一个阶段同步 `Readme.md` 功能清单与 `Roadmap.md` 状态/实测数字。
 - 设计/计划放 `Roadmap.md` 或 `docs/`；不要只写在聊天里。

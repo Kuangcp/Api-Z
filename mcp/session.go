@@ -9,10 +9,11 @@ import (
 	mcpclient "github.com/mark3labs/mcp-go/client"
 	"github.com/mark3labs/mcp-go/client/transport"
 	mcpsdk "github.com/mark3labs/mcp-go/mcp"
+
+	"api-z/version"
 )
 
 const clientName = "Api-Z"
-const clientVersion = "0.1.0"
 
 type Config struct {
 	Endpoint        string
@@ -109,7 +110,7 @@ func NewSession(ctx context.Context, cfg Config) (*Session, error) {
 	}
 	initReq := mcpsdk.InitializeRequest{Params: mcpsdk.InitializeParams{
 		ProtocolVersion: cfg.ProtocolVersion,
-		ClientInfo:      mcpsdk.Implementation{Name: clientName, Version: clientVersion},
+		ClientInfo:      mcpsdk.Implementation{Name: clientName, Version: version.String()},
 	}}
 	result, err := cli.Initialize(ctx, initReq)
 	if err != nil {

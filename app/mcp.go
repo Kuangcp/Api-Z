@@ -261,7 +261,7 @@ func prepareMCPBody(body, fallbackMethod, protocolVersion string) (string, strin
 		}
 		meta[mcpsdk.MetaKeyProtocolVersion] = protocolVersion
 		if _, ok := meta[mcpsdk.MetaKeyClientInfo]; !ok {
-			meta[mcpsdk.MetaKeyClientInfo] = map[string]any{"name": "Api-Z", "version": "0.1.0"}
+			meta[mcpsdk.MetaKeyClientInfo] = map[string]any{"name": "Api-Z", "version": Version()}
 		}
 		if _, ok := meta[mcpsdk.MetaKeyClientCapabilities]; !ok {
 			meta[mcpsdk.MetaKeyClientCapabilities] = map[string]any{}

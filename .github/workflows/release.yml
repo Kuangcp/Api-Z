@@ -1,7 +1,7 @@
 # 打标签构建并发布 Api-Z 安装包与签名更新清单。
 #
-#   git tag v0.1.0
-#   git push origin v0.1.0
+#   git tag v0.2.0
+#   git push origin v0.2.0
 #
 # 版本号取自标签，只在检出副本里改写 mygo.json。CHANGELOG.md 必须有对应的
 # "## <version>" 小节，它会作为更新窗口里的发布说明。MYGO_UPDATER_PRIVATE_KEY
@@ -88,7 +88,7 @@ jobs:
           jq --arg version "$version" '.version = $version' mygo.json > mygo.json.tmp
           mv mygo.json.tmp mygo.json
           echo "RELEASE_VERSION=$version" >> "$GITHUB_ENV"
-          echo "MYGO_LDFLAGS=-X api-z/app.buildVersion=$version" >> "$GITHUB_ENV"
+          echo "MYGO_LDFLAGS=-X api-z/version.buildVersion=$version" >> "$GITHUB_ENV"
       - name: Build and sign
         env:
           CGO_ENABLED: "0"
