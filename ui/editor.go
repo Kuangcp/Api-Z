@@ -470,51 +470,68 @@ func (ed *Editor) requestHeader(c *ui.Context) {
 	running := sess.Running()
 	methods := []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "MCP", "WS"}
 	ui.Row(c).Height(paneHeaderHeight).Padding(0, 8).Gap(6).AlignItems(ui.Center).Children(func() {
-		methodSel := ui.SelectBase(c, &ed.Method)
-		methodSel.Trigger.Label("方法").Height(controlHeight).Padding(0, 3).Radius(4).
-			Justify(ui.Start).AlignItems(ui.Center)
-		if methodSel.Trigger.Hovered() {
-			methodSel.Trigger.Background(t.SurfaceHover)
-		}
-		methodSel.Trigger.Children(func() {
-			ui.Text(c, ed.Method).FontSize(12).Bold().TextColor(methodColor(c, ed.Method))
-		})
-		methodSel.Popup(func(panel ui.Element) {
-			panel.Padding(4).Background(t.Surface).Border(1, t.Border).Radius(6)
-			for _, m := range methods {
-				item := methodSel.Item(m).Padding(3, 8).Radius(4)
-				if item.Highlighted() {
-					item.Background(t.Accent.Alpha(0.14))
-				}
-				item.Children(func() {
-					ui.Text(c, m).FontSize(12).TextColor(methodColor(c, m))
-				})
+		// Method, URL and send share one box: a single border around the
+		// field, with the method as its left segment and the action flush
+		// against the right edge.
+		inner := float32(controlHeight - 2)
+		field := ui.Row(c).Height(controlHeight).Grow(1).Background(t.Surface).
+			Border(1, t.Border).Radius(t.Space(1.5)).Clip().AlignItems(ui.Center)
+		var trigger, url ui.Element
+		field.Children(func() {
+			methodSel := ui.SelectBase(c, &ed.Method)
+			trigger = methodSel.Trigger
+			trigger.Label("方法").Height(inner).Padding(0, 3).Radius(0).
+				Justify(ui.Start).AlignItems(ui.Center)
+			if trigger.Hovered() {
+				trigger.Background(t.SurfaceHover)
 			}
-		})
-		if methodSel.Trigger.Changed() {
-			ed.Dirty = true
-			ed.root.updateTreeRequestMethod(ed.ID, ed.Method)
-		}
-		url := ed.root.urlInput(c, &ed.URL).Height(controlHeight)
-		urlChanged := url.Changed()
-		if urlChanged {
-			ed.Dirty = true
-		}
-		ed.root.varAutocomplete(c, ed, "url", url, &ed.URL, urlChanged)
-		if url.Submitted() {
-			ed.send()
-		}
-		if !running {
-			if accentIconButton(c, iconSend, "发送").Height(sendButtonHeight).Clicked() {
+			trigger.Children(func() {
+				ui.Text(c, ed.Method).FontSize(12).Bold().TextColor(methodColor(c, ed.Method))
+			})
+			methodSel.Popup(func(panel ui.Element) {
+				panel.Padding(4).Background(t.Surface).Border(1, t.Border).Radius(6)
+				for _, m := range methods {
+					item := methodSel.Item(m).Padding(3, 8).Radius(4)
+					if item.Highlighted() {
+						item.Background(t.Accent.Alpha(0.14))
+					}
+					item.Children(func() {
+						ui.Text(c, m).FontSize(12).TextColor(methodColor(c, m))
+					})
+				}
+			})
+			if trigger.Changed() {
+				ed.Dirty = true
+				ed.root.updateTreeRequestMethod(ed.ID, ed.Method)
+			}
+			ui.Box(c).Width(1).Height(14).Background(t.Border)
+			url = ed.root.urlInput(c, &ed.URL).Height(inner)
+			urlChanged := url.Changed()
+			if urlChanged {
+				ed.Dirty = true
+			}
+			ed.root.varAutocomplete(c, ed, "url", url, &ed.URL, urlChanged)
+			if url.Submitted() {
 				ed.send()
 			}
-		} else {
-			if dangerIconButton(c, iconStop, "停止请求").Height(sendButtonHeight).Clicked() {
-				sess.Cancel()
+			if !running {
+				action := iconAction(c, iconSend, "发送", t.Accent, t.AccentHover).Height(inner)
+				if action.Clicked() {
+					ed.send()
+				}
+			} else {
+				action := iconAction(c, iconStop, "停止请求", t.Danger,
+					t.Danger.Mix(t.Text, 0.25)).Height(inner)
+				if action.Clicked() {
+					sess.Cancel()
+				}
 			}
-		}
-		if ed.Dirty {
-			ui.Text(c, "●").FontSize(10).TextColor(t.Warning).Tooltip("有未保存的修改")
+		})
+		switch {
+		case url.Focused() || trigger.Focused():
+			field.BorderColor(t.Accent)
+		case field.Hovered():
+			field.BorderColor(t.Border.Mix(t.Text, 0.25))
 		}
 	})
 }

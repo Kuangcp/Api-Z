@@ -9,17 +9,16 @@ import (
 
 var urlVariablePattern = regexp.MustCompile(`\{\{\s*[^{}]+\s*\}\}`)
 
-// urlInput is a single-line URL field that paints a soft accent background
-// behind {{variables}}. The highlight is drawn behind the glyphs' bounds
-// over a short field; very long, horizontally scrolled URLs skip it rather
-// than misplace the marks.
+// urlInput is a single-line URL field without its own box: it sits inside
+// the request field's border, and paints a soft accent background behind
+// {{variables}}. The highlight is drawn behind the glyphs' bounds over a
+// short field; very long, horizontally scrolled URLs skip it rather than
+// misplace the marks.
 func (r *Root) urlInput(c *ui.Context, value *string) ui.Element {
 	t := c.Theme()
-	// A tighter box than TextInput's default keeps long URLs readable: the
-	// glyph chip overlay below must use the same horizontal inset.
 	padX := float32(2)
-	input := ui.TextInput(c, value).Placeholder("https://{{host}}/api").Grow(1).
-		PaddingY(t.Space(1)).PaddingX(padX)
+	input := ui.TextInputBase(c, value).Placeholder("https://{{host}}/api").Grow(1).
+		Padding(0, padX)
 	font := ui.Font{Family: r.urlFontFamily(t.Font), Size: r.urlTextSize(t.FontSize)}
 	if font.Family != t.Font {
 		input = input.Font(font.Family)
@@ -27,7 +26,7 @@ func (r *Root) urlInput(c *ui.Context, value *string) ui.Element {
 	if font.Size != t.FontSize {
 		input = input.FontSize(font.Size)
 	}
-	pad := padX + 1
+	pad := padX
 	caretStart, caretEnd := input.TextSelection()
 	input.DrawOver(func(p *ui.Painter, rect ui.Rect) {
 		matches := urlVariablePattern.FindAllStringIndex(*value, -1)
