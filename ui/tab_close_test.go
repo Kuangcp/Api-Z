@@ -141,3 +141,18 @@ func tabIDs(root *Root) []string {
 	}
 	return out
 }
+
+// A tab's tooltip names the collection its request lives in.
+func TestRequestTabTooltipShowsCollection(t *testing.T) {
+	_, tt, _ := tabCloseFixture(t)
+	for _, a := range tt.AccessAll() {
+		if a.Role != ui.RoleButton || a.Name != "GET Alpha" || a.Bounds.Y > 60 {
+			continue
+		}
+		if a.Description != "Demo" {
+			t.Fatalf("tab tooltip = %q, want Demo", a.Description)
+		}
+		return
+	}
+	t.Fatalf("tab button not found: %v", tt.Texts())
+}

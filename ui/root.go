@@ -1304,6 +1304,13 @@ func (r *Root) tabBar(c *ui.Context) {
 					label = "● " + label
 				}
 				btn := ui.ButtonBase(c).Label(label).Height(tabHeight).Padding(0, 4, 0, 4).Radius(5)
+				// Hovering a tab names the collection the request lives in;
+				// the close button keeps its own tooltip.
+				if meta, ok := r.tree.Request(ed.ID); ok {
+					if col, ok := r.tree.Collection(meta.CollectionID); ok {
+						btn.Tooltip(col.Name)
+					}
+				}
 				if i == r.active {
 					btn.Background(t.Accent.Alpha(0.14))
 				} else if btn.Hovered() {
