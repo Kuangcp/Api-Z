@@ -1299,7 +1299,7 @@ func (r *Root) tabBar(c *ui.Context) {
 				if ed.Dirty && !ed.Virtual {
 					label = "● " + label
 				}
-				btn := ui.ButtonBase(c).Label(label).Height(tabHeight).Padding(0, 4, 0, 6).Radius(5)
+				btn := ui.ButtonBase(c).Label(label).Height(tabHeight).Padding(0, 4, 0, 4).Radius(5)
 				if i == r.active {
 					btn.Background(t.Accent.Alpha(0.14))
 				} else if btn.Hovered() {
@@ -1312,7 +1312,7 @@ func (r *Root) tabBar(c *ui.Context) {
 					ui.Text(c, ed.Method).FontSize(10).Bold().TextColor(methodColor(c, ed.Method))
 					ui.Box(c).Width(5)
 					ui.Text(c, ed.Name).FontSize(12).SingleLine().MaxWidth(180)
-					ui.Box(c).Width(3)
+					ui.Box(c).Width(1)
 					closeBtn := ui.ButtonBase(c).Label("关闭标签 " + ed.Name).Tooltip("关闭标签").
 						Width(14).Height(14).Radius(3)
 					if closeBtn.Hovered() {
