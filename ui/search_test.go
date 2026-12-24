@@ -66,7 +66,7 @@ func TestRecentSwitchAndGlobalSearch(t *testing.T) {
 
 	tt.Key(ui.Ctrl, ui.KeyK)
 	tt.Frame()
-	if !root.searchOpen || !tt.HasText("全局搜索") {
+	if !root.searchOpen {
 		t.Fatalf("global search not open: %v", tt.Texts())
 	}
 	root.globalQuery = "Alpha"
@@ -449,5 +449,67 @@ func TestResponseSearch(t *testing.T) {
 	tt.Frame()
 	if root.respFindOpen || root.respFindEntries != nil {
 		t.Fatalf("history find not closed: open=%v entries=%d", root.respFindOpen, len(root.respFindEntries))
+	}
+}
+
+// The arrows choose a result and Enter opens it without the mouse; a new
+// query starts again from the first match.
+func TestGlobalSearchArrowKeys(t *testing.T) {
+	store, paths := collectionTestStore(t)
+	cid, _ := store.CreateCollection("Demo")
+	var ids []string
+	for _, name := range []string{"Alpha", "Beta", "Gamma"} {
+		id, _ := store.CreateRequest(cid, "", name)
+		_ = store.SaveRequest(app.Request{ID: id, Name: name, Method: "GET", URL: "https://example.com/shared/" + name})
+		ids = append(ids, id)
+	}
+	tree, _ := store.LoadTree()
+	root := NewRoot(paths, store, tree, app.EnvState{Version: 1})
+	tt := ui.NewTester(root.View, 1200, 800)
+	tt.Frame()
+	tt.Key(ui.Ctrl, ui.KeyK)
+	tt.Frame()
+	root.globalQuery = "shared"
+	tt.Frame()
+	if !tt.HasText("3 个结果") || root.globalSel != 0 {
+		t.Fatalf("results = %v sel = %d", tt.Texts(), root.globalSel)
+	}
+
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	if root.globalSel != 2 {
+		t.Fatalf("Down sel = %d, want 2", root.globalSel)
+	}
+	// The last match is where further Down stops.
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	if root.globalSel != 2 {
+		t.Fatalf("Down past the end sel = %d, want 2", root.globalSel)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if root.searchOpen {
+		t.Fatal("search did not close on Enter")
+	}
+	if root.tabs[root.active].ID != ids[2] {
+		t.Fatalf("Enter opened %s, want Gamma", root.tabs[root.active].ID)
+	}
+
+	// Up stops at the first match, which Enter opens.
+	tt.Key(ui.Ctrl, ui.KeyK)
+	tt.Frame()
+	root.globalQuery = "shared"
+	tt.Frame()
+	tt.Key(0, ui.KeyUp)
+	tt.Frame()
+	if root.globalSel != 0 {
+		t.Fatalf("Up sel = %d, want 0", root.globalSel)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if root.tabs[root.active].ID != ids[0] {
+		t.Fatalf("Enter opened %s, want Alpha", root.tabs[root.active].ID)
 	}
 }

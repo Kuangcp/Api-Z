@@ -85,6 +85,8 @@ func (r *Root) paletteEntry(c *ui.Context) {
 		r.searchOpen = true
 		r.globalQuery = ""
 		r.globalCollection = ""
+		r.globalSel = 0
+		r.globalSelKey = ""
 	}
 }
 

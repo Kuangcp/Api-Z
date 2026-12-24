@@ -111,9 +111,13 @@ type Root struct {
 	searchOpen   bool
 	globalQuery  string
 	// globalCollection limits Ctrl+K results to one collection; empty means
-	// every collection is searched.
+	// every collection is searched. globalSel is the chosen result and
+	// globalSelKey the query and scope it was chosen in, so typing or
+	// rescoping starts again from the first match.
 	globalCollection string
 	globalList       ui.ListState
+	globalSel        int
+	globalSelKey     string
 
 	envOpen  bool
 	envDraft app.EnvState

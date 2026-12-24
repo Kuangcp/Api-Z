@@ -284,17 +284,87 @@ func (r *Root) globalSearchRequests(q string) []app.Request {
 	return matches
 }
 
+// globalSearchMatches returns the results for the input's text as it
+// stands, which OnTextKey sees ahead of the bound query.
+func (r *Root) globalSearchMatches(text string) []app.Request {
+	return r.globalSearchRequests(strings.ToLower(strings.TrimSpace(text)))
+}
+
+// moveGlobalSelection moves the chosen result by delta, clamped to what
+// text matches, and keeps it in view.
+func (r *Root) moveGlobalSelection(text string, delta int) {
+	matches := r.globalSearchMatches(text)
+	if len(matches) == 0 {
+		r.globalSel = 0
+		return
+	}
+	sel := r.globalSel + delta
+	if sel < 0 {
+		sel = 0
+	}
+	if sel >= len(matches) {
+		sel = len(matches) - 1
+	}
+	r.globalSel = sel
+	r.globalList.ScrollIntoView(sel)
+}
+
+// openGlobalSelection opens the chosen result of the global search.
+func (r *Root) openGlobalSelection(text string) {
+	matches := r.globalSearchMatches(text)
+	if r.globalSel < 0 || r.globalSel >= len(matches) {
+		return
+	}
+	r.openGlobalMatch(matches[r.globalSel])
+}
+
+func (r *Root) openGlobalMatch(req app.Request) {
+	r.searchOpen = false
+	r.openRequest(req.ID)
+	r.revealRequestInTree(req.ID)
+}
+
 func (r *Root) globalSearch(c *ui.Context) {
 	if !r.searchOpen {
 		return
 	}
 	ui.Modal(c, &r.searchOpen, func() {
 		t := c.Theme()
-		ui.Text(c, "全局搜索").FontSize(15).Bold()
 		input := ui.TextInput(c, &r.globalQuery).Placeholder("请求名 / URL / 方法 / Params / Body").AutoFocus()
+		// The arrows choose a result and Enter opens it without leaving the
+		// input; the pointer still clicks a row, as before.
+		input.OnTextKey(func(k ui.TextKey) bool {
+			if k.Mods != 0 {
+				return false
+			}
+			switch k.Key {
+			case ui.KeyUp:
+				r.moveGlobalSelection(k.Text(), -1)
+				return true
+			case ui.KeyDown:
+				r.moveGlobalSelection(k.Text(), 1)
+				return true
+			case ui.KeyEnter:
+				r.openGlobalSelection(k.Text())
+				return true
+			}
+			return false
+		})
 		r.globalSearchCollectionRow(c)
 		q := strings.ToLower(strings.TrimSpace(r.globalQuery))
 		matches := r.globalSearchRequests(q)
+		// A changed query or scope starts again from the first match.
+		key := q + "\x00" + r.globalCollection
+		if key != r.globalSelKey {
+			r.globalSelKey = key
+			r.globalSel = 0
+			r.globalList.ScrollIntoView(0)
+		}
+		if len(matches) == 0 {
+			r.globalSel = 0
+		} else if r.globalSel >= len(matches) {
+			r.globalSel = len(matches) - 1
+		}
 		label := fmt.Sprintf("%d 个结果", len(matches))
 		if q == "" {
 			label = fmt.Sprintf("最近请求（%d / %d）", len(matches), app.MaxRecentRequests)
@@ -314,22 +384,11 @@ func (r *Root) globalSearch(c *ui.Context) {
 		} else {
 			ui.List(c, &r.globalList, len(matches), func(i int) {
 				req := matches[i]
-				r.requestResultRow(c, req, false, func() {
-					r.searchOpen = false
-					r.openRequest(req.ID)
-					r.revealRequestInTree(req.ID)
+				r.requestResultRow(c, req, i == r.globalSel, func() {
+					r.globalSel = i
+					r.openGlobalMatch(req)
 				})
 			}).Height(380)
 		}
-		if input.Submitted() && len(matches) > 0 {
-			r.searchOpen = false
-			r.openRequest(matches[0].ID)
-			r.revealRequestInTree(matches[0].ID)
-		}
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, "关闭").Clicked() {
-				r.searchOpen = false
-			}
-		})
 	}).Width(760)
 }
