@@ -193,6 +193,7 @@ type Root struct {
 	fontInput          string
 	treeFontInput      string
 	bodyFontInput      string
+	urlFontInput       string
 	wsFontInput        string
 
 	keymap      map[string]string
@@ -305,6 +306,7 @@ func NewRoot(paths app.Paths, store *app.Store, tree app.Tree, env app.EnvState)
 	r.fontInput = r.themePrefs.Font
 	r.treeFontInput = r.themePrefs.TreeFont
 	r.bodyFontInput = r.themePrefs.BodyFont
+	r.urlFontInput = r.themePrefs.URLFont
 	r.wsFontInput = r.themePrefs.WSFont
 	r.keymap = mergedKeymap(app.LoadKeymap(r.keymapPath))
 	r.loadRecentRequests()

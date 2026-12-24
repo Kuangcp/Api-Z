@@ -348,6 +348,10 @@ func (r *Root) fontSettings(c *ui.Context, t *ui.Theme) {
 				if f := r.treeFontFamily(); f != "" {
 					tree.Font(f)
 				}
+				url := ui.Text(c, "https://{{host}}/api/users").FontSize(r.urlTextSize(t.FontSize))
+				if f := strings.TrimSpace(r.themePrefs.URLFont); f != "" {
+					url.Font(f)
+				}
 				ui.Text(c, "正文示例").TextColor(t.Text)
 			})
 		})
@@ -408,6 +412,24 @@ func (r *Root) fontSettings(c *ui.Context, t *ui.Theme) {
 					r.saveThemePrefs()
 				}
 				ui.Text(c, "默认 13；应用到请求 Body、Raw/Model 与 JSON 视图").FontSize(11).TextColor(t.TextMuted)
+			})
+		})
+
+		settingsSection(c, t, "URL 输入框", func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "字体").Width(84).TextColor(t.TextMuted)
+				fontPicker(c, t, &r.urlFontInput, "URL 字体", "留空跟随界面字体", false, func() {
+					r.themePrefs.URLFont = r.urlFontInput
+					r.saveThemePrefs()
+				})
+			})
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "字号").Width(84).TextColor(t.TextMuted)
+				if size, changed := fontSizeSelect(c, r.themePrefs.URLFontSize); changed {
+					r.themePrefs.URLFontSize = size
+					r.saveThemePrefs()
+				}
+				ui.Text(c, "默认跟随界面字号；只作用于请求区地址栏").FontSize(11).TextColor(t.TextMuted)
 			})
 		})
 

@@ -137,6 +137,20 @@ func (r *Root) bodyEditorFont() ui.Font {
 	}
 }
 
+func (r *Root) urlFontFamily(fallback string) string {
+	if f := strings.TrimSpace(r.themePrefs.URLFont); f != "" {
+		return f
+	}
+	return fallback
+}
+
+func (r *Root) urlTextSize(base float32) float32 {
+	if n := r.themePrefs.URLFontSize; n > 0 {
+		return float32(n)
+	}
+	return base
+}
+
 func (r *Root) wsFontFamily() string {
 	if f := strings.TrimSpace(r.themePrefs.WSFont); f != "" {
 		return f

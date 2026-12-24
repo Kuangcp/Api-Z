@@ -12,6 +12,7 @@ func TestThemePrefsRoundTrip(t *testing.T) {
 	path := ThemePath(dir)
 	p := ThemePrefs{Mode: 2, Accent: "#22c55e", Font: "Noto Sans CJK SC", Scale: 110,
 		TreeFont: "Inter", TreeFontSize: 12, BodyFont: "JetBrains Mono", BodyFontSize: 14,
+		URLFont: "IBM Plex Mono", URLFontSize: 15,
 		WSFont: "Fira Code", WSFontSize: 15, SoftwareRender: true}
 	if err := SaveThemePrefs(path, p); err != nil {
 		t.Fatal(err)
@@ -26,7 +27,9 @@ func TestThemePrefsRoundTrip(t *testing.T) {
 	if n := NormalizeThemePrefs(ThemePrefs{Scale: 500, Font: "  "}); n.Scale != MaxThemeScale || n.Font != "" {
 		t.Fatalf("high scale = %#v", n)
 	}
-	if n := NormalizeThemePrefs(ThemePrefs{TreeFontSize: 99, BodyFontSize: -1, WSFontSize: 99, TreeFont: "  ", WSFont: "  "}); n.TreeFontSize != 0 || n.BodyFontSize != 0 || n.WSFontSize != 0 || n.TreeFont != "" || n.WSFont != "" {
+	if n := NormalizeThemePrefs(ThemePrefs{TreeFontSize: 99, BodyFontSize: -1, URLFontSize: 99, WSFontSize: 99,
+		TreeFont: "  ", URLFont: "  ", WSFont: "  "}); n.TreeFontSize != 0 || n.BodyFontSize != 0 ||
+		n.URLFontSize != 0 || n.WSFontSize != 0 || n.TreeFont != "" || n.URLFont != "" || n.WSFont != "" {
 		t.Fatalf("font normalize = %#v", n)
 	}
 	if err := SaveThemePrefs(path, ThemePrefs{Scale: 500}); err != nil {

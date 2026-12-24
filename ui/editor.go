@@ -471,7 +471,7 @@ func (ed *Editor) requestHeader(c *ui.Context) {
 	methods := []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "MCP", "WS"}
 	ui.Row(c).Height(paneHeaderHeight).Padding(0, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 		methodSel := ui.SelectBase(c, &ed.Method)
-		methodSel.Trigger.Label("方法").Height(controlHeight).Padding(0, 8).Radius(4).
+		methodSel.Trigger.Label("方法").Height(controlHeight).Padding(0, 3).Radius(4).
 			Justify(ui.Start).AlignItems(ui.Center)
 		if methodSel.Trigger.Hovered() {
 			methodSel.Trigger.Background(t.SurfaceHover)
@@ -503,9 +503,6 @@ func (ed *Editor) requestHeader(c *ui.Context) {
 		ed.root.varAutocomplete(c, ed, "url", url, &ed.URL, urlChanged)
 		if url.Submitted() {
 			ed.send()
-		}
-		if iconButtonPlain(c, iconCopy, "复制 cURL").Height(controlHeight).Clicked() {
-			ed.copyCurl(c)
 		}
 		if !running {
 			if accentIconButton(c, iconSend, "发送").Height(sendButtonHeight).Clicked() {
@@ -686,26 +683,6 @@ func (ed *Editor) buildSpecE() (httpclient.Spec, error) {
 	spec.ModelPaths = ed.root.modelExtractPaths()
 	ed.resetMCPResponse()
 	return spec, nil
-}
-
-func (ed *Editor) copyCurl(c *ui.Context) {
-	if mcpRequestIsMCP(ed) {
-		spec, err := ed.mcpSpec()
-		if err != nil {
-			c.Toast(err.Error())
-			return
-		}
-		c.WriteClipboard(app.FormatCurl(spec))
-		c.Toast("已复制 cURL")
-		return
-	}
-	spec, err := ed.buildSpecE()
-	if err != nil {
-		c.Toast(err.Error())
-		return
-	}
-	c.WriteClipboard(app.FormatCurl(spec))
-	c.Toast("已复制 cURL")
 }
 
 func (ed *Editor) send() {

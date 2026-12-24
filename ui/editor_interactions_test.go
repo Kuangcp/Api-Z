@@ -351,7 +351,11 @@ func TestAuthTokenVisibilityCopyAndCurl(t *testing.T) {
 	if ed.authVisible["token"] {
 		t.Fatal("token still visible")
 	}
-	if err := tt.Click("复制 cURL"); err != nil {
+	if err := tt.RightClick("POST Echo"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.ChooseMenuItem("复制 cURL"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

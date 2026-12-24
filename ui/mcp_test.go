@@ -304,7 +304,11 @@ func TestMCPLegacySessionCallAndCurl(t *testing.T) {
 	if snap := root.session(ed.ID).Snapshot(); snap.Status != 200 || snap.Error != "" {
 		t.Fatalf("legacy call = %d %q", snap.Status, snap.Error)
 	}
-	if err := tt.Click("复制 cURL"); err != nil {
+	if err := tt.RightClick("MCP echo"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.ChooseMenuItem("复制 cURL"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

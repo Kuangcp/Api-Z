@@ -15,9 +15,19 @@ var urlVariablePattern = regexp.MustCompile(`\{\{\s*[^{}]+\s*\}\}`)
 // than misplace the marks.
 func (r *Root) urlInput(c *ui.Context, value *string) ui.Element {
 	t := c.Theme()
-	input := ui.TextInput(c, value).Placeholder("https://{{host}}/api").Grow(1)
-	font := ui.Font{Family: t.Font, Size: t.FontSize}
-	pad := t.Space(2.5) + 1
+	// A tighter box than TextInput's default keeps long URLs readable: the
+	// glyph chip overlay below must use the same horizontal inset.
+	padX := float32(2)
+	input := ui.TextInput(c, value).Placeholder("https://{{host}}/api").Grow(1).
+		PaddingY(t.Space(1)).PaddingX(padX)
+	font := ui.Font{Family: r.urlFontFamily(t.Font), Size: r.urlTextSize(t.FontSize)}
+	if font.Family != t.Font {
+		input = input.Font(font.Family)
+	}
+	if font.Size != t.FontSize {
+		input = input.FontSize(font.Size)
+	}
+	pad := padX + 1
 	caretStart, caretEnd := input.TextSelection()
 	input.DrawOver(func(p *ui.Painter, rect ui.Rect) {
 		matches := urlVariablePattern.FindAllStringIndex(*value, -1)

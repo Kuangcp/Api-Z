@@ -113,7 +113,7 @@ func iconMenuButtonPlainSized(c *ui.Context, icon *ui.SVG, label string, size, p
 func filledIconButton(c *ui.Context, icon *ui.SVG, label string, bg, hover, pressed, ink ui.Color) ui.Element {
 	t := c.Theme()
 	b := ui.ButtonBase(c).Label(label).Tooltip(label).
-		Padding(0, t.Space(1.5)).Radius(t.Space(1.5)).Background(bg)
+		Padding(0, 5).Radius(t.Space(1.5)).Background(bg)
 	if b.Pressed() {
 		b.Background(pressed)
 	} else if b.Hovered() {

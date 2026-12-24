@@ -77,6 +77,9 @@ func (r *Root) treeContextMenu(c *ui.Context, m *ui.Menu, row treeRow) {
 				r.openMCPItem(folderID, item)
 			}
 		}
+		if m.Item("复制 cURL").Chosen() {
+			r.copyMCPItemCurl(c, id)
+		}
 		if m.Item("复制 JSON-RPC").Chosen() {
 			if ed := r.editorByID(id); ed != nil {
 				c.WriteClipboard(ed.Body)
@@ -169,6 +172,39 @@ func (r *Root) copyRequestCurl(c *ui.Context, id string) {
 	}
 	auth := r.tree.EffectiveAuth(id)
 	spec, err := app.BuildSpecE(req.Method, req.URL, req.HeadersText, req.ParamsText, req.BodyText, auth, r.env.Map())
+	if err != nil {
+		c.Toast(err.Error())
+		return
+	}
+	c.WriteClipboard(app.FormatCurl(spec))
+	c.Toast("已复制 cURL")
+}
+
+// copyMCPItemCurl copies a catalog leaf as cURL. An open editor is preferred
+// so unsaved headers show up; otherwise the folder binding and its cached
+// session build the same request the leaf would send.
+func (r *Root) copyMCPItemCurl(c *ui.Context, id string) {
+	if r.editorByID(id) != nil {
+		r.copyRequestCurl(c, id)
+		return
+	}
+	folderID, item, ok := r.mcpItemForID(id)
+	if !ok {
+		return
+	}
+	cfg, headers, ok := r.mcpFolderFor(folderID)
+	if !ok {
+		c.Toast("MCP endpoint 为空")
+		return
+	}
+	sess, ok := r.mcpService.CachedFor(mcpFolderKey(folderID), cfg, headers)
+	if !ok {
+		c.Toast("请先发送一次请求或刷新 MCP 目录以建立会话")
+		return
+	}
+	spec, err := app.BuildMCPRequestSpec(sess.Endpoint, sess.ProtocolVersion, sess.SessionID,
+		item.DefaultBody(), mcpDefaultHeaders, item.RequestConfig(),
+		r.tree.EffectiveFolderAuth(folderID), r.env.Map())
 	if err != nil {
 		c.Toast(err.Error())
 		return

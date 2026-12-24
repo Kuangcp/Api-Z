@@ -118,7 +118,8 @@ func TestFontSettings(t *testing.T) {
 	}
 	tt.Frame()
 	if !tt.HasText("界面字体") || !tt.HasText("界面缩放") ||
-		!tt.HasText("左侧请求树") || !tt.HasText("请求 / 响应 Body") || !tt.HasText("WebSocket 消息") {
+		!tt.HasText("左侧请求树") || !tt.HasText("请求 / 响应 Body") ||
+		!tt.HasText("URL 输入框") || !tt.HasText("WebSocket 消息") {
 		t.Fatalf("font settings not shown: %v", tt.Texts())
 	}
 
@@ -139,6 +140,13 @@ func TestFontSettings(t *testing.T) {
 	}
 	if got := app.LoadThemePrefs(root.themePath); got.Scale != 125 {
 		t.Fatalf("persisted scale = %d", got.Scale)
+	}
+	root.urlFontInput = "JetBrains Mono"
+	root.themePrefs.URLFont = root.urlFontInput
+	root.themePrefs.URLFontSize = 15
+	root.saveThemePrefs()
+	if got := app.LoadThemePrefs(root.themePath); got.URLFont != "JetBrains Mono" || got.URLFontSize != 15 {
+		t.Fatalf("persisted url font = %#v", got)
 	}
 	root.wsFontInput = "Fira Code"
 	root.themePrefs.WSFont = root.wsFontInput
@@ -300,9 +308,13 @@ func TestTreeAndBodyFontPreferences(t *testing.T) {
 	root.themePrefs.TreeFontSize = 16
 	root.themePrefs.BodyFont = "JetBrains Mono"
 	root.themePrefs.BodyFontSize = 15
+	root.themePrefs.URLFont = "IBM Plex Mono"
+	root.themePrefs.URLFontSize = 15
 	root.saveThemePrefs()
 	got := app.LoadThemePrefs(root.themePath)
-	if got.TreeFont != "Inter" || got.TreeFontSize != 16 || got.BodyFont != "JetBrains Mono" || got.BodyFontSize != 15 {
+	if got.TreeFont != "Inter" || got.TreeFontSize != 16 ||
+		got.BodyFont != "JetBrains Mono" || got.BodyFontSize != 15 ||
+		got.URLFont != "IBM Plex Mono" || got.URLFontSize != 15 {
 		t.Fatalf("persisted = %#v", got)
 	}
 	root.openRequest(rid)
@@ -310,6 +322,9 @@ func TestTreeAndBodyFontPreferences(t *testing.T) {
 	tt.Frame()
 	if root.treeTextSize(12.5) != 16 {
 		t.Fatalf("tree size = %v", root.treeTextSize(12.5))
+	}
+	if root.urlFontFamily("sans") != "IBM Plex Mono" || root.urlTextSize(14) != 15 {
+		t.Fatalf("url font = %q %v", root.urlFontFamily("sans"), root.urlTextSize(14))
 	}
 	ed := root.tabs[0]
 	if ed.bodyEd == nil || ed.bodyEd.Font.Family != "JetBrains Mono" || ed.bodyEd.Font.Size != 15 {
