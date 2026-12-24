@@ -260,7 +260,7 @@ func responseViewSelect(c *ui.Context, cur *string, modes []string, label string
 }
 
 func (ed *Editor) responseTabs(c *ui.Context, sess *app.Session, snap app.SessionSnapshot) {
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Gap(8).PaddingEnd(8).AlignItems(ui.Center).Children(func() {
 		compactTabs(c, &ed.RespTab, "Body", "Headers", "Request", "断言")
 		ui.Spacer(c)
 		if ed.RespTab == 0 {
