@@ -1258,7 +1258,7 @@ func (r *Root) tabBar(c *ui.Context) {
 	strip := ui.Row(c).Height(tabStripHeight).Padding(0, 6).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
 	strip.Children(func() {
-		sc := ui.ScrollHorizontal(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).
+		sc := ui.ScrollHorizontal(c).Grow(1).Shrink(1).MinWidth(0).Gap(1).
 			AlignItems(ui.Center).
 			TrackScroll(&r.tabScroll).
 			KeepScrollbars(shown).
