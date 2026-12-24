@@ -258,7 +258,7 @@ func responseViewSelect(c *ui.Context, cur *string, modes []string, label string
 	trigger := sel.Trigger
 	// Select sets a 140px min-width of its own; clear it so the compact
 	// width takes effect.
-	trigger.Label(label).MinWidth(0).Width(76).Height(26).
+	trigger.Label(label).MinWidth(0).Width(76).Height(22).MarginY(t.Space(0.5)).
 		Padding(0, t.Space(1.5)).Radius(t.Space(1)).Gap(t.Space(1.5)).
 		Background(t.Surface).Border(1, t.Border).
 		Justify(ui.SpaceBetween).AlignItems(ui.Center)
