@@ -253,7 +253,7 @@ func (ed *Editor) responseToolbar(c *ui.Context, sess *app.Session, snap app.Ses
 // it follows the 12.5px tabs beside it instead of the default form select.
 func responseViewSelect(c *ui.Context, cur *string, modes []string, label string) bool {
 	t := c.Theme()
-	return ui.Select(c, cur, modes).Label(label).Width(92).Height(26).
+	return ui.Select(c, cur, modes).Label(label).Width(76).Height(26).
 		Padding(0, t.Space(1.5)).Radius(t.Space(1)).FontSize(12.5).Changed()
 }
 
