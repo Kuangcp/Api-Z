@@ -163,11 +163,11 @@ func TestCloseLastTabFromContextMenuRendersEmptyState(t *testing.T) {
 
 	// The tab context menu runs its build while the tab strip is being built,
 	// so closing the last tab mutates r.tabs mid-frame.
-	counter, ok := tt.Find("1 个标签")
+	closeRect, ok := tt.Find("关闭标签 First")
 	if !ok {
-		t.Fatalf("tab counter not found: %v", tt.Texts())
+		t.Fatalf("tab close button not found: %v", tt.Texts())
 	}
-	tt.RightClickAt(root.sidebarWidth+40, counter.Y+counter.H/2)
+	tt.RightClickAt(closeRect.X+closeRect.W/2, closeRect.Y+closeRect.H/2)
 	tt.Frame()
 	if menu := tt.Menu(); len(menu) == 0 {
 		t.Fatalf("tab context menu not shown")

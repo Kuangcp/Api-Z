@@ -66,6 +66,15 @@ type Root struct {
 
 	tabs   []*Editor
 	active int
+	// tabScroll is where the request tab row is scrolled sideways;
+	// tabScrollUntil keeps its bar visible for a while after the last
+	// scroll, tabScrollSeen notices thumb drags (which bypass HandleInput),
+	// and tabShownID is the last active tab brought into view, so a manual
+	// scroll is not undone every frame.
+	tabScroll      ui.ScrollState
+	tabScrollUntil time.Time
+	tabScrollSeen  float32
+	tabShownID     string
 
 	sessions     map[string]*app.Session
 	agentRuns    *app.AgentRuns
@@ -472,6 +481,13 @@ const (
 	titleBarHeight = tabStripHeight
 	// tabHeight keeps a tab as tall when its label turns bold (dirty/active).
 	tabHeight = 24
+	// tabScrollTrack is the height of the request tab row's horizontal
+	// scroll bar: a 2 DIP thumb in a 3 DIP track, which fits the 3 DIPs the
+	// 24-high tabs leave under them inside the 30-high strip.
+	tabScrollTrack float32 = 3
+	// tabScrollbarLinger is how long the tab row's bar stays visible after
+	// the last scroll.
+	tabScrollbarLinger = 2 * time.Second
 	// paneHeaderHeight matches the sidebar search row with the request URL
 	// row: a controlHeight control centered on both sides of the split.
 	paneHeaderHeight = 40
@@ -1200,69 +1216,139 @@ func (r *Root) main(c *ui.Context) {
 	})
 }
 
+// tabBar draws the request tabs and scrolls them sideways when they do not
+// fit: a horizontal scroll container with a thin bar that lingers for a
+// moment, the vertical wheel moving the row sideways, and the active tab
+// scrolled into view when it changes.
 func (r *Root) tabBar(c *ui.Context) {
 	t := c.Theme()
+	now := c.Now()
+	// Dragging the thumb bypasses HandleInput, so a changing offset is what
+	// keeps the bar alive while the pointer holds it.
+	if r.tabScroll.X != r.tabScrollSeen {
+		r.tabScrollSeen = r.tabScroll.X
+		r.tabScrollUntil = now.Add(tabScrollbarLinger)
+	}
+	shown := now.Before(r.tabScrollUntil)
+	if shown {
+		// Schedule a frame to hide the bar once the linger runs out.
+		c.After(r.tabScrollUntil.Sub(now))
+	}
+	// Hide only by color: turning ScrollbarAxes off mid-drag would cancel
+	// the drag. The color must be non-zero, as a zero Color follows the
+	// theme.
+	barStyle := ui.ScrollbarStyle{ThumbWidth: 2, TrackWidth: tabScrollTrack}
+	if !shown {
+		invisible := ui.RGBA(255, 255, 255, 0)
+		barStyle.Thumb, barStyle.Hover, barStyle.Active, barStyle.Track = invisible, invisible, invisible, invisible
+	}
+	// Bring the active tab into view only when the active tab changed, so
+	// scrolling away from it by hand sticks.
+	activeID := ""
+	if r.active >= 0 && r.active < len(r.tabs) {
+		activeID = r.tabs[r.active].ID
+	}
+	reveal := activeID != "" && activeID != r.tabShownID
+	r.tabShownID = activeID
+
 	// Closing mutates r.tabs, which the strip is iterating, so a click or a
 	// menu choice records the action and the strip applies it once built.
 	closingTab := -1
 	closeOthersOf := ""
-	strip := ui.Row(c).Gap(2).Height(tabStripHeight).Padding(0, 6).AlignItems(ui.Center).
+	strip := ui.Row(c).Height(tabStripHeight).Padding(0, 6).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
 	strip.Children(func() {
-		for i, ed := range r.tabs {
-			i, ed := i, ed
-			label := ed.Method + " " + ed.Name
-			if ed.Dirty && !ed.Virtual {
-				label = "● " + label
+		sc := ui.ScrollHorizontal(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).
+			AlignItems(ui.Center).
+			TrackScroll(&r.tabScroll).
+			KeepScrollbars(shown).
+			ScrollbarAxes(true, false).
+			ScrollbarStyle(barStyle).
+			// The vertical padding leaves the 3-high bar its own room under
+			// the 24-high tabs inside the 30-high strip.
+			Padding(tabScrollTrack, 0)
+		// The row scrolls only sideways: turn the vertical wheel into
+		// horizontal scrolling so Shift is not needed. Horizontal wheel and
+		// trackpad input go to the container itself. At either end the
+		// event is left for the outer view.
+		sc.HandleInput(func(ev ui.InputEvent) bool {
+			if ev.Kind != ui.InputScroll {
+				return false
 			}
-			btn := ui.ButtonBase(c).Label(label).Height(tabHeight).Padding(0, 4, 0, 10).Radius(5)
-			if i == r.active {
-				btn.Background(t.Accent.Alpha(0.14))
-			} else if btn.Hovered() {
-				btn.Background(t.SurfaceHover)
+			r.tabScrollUntil = now.Add(tabScrollbarLinger)
+			if ev.DX != 0 || ev.DY == 0 {
+				return false
 			}
-			btn.Children(func() {
-				ui.Text(c, ed.Method).FontSize(10).Bold().TextColor(methodColor(c, ed.Method))
-				ui.Box(c).Width(5)
-				ui.Text(c, ed.Name).FontSize(12).SingleLine().MaxWidth(180)
-				ui.Box(c).Width(3)
-				closeBtn := ui.ButtonBase(c).Label("关闭标签 " + ed.Name).Tooltip("关闭标签").
-					Width(14).Height(14).Radius(3)
-				if closeBtn.Hovered() {
-					closeBtn.Background(t.SurfaceHover)
+			x := r.tabScroll.X + ev.DY
+			if x < 0 {
+				x = 0
+			}
+			if x > r.tabScroll.MaxX {
+				x = r.tabScroll.MaxX
+			}
+			if x == r.tabScroll.X {
+				return false
+			}
+			r.tabScroll.X = x
+			return true
+		})
+		sc.Children(func() {
+			for i, ed := range r.tabs {
+				i, ed := i, ed
+				label := ed.Method + " " + ed.Name
+				if ed.Dirty && !ed.Virtual {
+					label = "● " + label
 				}
-				closeBtn.Children(func() {
-					ui.Icon(c, iconX).FontSize(12).TextColor(t.TextMuted)
+				btn := ui.ButtonBase(c).Label(label).Height(tabHeight).Padding(0, 4, 0, 10).Radius(5)
+				if i == r.active {
+					btn.Background(t.Accent.Alpha(0.14))
+				} else if btn.Hovered() {
+					btn.Background(t.SurfaceHover)
+				}
+				if reveal && i == r.active {
+					btn.ScrollIntoView()
+				}
+				btn.Children(func() {
+					ui.Text(c, ed.Method).FontSize(10).Bold().TextColor(methodColor(c, ed.Method))
+					ui.Box(c).Width(5)
+					ui.Text(c, ed.Name).FontSize(12).SingleLine().MaxWidth(180)
+					ui.Box(c).Width(3)
+					closeBtn := ui.ButtonBase(c).Label("关闭标签 " + ed.Name).Tooltip("关闭标签").
+						Width(14).Height(14).Radius(3)
+					if closeBtn.Hovered() {
+						closeBtn.Background(t.SurfaceHover)
+					}
+					closeBtn.Children(func() {
+						ui.Icon(c, iconX).FontSize(12).TextColor(t.TextMuted)
+					})
+					if closeBtn.Clicked() {
+						closingTab = i
+					}
 				})
-				if closeBtn.Clicked() {
-					closingTab = i
+				if btn.Clicked() {
+					if i != r.active {
+						r.saveEditor(r.tabs[r.active])
+					}
+					r.active = i
+					r.focusRequest(ed.ID)
+					if !ed.Virtual {
+						r.touchMRU(ed.ID)
+					}
+					r.rememberActiveRequest()
 				}
-			})
-			if btn.Clicked() {
-				if i != r.active {
-					r.saveEditor(r.tabs[r.active])
-				}
-				r.active = i
-				r.focusRequest(ed.ID)
-				if !ed.Virtual {
-					r.touchMRU(ed.ID)
-				}
-				r.rememberActiveRequest()
+				btn.ContextMenu(func(m *ui.Menu) {
+					if m.Item("关闭").Chosen() {
+						closingTab = i
+					}
+					if m.Item("关闭其他").Chosen() {
+						closeOthersOf = ed.ID
+					}
+					if !ed.Virtual && m.Item("保存").Chosen() {
+						r.saveEditor(ed)
+					}
+				})
 			}
-			btn.ContextMenu(func(m *ui.Menu) {
-				if m.Item("关闭").Chosen() {
-					closingTab = i
-				}
-				if m.Item("关闭其他").Chosen() {
-					closeOthersOf = ed.ID
-				}
-				if !ed.Virtual && m.Item("保存").Chosen() {
-					r.saveEditor(ed)
-				}
-			})
-		}
-		ui.Spacer(c)
-		ui.Text(c, fmt.Sprintf("%d 个标签", len(r.tabs))).FontSize(11).TextColor(t.TextMuted)
+		})
 	})
 	strip.ContextMenu(func(m *ui.Menu) {
 		if m.Item("关闭其他").Chosen() {

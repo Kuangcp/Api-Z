@@ -61,11 +61,11 @@ func TestTabCloseIconClosesSingleTab(t *testing.T) {
 func TestTabContextMenuClosesOthers(t *testing.T) {
 	root, tt, ids := tabCloseFixture(t)
 	// Alpha is the active tab; its own menu closes the others.
-	counter, ok := tt.Find("4 个标签")
+	alpha, ok := tt.Find("关闭标签 Alpha")
 	if !ok {
-		t.Fatalf("tab counter not found: %v", tt.Texts())
+		t.Fatalf("tab close button not found: %v", tt.Texts())
 	}
-	tt.RightClickAt(root.sidebarWidth+40, counter.Y+counter.H/2)
+	tt.RightClickAt(alpha.X+alpha.W/2, alpha.Y+alpha.H/2)
 	tt.Frame()
 	if err := tt.ChooseMenuItem("关闭其他"); err != nil {
 		t.Fatal(err)
@@ -82,7 +82,7 @@ func TestTabContextMenuClosesOthers(t *testing.T) {
 	root.openRequest(ids[1])
 	root.openRequest(ids[2])
 	tt.Frame()
-	tt.RightClickAt(1100, counter.Y+counter.H/2)
+	tt.RightClickAt(1100, alpha.Y+alpha.H/2)
 	tt.Frame()
 	if err := tt.ChooseMenuItem("关闭其他"); err != nil {
 		t.Fatal(err)
